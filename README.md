@@ -588,3 +588,10 @@ no Docker operation is executed. See [design, policy and acceptance steps](docs/
 The script requires Docker Desktop and preserves independent test volumes.
 Docker execution was unavailable during implementation; real integration results
 must be obtained before enabling a recovery executor in Stage B.
+
+## ML data readiness assessment
+
+With the existing PostgreSQL running, run `python -m ml.profile` from the repository root.
+Add `--json` for machine-readable output. The CLI reads a single database snapshot and
+reports sampling gaps, latency distributions and candidate-window coverage.
+See the [data readiness guide](docs/ml-data-readiness.md) for schema support, eligibility rules and an actual report excerpt.
