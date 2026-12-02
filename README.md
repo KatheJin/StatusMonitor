@@ -538,12 +538,11 @@ No business code or Prometheus scrape configuration changes are required.
 python -m pytest -q
 ```
 
-Tests use in-memory SQLite with foreign keys enabled and mocked HTTP calls.
-They require neither Docker nor access to public websites, and do not touch your
-development database. They are not a substitute for PostgreSQL migration and
-integration tests. There are 70 tests: 20 API, 20 worker, 9 prototype and 21 incident tests. Worker persistence
-tests use SQLite; cadence, retry and signal tests use mocks without sleeping for
-60 seconds. There are no automated PostgreSQL integration tests in this stage.
+The default suite uses deterministic fixtures, in-memory SQLite and mocked HTTP calls.
+It runs without Docker or public websites. Worker persistence tests use SQLite,
+and cadence, retry and signal tests use mocks without sleeping for 60 seconds.
+The ML replay tests against the configured PostgreSQL require explicit opt-in
+and run read-only. See the feature contract below for the command.
 Upstream Starlette/AnyIO deprecation warnings are currently visible.
 
 ## Deployment status
@@ -595,3 +594,13 @@ With the existing PostgreSQL running, run `python -m ml.profile` from the reposi
 Add `--json` for machine-readable output. The CLI reads a single database snapshot and
 reports sampling gaps, latency distributions and candidate-window coverage.
 See the [data readiness guide](docs/ml-data-readiness.md) for schema support, eligibility rules and an actual report excerpt.
+
+## ML feature replay
+
+With the existing database running, use `python -m ml.replay` to count which
+anchors yield complete or partial HTTP feature vectors. The old schema supports
+diagnostic replay only. The current schema uses automatic checks within each
+recorded monitor revision. For the five features, window rules and Python API,
+see the [v1 feature contract](docs/ml-feature-contract.md). The
+[Task 002C plan](docs/ml-data-collection-plan.md) covers a restore rehearsal,
+an approved migration and prospective data collection.
