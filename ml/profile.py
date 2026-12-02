@@ -1,6 +1,6 @@
 """Profile committed monitoring history. Run python -m ml.profile [--json]."""
 import argparse
-from collections import Counter, deque
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 import json
@@ -11,8 +11,8 @@ import psycopg
 from pydantic import ValidationError
 
 from ml import profile_db as sql
+from ml.window import MINUTE, MinuteWindow, formal_source
 
-MINUTE = 60_000_000
 DAY = 1440 * MINUTE
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 SERIES_KEY = ("scope", "monitor_id", "revision")
@@ -62,7 +62,7 @@ def history(rows, monitor_ids, current):
             source, revision = row["source"], row["config_revision"]
             sources[source if source is not None else "missing"] += 1
             revisions[str(revision) if revision is not None else "missing"] += 1
-            if source == "automatic" and revision is not None and revision > 0:
+            if formal_source(source, revision):
                 expected_automatic[target, revision] += 1
             missing["source"] += source is None
             missing["config_revision"] += revision is None
@@ -94,26 +94,6 @@ def reconcile_automatic(series, expected):
                 raise AutomaticAnchorMismatch
     if unmatched:
         raise AutomaticAnchorMismatch
-
-
-class MinuteWindow:
-    """For each live minute retain candidate minima of ID in increasing time order."""
-    def __init__(self):
-        self.minutes = {}
-
-    def eligible(self, us, check_id):
-        cutoff = us - 15 * MINUTE
-        for minute, queue in list(self.minutes.items()):
-            while queue and queue[0][0] <= cutoff:
-                queue.popleft()
-            if not queue:
-                del self.minutes[minute]
-        queue = self.minutes.setdefault(us // MINUTE, deque())
-        # A newer point with a smaller ID outlives the old one and admits more anchors.
-        while queue and queue[-1][1] >= check_id:
-            queue.pop()
-        queue.append((us, check_id))
-        return sum(q[0][1] <= check_id for q in self.minutes.values()) >= 10
 
 
 def sampling(rows):
