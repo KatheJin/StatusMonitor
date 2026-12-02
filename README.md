@@ -604,3 +604,10 @@ recorded monitor revision. For the five features, window rules and Python API,
 see the [v1 feature contract](docs/ml-feature-contract.md). The
 [Task 002C plan](docs/ml-data-collection-plan.md) covers a restore rehearsal,
 an approved migration and prospective data collection.
+
+## Offline anomaly baselines
+
+The [baseline and evaluation guide](docs/ml-baseline-evaluation.md) describes the
+fixed thresholds, robust median/MAD scorer, time-purged splits and independent
+event labels. Run `python -m scripts.verify_ml_evaluation` for a disposable
+PostgreSQL and loopback HTTP experiment. Production collection runs separately.
