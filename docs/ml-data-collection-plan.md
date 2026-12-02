@@ -1,12 +1,12 @@
 # Task 002C plan for migration and data collection
 
-This is a proposed runbook. The live upgrade, backup, collection and fault experiments each require the operator's approval before execution. Task 002B exercised only read-only database access. Keep the existing PostgreSQL volume intact throughout.
+See the [executable restore and migration rehearsal](ml-migration-rehearsal.md) for the isolated Task 002C Phase 1 procedure. The live upgrade and prospective collection still require operator authorization. Keep the existing PostgreSQL volume intact throughout.
 
 ## 1. Identify the source and establish a restore point
 
 - Record the Git SHA, Compose project, PostgreSQL server version, database name, actual volume mount, Alembic revision and UTC cutoff. Confirm all write paths are quiescent, including host-side processes and the API, worker and detector. Plan a maintenance window long enough to resolve a failed upgrade.
 - Record a read-only baseline with `python -m ml.profile --json` and `python -m ml.replay`. Capture per-monitor counts, ID bounds, UP/DOWN totals and coverage. For the restore drill compute a deterministic checksum over the original columns in primary-key order using a canonical UTC/binary representation. Keep only the digest in the comparison report. Protect these records and the dump outside Git.
-- Take a PostgreSQL 16 custom-format dump of the selected database. For Windows PowerShell, write the binary archive with `pg_dump --format=custom --file=<unique-container-path>` inside the verified db container, explicitly selecting its database and user. Use `docker cp` to copy it to protected host storage. Keep credentials out of commands, logs and source control. Record the archive size and SHA-256 with `Get-FileHash -Algorithm SHA256`. A dump contains sensitive original data, including monitored URLs.
+- Take a PostgreSQL 16 custom-format dump of the selected database. The rehearsal driver streams binary stdout from the verified container directly to a private host file, using the same exported snapshot as the baseline. Keep credentials out of commands, logs and source control. Record the archive size and SHA-256. A dump contains sensitive original data, including monitored URLs.
 - Require a nonempty backup, successful archive listing with `pg_restore --list`, and a successful restore drill before requesting the live upgrade. Set retention and restricted access with the operator. Back up any separately managed roles or deployment settings needed for disaster recovery.
 
 ## 2. Rehearse on an isolated restored copy

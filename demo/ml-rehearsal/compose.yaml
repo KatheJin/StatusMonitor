@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16
+    pull_policy: never
+    environment:
+      POSTGRES_USER: ml_rehearsal
+      POSTGRES_DB: ml_rehearsal
+      POSTGRES_PASSWORD: ${REHEARSAL_PASSWORD:?set by the rehearsal driver}
+    ports:
+      - "127.0.0.1::5432"
+    volumes:
+      - rehearsal_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ml_rehearsal", "-d", "ml_rehearsal"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  rehearsal_data:

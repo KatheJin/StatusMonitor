@@ -5,3 +5,9 @@ __pycache__/
 .env
 .venv-test/
 .pytest_cache/
+
+# Private migration artifacts
+*.dump
+*.dump.partial
+evidence.json
+StatusMonitorBackups/
