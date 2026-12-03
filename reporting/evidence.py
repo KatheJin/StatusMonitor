@@ -98,6 +98,8 @@ def summarize(scope, rows, authorization):
 
 
 def collect(scope, connect=snapshot):
+    from reporting.correlation import anchors
+
     with connect() as db:
         as_of=db.execute("SELECT transaction_timestamp() AS t").fetchone()["t"]
         if scope.end>as_of:
@@ -133,6 +135,7 @@ def collect(scope, connect=snapshot):
     return dict(scope=dict(monitor=scope.monitor,revision=scope.revision,start=scope.start.isoformat(),
                            end=scope.end.isoformat(),timezone="UTC",snapshot_at=as_of.isoformat()),
                 **summarize(scope,rows,authorization),shadow_schema_present=present,
+                anchors=anchors(scope,rows,authorization,incidents),
                 incidents=dict(overlapping=incidents[0]["total"] if incidents else 0,
                                first_20=[dict(id=r["id"],opened=r["opened_at"].isoformat(),
                                               closed_in_or_before_period_end=r["ended"].isoformat() if r["ended"] else None)

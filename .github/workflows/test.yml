@@ -74,6 +74,26 @@ jobs:
           assert not data["shadow_schema_present"] and data["shadow"]["coverage"] is None
           assert report["provider"]["attempts"] == 0
           PY
+      - name: Join an explicitly synthetic power event to the PostgreSQL fixture's sampling gap
+        run: |
+          python - <<'PY'
+          from datetime import datetime, timezone
+          import json, os, subprocess, sys
+          from pathlib import Path
+          from reporting.signals import signal, write_capture
+          at = datetime(2020, 1, 1, 0, 22, tzinfo=timezone.utc)
+          synthetic = signal("suspend", "host", at, at, 1)
+          path = Path(os.environ["RUNNER_TEMP"]) / "synthetic-host.json"
+          write_capture(path, [synthetic])
+          raw = subprocess.check_output([sys.executable, "-m", "reporting", "--monitor", "1", "--revision", "1",
+              "--start", "2020-01-01T00:00Z", "--end", "2020-01-01T00:25Z", "--format", "json",
+              "--evidence-file", str(path), "--mock-explanation"])
+          report = json.loads(raw)
+          gap, = report["correlation"]["timeline"]
+          assert gap["kind"] == "gap" and synthetic.id in gap["candidates"][0]["supporting"]
+          assert report["explanation_provider"]["status"] == "validated_sentence_plan"
+          assert report["supporting_evidence"]["checks"]["down"] == 0
+          PY
       - name: Verify isolated shadow migration, inference, retries and Prometheus scrape
         run: python -m scripts.verify_shadow
       - name: Rehearse scoped production identity, permissions, outage and bounded replay

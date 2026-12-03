@@ -56,14 +56,25 @@ def request_for(report):
         flags=flags,schema=schema),separators=(",",":")).encode()
 
 
-async def assist(report, provider: Provider, config: Config):
+def apply_priority(result, answer):
+    catalog=result["recommended_diagnostic_checks"]
+    if (not isinstance(answer,dict) or set(answer)!={"first_check"}
+            or answer["first_check"] not in CHECK_IDS or answer["first_check"] not in catalog):
+        raise ValueError()
+    key=answer["first_check"]
+    result["recommended_diagnostic_checks"]={key:catalog[key],**catalog}
+
+
+async def assist(report, provider: Provider, config: Config, *, make_request=request_for,
+                 apply_answer=apply_priority, version=PROMPT_VERSION, status="provider_prioritized",
+                 metadata="provider"):
     result=dict(report)
     usage=dict(input_tokens=0,output_tokens=0,known_cost_usd=0.0,complete=True)
-    meta=dict(status="deterministic_fallback",prompt_version=PROMPT_VERSION,model=config.model,
+    meta=dict(status="deterministic_fallback",prompt_version=version,model=config.model,
               attempts=0,usage=usage)
-    result["provider"]=meta
+    result[metadata]=meta
     try:
-        payload=request_for(report)
+        payload=make_request(report)
     except ValueError:
         meta["reason"]="unsupported_catalog"
         return result
@@ -99,16 +110,11 @@ async def assist(report, provider: Provider, config: Config):
             if type(reply.content) is not bytes or len(reply.content)>MAX_OUTPUT_BYTES:
                 raise ValueError()
             answer=json.loads(reply.content)
-            catalog=report["recommended_diagnostic_checks"]
-            if (not isinstance(answer,dict) or set(answer)!={"first_check"}
-                    or answer["first_check"] not in CHECK_IDS or answer["first_check"] not in catalog):
-                raise ValueError()
-            key=answer["first_check"]
+            apply_answer(result,answer)
         except (TypeError,ValueError,RecursionError,OverflowError):
             usage["complete"]=False
             meta["reason"]="invalid_response"
             return result
-        result["recommended_diagnostic_checks"]={key:catalog[key],**catalog}
         meta.pop("reason",None)
-        meta["status"]="provider_prioritized"
+        meta["status"]=status
         return result
