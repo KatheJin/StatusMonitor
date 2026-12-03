@@ -611,3 +611,7 @@ The [baseline and evaluation guide](docs/ml-baseline-evaluation.md) describes th
 fixed thresholds, robust median/MAD scorer, time-purged splits and independent
 event labels. Run `python -m scripts.verify_ml_evaluation` for a disposable
 PostgreSQL and loopback HTTP experiment. Production collection runs separately.
+
+For the real 60-second worker experiment, four-method comparison and trusted
+local Isolation Forest artifacts, follow the [controlled study guide](docs/ml-controlled-study.md).
+The Python 3.12 CI job runs regression and disposable PostgreSQL tests on pull requests.

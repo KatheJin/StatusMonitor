@@ -17,7 +17,7 @@ def utc_us(value):
     return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
 
 
-def evaluate_files(study_path, checks_path):
+def read_study(study_path, checks_path):
     study = json.loads(study_path.read_text(encoding="utf-8"))
     if study["feature_version"] != FEATURE_VERSION:
         raise ValueError("Unexpected feature version.")
@@ -42,9 +42,17 @@ def evaluate_files(study_path, checks_path):
             row["us"] = utc_us(row.pop("checked_at"))
             yield Check(**row)
 
-    with checks_path.open(encoding="utf-8") as inp:
-        results = compare(read_rows(inp), series, ledger, split, thresholds=study["threshold_grid"],
-                          max_false_alerts=study["validation_false_alert_budget"])
+    def rows():
+        with checks_path.open(encoding="utf-8") as inp:
+            yield from read_rows(inp)
+    return study, series, ledger, split, rows()
+
+
+def evaluate_files(study_path, checks_path):
+    study, series, ledger, split, rows = read_study(study_path, checks_path)
+    results = compare(rows, series, ledger, split, thresholds=study["threshold_grid"],
+                      max_false_alerts=study["validation_false_alert_budget"])
+    clock = study["time_basis"]
     return dict(evaluation_version="event-eval-v1", feature_version=FEATURE_VERSION, time_basis=clock,
                 series=asdict(series), split=study["split"],
                 threshold_grid=study["threshold_grid"], validation_false_alert_budget=study["validation_false_alert_budget"],

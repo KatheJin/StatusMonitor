@@ -1,0 +1,40 @@
+services:
+  db:
+    extends:
+      file: ../ml-rehearsal/compose.yaml
+      service: db
+    cpus: 0.75
+    mem_limit: 256m
+    pids_limit: 128
+  capture:
+    build:
+      context: ../..
+      dockerfile: demo/incidents/Dockerfile
+    image: ${EXPERIMENT_PROJECT:?}-capture:local
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ml_rehearsal
+      POSTGRES_USER: ml_rehearsal
+      POSTGRES_PASSWORD: ${REHEARSAL_PASSWORD:?}
+      EXPERIMENT_PROJECT: ${EXPERIMENT_PROJECT:?}
+      EXPERIMENT_CLUSTER: ${EXPERIMENT_CLUSTER:-unverified}
+      SOURCE_COMMIT: ${SOURCE_COMMIT:?}
+      NO_PROXY: 127.0.0.1,db
+    volumes:
+      - type: bind
+        source: ${EVIDENCE_DIR:?}
+        target: /evidence
+    command: ["python", "-m", "demo.incidents.realtime"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+    cpus: 0.75
+    mem_limit: 320m
+    pids_limit: 128
+networks:
+  default:
+    internal: true
+volumes:
+  rehearsal_data:
