@@ -140,6 +140,8 @@ class Metrics:
     duplicate_alerts: int
     healthy_days: float
     false_alerts_per_healthy_day: float | None
+    reviewed_monitor_days: float
+    false_alerts_per_monitor_day: float | None
 
 
 @dataclass(frozen=True)
@@ -189,6 +191,7 @@ def evaluate(scored: ScoredFold, threshold: float) -> Metrics:
     n = len(scored.observations)
     event_us = sum(e.end_us - e.start_us for e in fold.events)
     days = (fold.end_us - fold.start_us - event_us) / (1440 * MINUTE)
+    reviewed_days = (fold.end_us - fold.start_us) / (1440 * MINUTE)
     healthy_scorable = scorable - event_scorable
     return Metrics(
         anchors=n, purged_anchors=fold.purged, scorable=scorable, coverage=scorable / n if n else None,
@@ -197,6 +200,8 @@ def evaluate(scored: ScoredFold, threshold: float) -> Metrics:
         delays_seconds=delays, median_delay_seconds=median(observed) if observed else None,
         false_alerts=false, duplicate_alerts=duplicates, healthy_days=days,
         false_alerts_per_healthy_day=false / days if days and healthy_scorable else None,
+        reviewed_monitor_days=reviewed_days,
+        false_alerts_per_monitor_day=false / reviewed_days if reviewed_days and scorable else None,
     )
 
 

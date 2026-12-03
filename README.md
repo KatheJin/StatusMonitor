@@ -615,3 +615,7 @@ PostgreSQL and loopback HTTP experiment. Production collection runs separately.
 For the real 60-second worker experiment, four-method comparison and trusted
 local Isolation Forest artifacts, follow the [controlled study guide](docs/ml-controlled-study.md).
 The Python 3.12 CI job runs regression and disposable PostgreSQL tests on pull requests.
+
+The [independent shadow inference guide](docs/shadow-inference.md) covers the opt-in
+lab worker, separate migration, prediction evidence, retries and Grafana Explore queries.
+Run `python -m scripts.verify_shadow` for the short isolated Docker acceptance.

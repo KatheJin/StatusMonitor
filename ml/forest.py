@@ -26,6 +26,10 @@ def path_adjustment(n):
     return 2 * (log(n-1) + 0.5772156649015329) - 2 * (n-1) / n
 
 
+class FeatureRangeError(ValueError):
+    """A valid contract value cannot be represented by this scorer."""
+
+
 def design(values, medians):
     # sklearn compares float32 inputs against double precision split thresholds.
     row = [medians[i] if v is None else v for i, v in enumerate(values)]
@@ -33,9 +37,9 @@ def design(values, medians):
     try:
         result = tuple(unpack("f", pack("f", x))[0] for x in row)
     except OverflowError as exc:
-        raise ValueError("Feature outside float32 range.") from exc
+        raise FeatureRangeError("Feature outside float32 range.") from exc
     if not all(map(isfinite, result)):
-        raise ValueError("Feature outside float32 range.")
+        raise FeatureRangeError("Feature outside float32 range.")
     return result
 
 
