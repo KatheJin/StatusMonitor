@@ -11,3 +11,10 @@ __pycache__/
 *.dump.partial
 evidence.json
 StatusMonitorBackups/
+
+# Local experiment evidence and exported model directories
+stimuli.jsonl
+observations.jsonl
+checks.jsonl
+/study-runs/
+/model-artifacts/

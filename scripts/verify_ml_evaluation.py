@@ -10,7 +10,7 @@ import tempfile
 from uuid import uuid4
 
 from demo.incidents.fixture import local_experiment
-from ml.evaluate import evaluate_files
+from ml.evaluate import evaluate_files, read_study
 from ml.features import FEATURE_VERSION
 from scripts.ml_rehearsal import FIXTURE_DB, child, container_identity, inspect, mounted_volume, require, run
 
@@ -98,8 +98,18 @@ def measure(directory):
         require(model["validation"]["events"] == 2 and model["test"]["events"] == 3
                 and model["test"]["scorable"] == len(checks)-88-15, "Evaluation accounting differs.")
     (directory / "evaluation.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    from demo.incidents.realtime import frozen_plan
+    from ml.evaluation import partition
+    from ml.forest_study import run_comparison
+    _, cohort, ledger, split, stream = read_study(study_path, checks_path)
+    virtual = list(stream)
+    protocol = frozen_plan(study_id, epoch, "virtual-calculation")
+    protocol["validation_false_alert_budget"] = study["validation_false_alert_budget"]
+    scores, _, _ = run_comparison(partition(virtual, cohort, ledger, split), {r.id:r.us for r in virtual}, protocol)
+    (directory/"virtual-comparison.json").write_text(json.dumps(
+        dict(track="virtual_cadence", models=scores), allow_nan=False, indent=2), encoding="utf-8")
     print(json.dumps(dict(checks=len(checks), real_time_covered=real_covered, virtual_test_events=3,
-                          http_503=7, timeout=1, models=list(result["models"]))))
+                          http_503=7, timeout=1, virtual_models=list(scores))))
 
 
 def main():
