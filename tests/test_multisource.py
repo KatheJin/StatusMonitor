@@ -187,6 +187,13 @@ def test_bounded_timeline_preserves_counts():
     assert result["counts"]["slow_success"]==180
 
 
+def test_gap_ending_when_incident_opens_has_no_positive_overlap():
+    data=db([row(s=150)],end=160,incidents=[dict(id=8,opened_at=ts(150),ended=None)])
+    events={e["kind"]:e for e in correlate(data,[])["timeline"]}
+    assert not events["gap"]["related"]
+    assert events["slow_success"]["related"]==["incident-8"]
+
+
 def test_report_text_and_safe_narrative_bundle():
     r=build(db([row(code=503)]),runtime.observation(ts(60)),
             [obs("control_reachable","isolated-control",29,0)],route="isolated")

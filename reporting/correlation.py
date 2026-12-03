@@ -197,8 +197,12 @@ def correlate(evidence, signals, route="unknown", adapter=None, capture_status="
                 continue
             same_check = ({e["source"],other["source"]} == {"checks","shadow"} and e["metric"] != "gap"
                           and other["metric"] != "gap" and e["id"].split("-",1)[1] == other["id"].split("-",1)[1])
-            overlaps = (other["metric"] == "incident" and e["metric"] != "incident" and
-                        e["end_at"] >= other["event_at"] and e["event_at"] < other["end_at"])
+            if e["interval_s"] > 0:
+                reaches_start = e["end_at"] > other["event_at"]
+            else:
+                reaches_start = e["event_at"] >= other["event_at"]
+            overlaps = (other["metric"] == "incident" and e["metric"] != "incident"
+                        and reaches_start and e["event_at"] < other["end_at"])
             if same_check or overlaps:
                 event["related"].append(other["id"])
     return dict(version="monitor-correlation-v1", route=route, capture_status=capture_status,
