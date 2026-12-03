@@ -622,3 +622,7 @@ Run `python -m scripts.verify_shadow` for the short isolated Docker acceptance.
 The [production Shadow runbook](docs/production-shadow.md) covers fixed-v1 authorization,
 the provisioned Grafana dashboard, retention, rollback and independent startup.
 Run `python -m scripts.verify_shadow_readiness --full` for the disposable migration and load rehearsal.
+
+Use the [local reporting CLI](docs/monitoring-reports.md) for deterministic text or JSON
+with check coverage, latency, Shadow predictions, incidents and evidence references.
+The [multi-source evidence proposal](docs/multisource-evidence-plan.md) outlines future host and network correlation.

@@ -63,6 +63,17 @@ jobs:
           assert replay["anchors"] == 20 and replay["status"] == "completed"
           assert profile["sections"]["readiness"]["formal_windows"] == replay["formal_covered"] == 11
           PY
+          python -m reporting --monitor 1 --revision 1 --start 2020-01-01T00:00Z --end 2020-01-01T00:21Z --format json > "$RUNNER_TEMP/report.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["RUNNER_TEMP"])/"report.json").read_text())
+          data = report["supporting_evidence"]
+          assert data["checks"]["automatic"] == data["checks"]["up"] == 20
+          assert data["sampling"]["occupied_slots"] == 20 and data["sampling"]["expected_slots"] == 21
+          assert not data["shadow_schema_present"] and data["shadow"]["coverage"] is None
+          assert report["provider"]["attempts"] == 0
+          PY
       - name: Verify isolated shadow migration, inference, retries and Prometheus scrape
         run: python -m scripts.verify_shadow
       - name: Rehearse scoped production identity, permissions, outage and bounded replay

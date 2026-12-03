@@ -214,6 +214,15 @@ def acceptance(full):
                 with lab_database(env,cid,cluster) as db:
                     return db.execute("SELECT count(*) FROM shadow.predictions").fetchone()[0]
             wait_for(persisted,30,"first scoped prediction")
+            report=json.loads(run([sys.executable,"-m","reporting","--monitor","9","--revision","1",
+                "--start","2020-01-01T00:00:00Z","--end","2020-01-01T00:02:00Z","--format","json",
+                "--mock-provider"],env=env,label="read-only scoped reporting CLI"))
+            proof=report["supporting_evidence"]
+            require(proof["checks"]["up"]==2 and proof["sampling"]["coverage"]==1
+                    and proof["shadow"]["outside_scope"]==1 and proof["shadow"]["eligible"]==1
+                    and proof["shadow"]["scored"]==0 and proof["shadow"]["status_counts"]=={"insufficient_data":1}
+                    and report["provider"]["status"]=="provider_prioritized","Report reconciliation failed.")
+            print("PASS read-only reporting CLI against scoped physical PostgreSQL",flush=True)
             core("stop","db")
             def exporter():
                 return run(["docker","exec",worker,"python","-c","import urllib.request; "
