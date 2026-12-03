@@ -11,7 +11,8 @@ import psycopg
 
 from reporting.evidence import Scope, collect
 from reporting.provider import Config, MockProvider, assist
-from reporting.report import build, render
+from reporting.report import build
+from reporting.presentation import display, format_options, selected_format
 from reporting.runtime import history, observation
 from reporting.signals import read_capture
 from reporting.host_history import default_path, read_history
@@ -30,7 +31,7 @@ def main(argv=None):
     parser.add_argument("--model",help="OpenAI model ID; defaults to STATUSMONITOR_OPENAI_MODEL")
     parser.add_argument("--approve-transfer",help="Approval digest from the exact transfer preview")
     parser.add_argument("--max-requests",choices=(1,2),type=int,default=1)
-    parser.add_argument("--format",choices=("text","json"),default="text")
+    format_options(parser)
     parser.add_argument("--prometheus",action="store_true",help="Read a fresh snapshot from loopback port 9090")
     parser.add_argument("--detector-state",choices=("running","stopped"),help="Optional operator observation")
     parser.add_argument("--detector-observed-at",help="Offset timestamp for the operator observation")
@@ -44,6 +45,9 @@ def main(argv=None):
     parser.add_argument("--path-adapter",help="Verified physical adapter pseudonym for this external route")
     parser.add_argument("--mock-explanation",action="store_true")
     args=parser.parse_args(argv)
+    fmt=selected_format(args,parser)
+    if args.provider=="preview" and (args.output or args.format=="markdown"):
+        parser.error("Transfer previews are JSON only.")
     if args.provider!="offline" and (args.mock_provider or args.mock_explanation):
         parser.error("Choose one provider interface.")
     if args.approve_transfer and args.provider!="openai":
@@ -79,11 +83,17 @@ def main(argv=None):
                 model=legacy.get("model"),prompt_version=legacy.get("prompt_version"),evidence_version=None,
                 validation="not_applicable" if legacy["status"]=="offline" else legacy["status"],
                 fallback=fallback,real_llm_report=False,external_requests=0)
+            report["diagnostic_run"]["origin"]=source[0]
+            if args.synthetic_case:
+                report["diagnostic_run"]["case"]=args.synthetic_case
     except (ValueError,OverflowError,psycopg.Error) as exc:
         category="database_error" if isinstance(exc,psycopg.Error) else "invalid_scope_or_unsupported_data"
         print(json.dumps(dict(status="incomplete",reason=category)))
         return 2
-    print(json.dumps(report,ensure_ascii=True,allow_nan=False) if args.format=="json" or args.provider=="preview" else render(report))
+    try:
+        display(report,"json" if args.provider=="preview" else fmt,args.output)
+    except OSError:
+        parser.exit(2,"Report output unavailable. Choose a new writable private file.\n")
     return 3 if args.provider in {"mock","openai"} and report["diagnostic_run"]["fallback"] else 0
 
 

@@ -44,19 +44,19 @@ The suite uses the existing 15 synthetic stimuli, independent oracle and three h
 ```powershell
 $model = 'gpt-5.4-mini-2026-03-17'
 $dir = Join-Path $env:LOCALAPPDATA 'StatusMonitor\evaluation'
-$mock = Join-Path $dir 'frozen-v1-mock.db'
+$mock = Join-Path $dir 'frozen-v1-grounded-v3-mock.db'
 python -m reporting.batch run --mode mock --model $model --budget 15 --new --journal $mock
 python -m reporting.batch summary --journal $mock
 python -m reporting.batch show --journal $mock --case mixed-path
 ```
 
-For a separately authorized live trial, exclude the previously billed pilot. These two commands only prepare and inspect its remaining 14 synthetic requests.
+For a comparable, separately authorized retest, keep all 15 frozen cases and use a fresh journal for the new output contract. The preview is offline.
 
 ```powershell
-$scopeArgs = @('--mode','openai','--model',$model,'--budget','14','--exclude','mixed-path')
+$scopeArgs = @('--mode','openai','--model',$model,'--budget','15')
 $preview = python -m reporting.batch preview @scopeArgs | ConvertFrom-Json
 $preview.requests | ConvertTo-Json -Depth 40
-$live = Join-Path $dir 'frozen-v1-live-remaining.db'
+$live = Join-Path $dir 'frozen-v1-grounded-v3-live.db'
 ```
 
 After separate authorization, with an environment key supplied by the operator, start at most one new case if desired. The application never opens a key store.
@@ -68,8 +68,8 @@ python -m reporting.batch run @scopeArgs --journal $live --approve-transfer $pre
 python -m reporting.batch summary --journal $live
 ```
 
-For a fresh independent 15-case cohort, preview with `--budget 15` and omit the exclusion. This would bill the pilot case again. Each case can issue at most one request in this journal, including fallbacks. Transactions reserve a slot before dispatch. An interrupted request without a durable receipt stays `unconfirmed`, counts against the cap and is never automatically retried. A completed fallback or grading failure retains its individual report. Authentication, quota and other persistent configuration errors stop the current invocation. Resuming processes only previously unreserved cases. Preserve the original journal: a deliberately new file is a new budget with no knowledge of prior charges. Keep it local; do not restore an older copy over live progress or use multiple file copies for the same trial.
+Each selected case can issue at most one request in this journal, including fallbacks. A retest incurs new charges even for cases seen in a prior version. Transactions reserve a slot before dispatch. An interrupted request without a durable receipt stays `unconfirmed`, counts against the cap and is never automatically retried. A completed fallback or grading failure retains its individual report. Authentication, quota and other persistent configuration errors stop the current invocation. Resume with the identical preview and journal; keep previous journals intact. A new file is a separate budget. Keep the journals local and avoid running multiple copies for the same trial.
 
 Exit 0 means all selected cases returned validated results. Exit 3 means there are pending, unconfirmed, fallback or ungraded cases (including an intentional per-invocation limit). Exit 2 indicates invalid configuration or journal access failure. Summary and show operate offline. Quality rates use the frozen oracle and their reported denominators: inspect selected, reserved, completed and published counts together. API latency uses nearest-rank p50/p95 on confirmed external attempts; mock timings do not enter that distribution. Missing receipts keep totals unknown and known-cost subtotal separate. No API charges occur in mock mode.
 
-The user-reported one-case pilot used 748 input tokens, 179 output tokens and an estimated USD 0.0013665. At exactly that usage per case, 14 more cases would cost USD 0.019131, or USD 0.0204975 for a fresh 15-case run. These are planning scenarios. The API receipt and applicable rate determine each estimate. The pilot and offline mock do not establish quality for the remaining real responses.
+Use the authorized request count and the [per-request pricing scenario](openai-reporting.md) for planning. Actual usage and applicable rates determine the estimate. The prompt and response representation change token demand across versions. Compare the same frozen cohort, including failures, before drawing conclusions about live publication rates.

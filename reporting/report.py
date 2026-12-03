@@ -2,6 +2,7 @@
 import json
 
 from reporting.correlation import PATH_UNKNOWN, correlate
+from reporting.presentation import render  # Public text renderer for existing callers.
 
 
 def claim(text,*refs):
@@ -36,8 +37,10 @@ def build(evidence, runtime, signals=(), route="unknown", adapter=None, capture_
     if not correlation["summary"]["host"] or not correlation["summary"]["network"]:
         missing.append(claim("此区间的宿主机或网络证据缺失。","scope"))
     external=correlation["summary"]["network"].get("external-control/control_reachable",{})
-    if route!="external" or not external.get("quality_counts",{}).get("ok"):
-        missing.append(claim(PATH_UNKNOWN+" 本地 API 的成功记录只覆盖其本地路径。","scope"))
+    if route in {"local","isolated"}:
+        missing.append(claim("该目标的本地或隔离路径观测无法说明公网状态。","scope"))
+    elif not external.get("quality_counts",{}).get("ok") or route=="unknown":
+        missing.append(claim(PATH_UNKNOWN,"scope"))
     checks={}
     def recommend(key,text,*refs):
         checks[key]=claim(text,*refs)
@@ -108,84 +111,3 @@ def build(evidence, runtime, signals=(), route="unknown", adapter=None, capture_
                      claim("fixed-v1 为工程基线，异常评分没有模型质量批准。","shadow")])
     report["correlation"]=correlation
     return report
-
-
-def render(report):
-    scope=report["scope"]
-    lines=[f"{scope['start']} 至 {scope['end']}（UTC，右端不含）",
-           f"数据库快照 {scope['snapshot_at']}",report["summary"]["text"]]
-    for key,label in (("confirmed_facts","已确认事实"),("observed_anomalies","观察到的异常"),
-                      ("possible_causes","可能原因"),("missing_evidence","缺失证据"),
-                      ("recommended_diagnostic_checks","排查建议"),("limitations","局限")):
-        items=report[key]
-        if isinstance(items,dict):
-            items=items.values()
-        lines.append(label)
-        lines.extend(f"  {item['text']} [{', '.join(item['evidence'])}]" for item in items)
-        if not items:
-            lines.append("  当前证据中没有此类记录。")
-    if "provider" in report:
-        lines.append("报告辅助模式 "+report["provider"]["status"])
-    corr=report["correlation"]
-    archive=corr.get("host_archive",{})
-    if "samples" in archive:
-        lines.append(f"宿主机历史包含 {archive['samples']} 个采样时刻，内部长空档 {archive['internal_gaps']} 个。")
-        if archive["samples"]:
-            lines.append(f"区间内首末采样（UTC） {archive['first_utc']} 至 {archive['last_utc']}。")
-    if archive.get("status") in {"archive_absent","archive_empty_in_scope","archive_scope_too_large"}:
-        lines.append("该区间未取得可用于关联的宿主机历史；原因仍待核实。")
-    limited=archive.get("status")=="archive_event_neighborhoods"
-    if limited:
-        lines.append("区间较大，仅显示异常邻近观测；资源峰值只覆盖这些观测。")
-    if corr["capture_status"]=="invalid_or_unavailable":
-        lines.append("指定的采样文件无法读取或校验，以下保留其余证据。")
-    for key,label in (("host","宿主机资源"),("network","网络活动")):
-        lines.append(label)
-        for name,item in corr["summary"][key].items():
-            value=item.get("maximum")
-            label="邻近观测最大值" if limited else "区间最大值"
-            lines.append(f"  {name}　{label} {value if value is not None else '未知'} {item['unit']}，"
-                         f"质量分布 {item['quality_counts']} [{item.get('maximum_evidence',item['last_evidence'])}]")
-        if not corr["summary"][key]:
-            lines.append("  入选的异常邻近区间没有观测。" if limited else "  此区间没有观测。")
-    lines.append("异常时间线（UTC）")
-    for event in corr["timeline"]:
-        lines.append(f"  {event['at']} {event['kind']} [{event['anchor']}]")
-        if event["related"]:
-            lines.append("    相关检查、预测或 Incident："+", ".join(event["related"]))
-        if event["excluded"]:
-            lines.append("    已排除："+", ".join(f"{x['evidence']} ({x['reason']})" for x in event["excluded"]))
-        for c in event["candidates"]:
-            def describe(key):
-                v=corr["evidence"][key]
-                return f"{v['metric']}={v['value']} {v['unit']} [{key}]"
-            lines.append(f"    {c['title']}。支持 {', '.join(map(describe,c['supporting']))}；反向证据 "
-                         f"{', '.join(map(describe,c['contradictory'])) or '未观察到'}。{' '.join(c['missing'])} {c['next_check']}")
-    if corr["timeline_omitted"]:
-        lines.append(f"  时间线另有 {corr['timeline_omitted']} 个条目超出明细上限。")
-    if "explanation" in report:
-        lines.extend(report["explanation"]["sentences"])
-    run=report.get("diagnostic_run")
-    if run:
-        lines.append(f"诊断模式 {run['mode']}，模型 {run['model']}，提示版本 {run['prompt_version']}，"
-                     f"证据版本 {run['evidence_version']}，校验 {run['validation']}，"
-                     f"回退 {run['fallback']}，真实模型参与成稿 {run['real_llm_report']}。")
-        if run.get("reason"):
-            lines.append("回退原因 "+run["reason"])
-        receipt=report.get("diagnostic_provider")
-        if receipt:
-            usage=receipt["usage"]
-            def known(key):
-                return "未知" if usage[key] is None else str(usage[key])
-            lines.append(f"外部请求 {run['external_requests']} 次，输入 / 输出 token "
-                         f"{known('input_tokens')} / {known('output_tokens')}，估算费用 "
-                         f"{known('known_cost_usd')} USD，各次尝试耗时 {receipt.get('attempt_latency_ms',[])} ms。")
-    diagnosis=report.get("grounded_diagnosis")
-    if diagnosis:
-        lines.append("经本地校验的诊断摘要")
-        lines.append(diagnosis["summary"])
-        lines.extend(f"  [{v['alias']}] {v['text']} [{v['reference']}]" for v in diagnosis["confirmed"])
-        for h in diagnosis["candidates"]:
-            lines.append("  "+h["explanation"])
-        lines.extend(diagnosis["alternatives"]+diagnosis["missing"]+diagnosis["recommended_checks"]+[diagnosis["limitation"]])
-    return "\n".join(lines)
