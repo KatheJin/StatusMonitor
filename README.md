@@ -631,3 +631,5 @@ The [grounded OpenAI reporting guide](docs/openai-reporting.md) covers offline r
 synthetic evaluation and explicitly authorized one-shot Responses API requests.
 Use the [continuous evidence guide](docs/continuous-evidence.md) to retain Windows host samples,
 correlate historical HTTP events and run the resumable, budgeted synthetic evaluation suite.
+Add `--knowledge` to a local report to show cited runbook checks alongside its evidence.
+The [runbook guide](docs/local-runbooks.md) covers scopes, citations, offline evaluation and the proposed LLM interface.

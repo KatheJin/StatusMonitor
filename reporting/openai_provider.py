@@ -35,7 +35,7 @@ def body_for(bundle,model):
         raise ValueError("Unsupported outbound evidence.") from exc
     body=encoded(dict(model=model,store=False,service_tier="default",max_output_tokens=OUTPUT_TOKENS,
                       instructions=investigation.INSTRUCTION,input=encoded(investigation.wire_input(data)).decode("utf-8"),
-                      text=dict(format=dict(type="json_schema",name="grounded_diagnostic_v4",strict=True,
+                      text=dict(format=dict(type="json_schema",name="grounded_diagnostic_v4_1",strict=True,
                                             schema=investigation.schema(data)))))
     if len(body)>BODY_LIMIT:
         raise ValueError("Request exceeds byte limit.")

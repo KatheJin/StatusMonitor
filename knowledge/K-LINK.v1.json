@@ -1,0 +1,51 @@
+{
+  "id": "K-LINK",
+  "revision": 1,
+  "title": "Network contention and loss",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-server/networking/technologies/network-subsystem/net-sub-performance-counters"
+  ],
+  "sections": [
+    {
+      "id": "queue",
+      "scope": "network",
+      "triggers": [
+        "link_pressure"
+      ],
+      "requires": [],
+      "tags": [
+        "network_contention",
+        "bandwidth",
+        "queue",
+        "drops",
+        "packets"
+      ],
+      "requirements": {
+        "en-US": "Verified route, matching physical interface, link rate, discard counters and queue measurements.",
+        "zh-CN": "需要已核实的路由、对应物理接口、协商速率、丢弃计数和队列观测。",
+        "ja-JP": "確認済みの経路、対応する物理インターフェース、リンク速度、破棄数、キューの観測が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare utilization in each direction with discards and queueing over the same interval. Compare latency with a same-route control.",
+        "zh-CN": "按方向核对利用率与同时段的丢弃、排队情况，再比较同路径对照的延迟。",
+        "ja-JP": "方向別の使用率を同時刻の破棄数・キューと照合し、同じ経路の対照先の遅延と比較してください。"
+      },
+      "limitations": {
+        "en-US": "Throughput alone does not identify a download, the owner of traffic or a WAN bottleneck.",
+        "zh-CN": "吞吐量本身不能确认下载行为、流量归属或广域网瓶颈。",
+        "ja-JP": "スループットだけではダウンロードの有無、通信元、WAN のボトルネックは特定できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "interface_rate",
+          "discard_count",
+          "queue_depth"
+        ],
+        "limitation": "traffic_owner_unknown"
+      }
+    }
+  ]
+}

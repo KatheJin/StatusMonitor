@@ -4,8 +4,8 @@ import json
 from reporting import grounded
 from reporting.provider import OutputRejection, Reply
 
-PROMPT = "grounded-plan-v4"
-OUTPUT_CONTRACT = "diagnostic-plan-v4"
+PROMPT = "grounded-plan-v4.1"
+OUTPUT_CONTRACT = "diagnostic-plan-v4.1"
 
 # Tests compare independent observations. They never assert a test has run.
 TESTS = {
@@ -27,10 +27,8 @@ INSTRUCTION = (
     "Design a falsifiable investigation for an operator. All facts, evidence roles, caveats and "
     "candidate explanations are rendered locally, even if you abstain. Do not repeat them. "
     "highlights are optional fact IDs for display. For up to three distinct relevant hypotheses, "
-    "compose a first discriminating comparison and a DIFFERENT follow-up comparison to use only "
-    "if the first is inconclusive. Use the allowed tests listed in input. When compare_with is available, "
-    "you can construct a differential: pick a competing hypothesis for the same event, a first test "
-    "specific to the primary hypothesis and a follow-up specific to the competitor. Otherwise choose none. "
+    "select a complete plan from the schema menu. In H1:test>H2:followup the follow-up is "
+    "only proposed if the first test is inconclusive. A contrast can appear only once per pair. "
     "Use [] when no investigation would add value. None of these tests has been performed. "
     "origin_proxy compares proxy and origin logs; control_path compares same-route control and target; "
     "link_queue compares queue/drop counters with baseline; process_pressure compares per-process "
@@ -49,9 +47,31 @@ def rivals(data, relation):
             and own.difference(probes(r)) and set(probes(r)).difference(own)]
 
 
+def menu(data):
+    """Canonical orientation prevents two mirrored versions of one differential."""
+    options = {}
+    relations = data["relations"]
+    for i, r in enumerate(relations):
+        primary = probes(r)
+        for other in [r, *relations[i + 1:]]:
+            contrast = other is not r
+            if contrast and other["id"] not in rivals(data, r):
+                continue
+            secondary = probes(other)
+            for first in primary:
+                for second in secondary:
+                    if first == second or contrast and (first in secondary or second in primary):
+                        continue
+                    key = f"{r['id']}:{first}>{other['id']}:{second}"
+                    options[key] = dict(relation=r["id"], first=first, if_inconclusive=second)
+                    if contrast:
+                        options[key]["compare_with"] = other["id"]
+                    validate_rows(data, [options[key]])
+    return options
+
+
 def wire_input(data):
-    return dict(evidence=data, allowed_tests={r["id"]: probes(r) for r in data["relations"]},
-                same_event_rivals={r["id"]: rivals(data, r) for r in data["relations"]})
+    return dict(evidence=data)
 
 
 def enum(codes):
@@ -62,11 +82,7 @@ def schema(data):
     properties = {"highlights": {"type": "array", "maxItems": 6, "items": enum(data["facts"])}}
     relations = data["relations"]
     if relations:
-        tests = sorted({test for r in relations for test in probes(r)})
-        fields = {"relation": enum(r["id"] for r in relations), "first": enum(tests), "if_inconclusive": enum(tests)}
-        alternatives = sorted({k for r in relations for k in rivals(data, r)})
-        if alternatives:
-            fields["compare_with"] = enum(["none", *alternatives])
+        fields = {"plan": enum(menu(data))}
         properties["investigations"] = {"type": "array", "maxItems": min(3, len(relations)),
                                         "items": grounded.object_schema(fields)}
     return grounded.object_schema(properties)
@@ -95,11 +111,21 @@ def checked_plan(data, answer):
             canonical.append(alias)
     cleaned = {**answer, "highlights": canonical}
     grounded.check_shape(cleaned, contract)
-    rows = cleaned.get("investigations", [])
+    options = menu(data)
+    rows = [options[item["plan"]] for item in cleaned.get("investigations", [])]
+    if "investigations" in cleaned:
+        cleaned["investigations"] = rows
+    validate_rows(data, rows)
+    return cleaned, sorted(repairs)
+
+
+def validate_rows(data, rows):
+    """Independently verify expanded semantics before any report can publish them."""
     relations = {r["id"]: r for r in data["relations"]}
     if len(rows) > min(3, len(relations)):
         raise OutputRejection("plan_limit", "output.investigations")
     seen = set()
+    pairs = set()
     for i, row in enumerate(rows):
         path = f"output.investigations[{i}]"
         relation = row["relation"]
@@ -112,6 +138,10 @@ def checked_plan(data, answer):
         if other != "none":
             if other not in rivals(data, relations[relation]):
                 raise OutputRejection("unrelated_contrast", path + ".compare_with")
+            pair = frozenset((relation, other))
+            if pair in pairs:
+                raise OutputRejection("duplicate_contrast", path + ".compare_with")
+            pairs.add(pair)
             competing = set(probes(relations[other]))
             allowed, followup = allowed - competing, competing - allowed
         for field, options in (("first", allowed), ("if_inconclusive", followup)):
@@ -119,7 +149,6 @@ def checked_plan(data, answer):
                 raise OutputRejection("test_relation_mismatch", path + "." + field)
         if row["first"] == row["if_inconclusive"]:
             raise OutputRejection("uninformative_followup", path + ".if_inconclusive")
-    return cleaned, sorted(repairs)
 
 
 def validate(p, answer):
@@ -146,17 +175,15 @@ class DiagnosticMock:
         answer = {"highlights": [data["period_check_reference"]]}
         if data["relations"]:
             rows = []
-            has_comparison = any(rivals(data, r) for r in data["relations"])
-            for r in data["relations"][:3]:
-                first, second = probes(r)[:2]
-                row = dict(relation=r["id"], first=first, if_inconclusive=second)
-                if has_comparison:
-                    options = rivals(data, r)
-                    row["compare_with"] = options[0] if options else "none"
-                    if options:
-                        other = next(x for x in data["relations"] if x["id"] == options[0])
-                        row["first"] = next(t for t in probes(r) if t not in probes(other))
-                        row["if_inconclusive"] = next(t for t in probes(other) if t not in probes(r))
-                rows.append(row)
+            options = menu(data)
+            used = set()
+            # Prefer a differential, then a single investigation for remaining hypotheses.
+            for key, row in sorted(options.items(), key=lambda pair: "compare_with" not in pair[1]):
+                targets = {row["relation"], row.get("compare_with", row["relation"])}
+                if not used.intersection(targets):
+                    rows.append({"plan": key})
+                    used.update(targets)
+                if len(rows) == 3:
+                    break
             answer["investigations"] = rows
         return Reply(grounded.encoded(answer), 0, 0, 0.0)

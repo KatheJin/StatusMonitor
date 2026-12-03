@@ -1,0 +1,101 @@
+{
+  "id": "K-TRANSPORT",
+  "revision": 1,
+  "title": "Client timeouts and connection phases",
+  "sources": [
+    "https://www.python-httpx.org/exceptions/",
+    "https://curl.se/libcurl/c/CURLINFO_NAMELOOKUP_TIME_T.html",
+    "https://curl.se/libcurl/c/CURLINFO_CONNECT_TIME_T.html",
+    "https://curl.se/libcurl/c/CURLINFO_APPCONNECT_TIME_T.html"
+  ],
+  "sections": [
+    {
+      "id": "timeout",
+      "scope": "path",
+      "triggers": [
+        "timeout"
+      ],
+      "requires": [],
+      "tags": [
+        "timeout",
+        "client",
+        "pool",
+        "read",
+        "write"
+      ],
+      "requirements": {
+        "en-US": "Timeout category, configured deadline and a phase-specific client trace.",
+        "zh-CN": "需要超时类别、配置的期限和能区分阶段的客户端记录。",
+        "ja-JP": "タイムアウト分類、設定された制限時間、段階別のクライアント記録が必要です。"
+      },
+      "guidance": {
+        "en-US": "Check whether the deadline applied while waiting for a pool connection, connecting, writing or reading. Compare the same interval with a permitted control.",
+        "zh-CN": "区分等待连接池、建立连接、写入与读取超时，再与获准的同路径对照比较。",
+        "ja-JP": "接続プール待ち、接続、送信、受信のどの段階で期限に達したかを調べ、許可された同一経路の対照と比較してください。"
+      },
+      "limitations": {
+        "en-US": "An undifferentiated timeout cannot establish an Internet outage.",
+        "zh-CN": "只有笼统的超时记录时，无法确认互联网中断。",
+        "ja-JP": "タイムアウトの記録だけではインターネットの障害を断定できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "client_phase",
+          "request_deadline"
+        ],
+        "limitation": "outage_unknown"
+      }
+    },
+    {
+      "id": "phases",
+      "scope": "path",
+      "triggers": [
+        "connection",
+        "timeout",
+        "dns_error",
+        "tcp_error",
+        "tls_error"
+      ],
+      "requires": [],
+      "tags": [
+        "dns",
+        "tcp",
+        "tls",
+        "handshake",
+        "lookup",
+        "external_path"
+      ],
+      "requirements": {
+        "en-US": "Phase timings from the same connection attempt, plus route and reuse context.",
+        "zh-CN": "需要同一次尝试的分阶段耗时、路由及连接复用情况。",
+        "ja-JP": "同じ接続試行の段階別の時間、経路、接続再利用の有無が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare cumulative lookup, connection and handshake times. Inspect the resolver, transport or certificate evidence for the phase that did not complete.",
+        "zh-CN": "依次比较从请求开始到解析、连接和握手完成的累计耗时，核查未完成阶段的解析器、传输或证书记录。",
+        "ja-JP": "名前解決、接続、ハンドシェイクの各完了時点までの累計時間を比較し、完了しなかった段階の記録を調べてください。"
+      },
+      "limitations": {
+        "en-US": "Connection reuse, proxies and redirects can change which phases a timing represents.",
+        "zh-CN": "连接复用、代理和重定向都会影响各时间点的含义。",
+        "ja-JP": "接続再利用、プロキシ、リダイレクトによって計測値の意味が変わります。"
+      },
+      "source_indexes": [
+        1,
+        2,
+        3
+      ],
+      "comparison": {
+        "inputs": [
+          "dns_timing",
+          "tcp_timing",
+          "tls_timing"
+        ],
+        "limitation": "connection_reuse"
+      }
+    }
+  ]
+}

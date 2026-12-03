@@ -1,0 +1,91 @@
+{
+  "id": "K-HTTP",
+  "revision": 1,
+  "title": "HTTP response boundaries",
+  "sources": [
+    "https://www.rfc-editor.org/rfc/rfc9110#section-15.6"
+  ],
+  "sections": [
+    {
+      "id": "origin",
+      "scope": "http",
+      "triggers": [
+        "http_5xx"
+      ],
+      "requires": [],
+      "tags": [
+        "target_failure",
+        "upstream",
+        "proxy",
+        "status"
+      ],
+      "requirements": {
+        "en-US": "UTC request time, status, and matching proxy and origin logs.",
+        "zh-CN": "需要请求的 UTC 时刻、状态码及对应的代理和源站日志。",
+        "ja-JP": "リクエストの UTC 時刻、ステータス、対応するプロキシとオリジンのログが必要です。"
+      },
+      "guidance": {
+        "en-US": "Trace the same request through the proxy and origin. Identify the first hop that recorded the error.",
+        "zh-CN": "沿代理和源站追踪同一请求，核对最早记录错误的节点。",
+        "ja-JP": "同じリクエストをプロキシとオリジンで追跡し、エラーを最初に記録した箇所を確認してください。"
+      },
+      "limitations": {
+        "en-US": "A 5xx response alone does not identify the component that generated it.",
+        "zh-CN": "单个 5xx 响应无法定位产生错误的组件。",
+        "ja-JP": "5xx 応答だけではエラーの発生箇所を特定できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "proxy_status",
+          "origin_status"
+        ],
+        "limitation": "emitter_unknown"
+      }
+    },
+    {
+      "id": "gateway",
+      "scope": "http",
+      "triggers": [
+        "http_5xx"
+      ],
+      "requires": [
+        "gateway_status"
+      ],
+      "tags": [
+        "gateway",
+        "timeout",
+        "upstream",
+        "502",
+        "504"
+      ],
+      "requirements": {
+        "en-US": "A recorded 502 or 504 and the gateway's upstream timings.",
+        "zh-CN": "需要实际记录的 502 或 504，以及网关的上游耗时。",
+        "ja-JP": "記録された 502 または 504 とゲートウェイの上流処理時間が必要です。"
+      },
+      "guidance": {
+        "en-US": "Match the gateway's upstream response or wait interval to the origin's receipt and completion times.",
+        "zh-CN": "将网关等待上游响应的区间与源站接收和完成请求的时间对齐。",
+        "ja-JP": "ゲートウェイが上流応答を待った区間と、オリジンの受信・完了時刻を照合してください。"
+      },
+      "limitations": {
+        "en-US": "A gateway error leaves both the upstream service and its path under investigation.",
+        "zh-CN": "仍需区分上游服务和网关到上游的路径。",
+        "ja-JP": "上流サービスとそこに至る経路の両方が調査対象です。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "gateway_wait",
+          "origin_timing"
+        ],
+        "limitation": "upstream_or_path"
+      }
+    }
+  ]
+}

@@ -215,6 +215,7 @@ def main(argv=None):
             format_options(sub)
         if action == "show":
             sub.add_argument("--case", required=True)
+            sub.add_argument("--knowledge",action="store_true",help="Resolve local runbooks without changing the journal")
     args = parser.parse_args(argv)
     try:
         if args.action == "run":
@@ -226,7 +227,7 @@ def main(argv=None):
                 if not row:
                     raise ValueError("Case has no reservation.")
                 result = {"case": args.case, "state": row[0], "report": json.loads(row[1]) if row[1] else None}
-            display(result,fmt,args.output,kind="case",lang=args.lang)
+            display(result,fmt,args.output,kind="case",lang=args.lang,with_knowledge=args.knowledge)
             return 0
         elif args.action == "summary":
             fmt = selected_format(args,parser)

@@ -283,12 +283,16 @@ def test_saved_quality_tool_refuses_mock_and_detects_a_corrupt_quantity(tmp_path
 
 
 def test_semantically_invalid_structured_response_is_not_an_accepted_report():
-    _,_,e=fixture()
-    part=e["output"][0]["content"][0]
-    a=json.loads(part["text"])
-    a["investigations"][0]["if_inconclusive"]=a["investigations"][0]["first"]
-    part["text"]=json.dumps(a)
-    run=exercise(lambda _:httpx.Response(200,json=e))["diagnostic_run"]
+    from reporting.investigation import menu
+    source = ["synthetic","diagnostics-eval-v1","overlap"]
+    report = synthetic("overlap")
+    data = packet(report).data
+    choice = next(iter(menu(data)))
+    _,_,e = fixture()
+    e["output"][0]["content"][0]["text"] = json.dumps(dict(highlights=[],investigations=[{"plan":choice}]*2))
+    digest = api.approval(api.body_for(encoded(data), MODEL),source,1)
+    run = asyncio.run(diagnostic(report,"openai",MODEL,source,1,digest,
+        transport=httpx.MockTransport(lambda _:httpx.Response(200,json=e))))["diagnostic_run"]
     assert run["structured_validity"] is True and run["fallback"]
 
 

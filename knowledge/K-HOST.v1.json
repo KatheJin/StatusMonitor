@@ -1,0 +1,132 @@
+{
+  "id": "K-HOST",
+  "revision": 1,
+  "title": "Windows resource contention",
+  "sources": [
+    "https://learn.microsoft.com/en-us/troubleshoot/windows-server/performance/troubleshoot-performance-problems-in-windows"
+  ],
+  "sections": [
+    {
+      "id": "cpu",
+      "scope": "host",
+      "triggers": [
+        "cpu_pressure"
+      ],
+      "requires": [],
+      "tags": [
+        "cpu",
+        "processor",
+        "process",
+        "host_contention"
+      ],
+      "requirements": {
+        "en-US": "Aligned host CPU samples, per-process CPU and a healthy interval.",
+        "zh-CN": "需要时间对齐的宿主机 CPU、各进程 CPU 及健康基准区间。",
+        "ja-JP": "時刻をそろえたホストとプロセス別の CPU 使用率、および平常時の記録が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare per-process CPU contribution during slow requests and a nearby healthy period; verify which process served the request.",
+        "zh-CN": "比较慢请求与邻近健康区间的进程 CPU 占用，确认实际处理请求的进程。",
+        "ja-JP": "遅いリクエストと平常時のプロセス別 CPU 使用率を比較し、対象リクエストを処理したプロセスを確認してください。"
+      },
+      "limitations": {
+        "en-US": "A busy host does not identify the competing process or prove added request latency.",
+        "zh-CN": "宿主机繁忙不足以确认竞争进程或请求延迟的原因。",
+        "ja-JP": "ホスト全体の高負荷だけでは、競合したプロセスや遅延の原因は特定できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "host_cpu",
+          "process_cpu"
+        ],
+        "limitation": "owner_unknown"
+      }
+    },
+    {
+      "id": "memory",
+      "scope": "host",
+      "triggers": [
+        "memory_pressure"
+      ],
+      "requires": [],
+      "tags": [
+        "available",
+        "memory",
+        "paging",
+        "working",
+        "set"
+      ],
+      "requirements": {
+        "en-US": "Available memory trend, paging activity and process working sets.",
+        "zh-CN": "需要可用内存趋势、分页活动及进程工作集。",
+        "ja-JP": "利用可能メモリの推移、ページング、プロセスごとのワーキングセットが必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare available memory and paging against baseline; check which working sets grew before the slowdown.",
+        "zh-CN": "将可用内存与分页活动同基线比较，核对变慢之前哪些进程工作集增大。",
+        "ja-JP": "利用可能メモリとページングを平常時と比較し、遅延に先立って増えたワーキングセットを確認してください。"
+      },
+      "limitations": {
+        "en-US": "One memory snapshot cannot establish sustained pressure or a leak.",
+        "zh-CN": "单次内存快照无法确认持续压力或内存泄漏。",
+        "ja-JP": "単一のスナップショットから持続的なメモリ不足やリークは判定できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "available_memory",
+          "paging",
+          "working_set"
+        ],
+        "limitation": "trend_required"
+      }
+    },
+    {
+      "id": "disk",
+      "scope": "host",
+      "triggers": [
+        "disk_wait"
+      ],
+      "requires": [],
+      "tags": [
+        "disk",
+        "read",
+        "write",
+        "latency",
+        "queue",
+        "host_contention"
+      ],
+      "requirements": {
+        "en-US": "Per-operation disk latency and operation counts for matching devices and intervals.",
+        "zh-CN": "需要同一设备、同一时段的每次磁盘操作耗时与操作数。",
+        "ja-JP": "同じデバイス・時間帯の操作別ディスク遅延と操作件数が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare read and write latency separately; correlate sustained waits with process I/O and queueing against a healthy interval.",
+        "zh-CN": "分别比较读写延迟，将持续等待与进程 I/O、队列和健康时段对齐。",
+        "ja-JP": "読み書きの遅延を分け、持続した待ち時間をプロセスの I/O、キュー、平常時の値と照合してください。"
+      },
+      "limitations": {
+        "en-US": "A missing latency sample with no completed I/O is not zero latency.",
+        "zh-CN": "没有完成操作时的延迟缺测不能按零延迟处理。",
+        "ja-JP": "完了した I/O がない区間の欠測を遅延ゼロとは扱えません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "disk_latency",
+          "operation_count",
+          "process_io"
+        ],
+        "limitation": "no_operations_unknown"
+      }
+    }
+  ]
+}
