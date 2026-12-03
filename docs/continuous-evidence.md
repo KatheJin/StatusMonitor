@@ -44,19 +44,19 @@ The suite uses the existing 15 synthetic stimuli, independent oracle and three h
 ```powershell
 $model = 'gpt-5.4-mini-2026-03-17'
 $dir = Join-Path $env:LOCALAPPDATA 'StatusMonitor\evaluation'
-$mock = Join-Path $dir 'frozen-v1-grounded-v3-mock.db'
+$mock = Join-Path $dir 'frozen-v1-grounded-plan-v4-mock.db'
 python -m reporting.batch run --mode mock --model $model --budget 15 --new --journal $mock
 python -m reporting.batch summary --journal $mock
 python -m reporting.batch show --journal $mock --case mixed-path
 ```
 
-For a comparable, separately authorized retest, keep all 15 frozen cases and use a fresh journal for the new output contract. The preview is offline.
+Start with the [three-case pilot](diagnostic-plans.md). For a later, separately authorized full-suite retest, keep all 15 frozen cases and use a fresh journal for the new output contract. The preview is offline.
 
 ```powershell
 $scopeArgs = @('--mode','openai','--model',$model,'--budget','15')
 $preview = python -m reporting.batch preview @scopeArgs | ConvertFrom-Json
 $preview.requests | ConvertTo-Json -Depth 40
-$live = Join-Path $dir 'frozen-v1-grounded-v3-live.db'
+$live = Join-Path $dir 'frozen-v1-grounded-plan-v4-full.db'
 ```
 
 After separate authorization, with an environment key supplied by the operator, start at most one new case if desired. The application never opens a key store.

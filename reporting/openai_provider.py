@@ -9,7 +9,8 @@ import re
 
 import httpx
 
-from reporting.grounded import INSTRUCTION, SCHEMA, INPUT_LIMIT, OUTPUT_LIMIT, encoded, verify_transfer
+from reporting.grounded import INPUT_LIMIT, OUTPUT_LIMIT, encoded, verify_transfer
+from reporting import investigation
 from reporting.provider import ProviderFailure, Reply, strict_object
 
 URL = "https://api.openai.com/v1/responses"
@@ -33,8 +34,9 @@ def body_for(bundle,model):
     except (KeyError,TypeError,OverflowError,RecursionError) as exc:
         raise ValueError("Unsupported outbound evidence.") from exc
     body=encoded(dict(model=model,store=False,service_tier="default",max_output_tokens=OUTPUT_TOKENS,
-                      instructions=INSTRUCTION,input=encoded(data).decode("utf-8"),
-                      text=dict(format=dict(type="json_schema",name="grounded_diagnostic_v3",strict=True,schema=SCHEMA))))
+                      instructions=investigation.INSTRUCTION,input=encoded(investigation.wire_input(data)).decode("utf-8"),
+                      text=dict(format=dict(type="json_schema",name="grounded_diagnostic_v4",strict=True,
+                                            schema=investigation.schema(data)))))
     if len(body)>BODY_LIMIT:
         raise ValueError("Request exceeds byte limit.")
     return body

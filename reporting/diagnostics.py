@@ -4,8 +4,8 @@ import json
 import time
 
 import httpx
-from reporting.grounded import (DiagnosticMock, INPUT_LIMIT, OUTPUT_CONTRACT, OUTPUT_LIMIT, PROMPT, VERSION,
-                                encoded, packet, validate)
+from reporting.grounded import INPUT_LIMIT, OUTPUT_LIMIT, VERSION, check_shape, encoded, packet
+from reporting.investigation import DiagnosticMock, OUTPUT_CONTRACT, PROMPT, schema, validate
 from reporting.openai_provider import URL, OpenAIProvider, approval, body_for, valid_model
 from reporting.provider import Config, OutputRejection, assist
 
@@ -45,11 +45,19 @@ async def diagnostic(report,mode,model,source,max_requests=1,digest=None,*,trans
 
     def apply(target,answer):
         try:
-            target["grounded_diagnosis"]=validate(p,answer)
+            check_shape(answer, schema(p.data))
+            meta["raw_schema_valid"] = True
+        except OutputRejection:
+            meta["raw_schema_valid"] = False
+        try:
+            diagnosis, repairs = validate(p,answer)
+            target["grounded_diagnosis"] = diagnosis
+            meta.update(raw_contract_pass=not repairs, normalized_contract_pass=True, repairs=repairs)
         except OutputRejection as exc:
-            meta["structured_validity"]=not exc.code.startswith("schema_")
+            meta["structured_validity"]=meta["raw_schema_valid"]
+            meta.update(raw_contract_pass=False, normalized_contract_pass=False)
             raise
-        meta["structured_validity"]=True
+        meta["structured_validity"]=meta["raw_schema_valid"]
 
     started=time.monotonic()
     out=await assist(result,provider,Config(model,30,max_requests-1),make_request=lambda _:payload,
@@ -66,4 +74,5 @@ async def diagnostic(report,mode,model,source,max_requests=1,digest=None,*,trans
         meta["reason"]=receipt["reason"]
         if receipt["reason"]=="output_invalid_json":
             meta["structured_validity"]=False
+            meta.update(raw_schema_valid=False, raw_contract_pass=False, normalized_contract_pass=False)
     return out

@@ -5,6 +5,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import sys
 
 from reporting.correlation import anchors
 from reporting.diagnostics import diagnostic
@@ -12,6 +13,7 @@ from reporting.evidence import Scope, summarize
 from reporting.report import build
 from reporting.runtime import observation
 from reporting.signals import signal
+from reporting.presentation import display, format_options, selected_format
 
 FIXTURE=Path(__file__).with_name("fixtures")/"diagnostics-v1.json"
 
@@ -166,12 +168,21 @@ def evaluate_saved(path):
                             latency_ms=receipt["attempt_latency_ms"],usage=receipt["usage"]))
 
 
-if __name__=="__main__":
+def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--score-result",type=Path,help="Locally score a saved synthetic live result")
-    args=parser.parse_args()
+    format_options(parser)
+    args=parser.parse_args(argv)
+    fmt=selected_format(args,parser) if args.format or args.output else "json"
     try:
         result=evaluate_saved(args.score_result) if args.score_result else asyncio.run(evaluate())
+        display(result,fmt,args.output,kind="evaluation",lang=args.lang)
     except (ValueError,KeyError,OSError,TypeError,StopIteration,RecursionError):
         parser.exit(2,"Invalid synthetic evaluation result.\n")
-    print(json.dumps(result,indent=2))
+    return 0
+
+
+if __name__=="__main__":
+    if not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

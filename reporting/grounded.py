@@ -44,6 +44,9 @@ METRICS = {"slow_success":("ms","成功检查耗时"),"http_error":("status","�
            "control_reachable":("bool","同路径对照可达状态"),"suspend":("event","记录到休眠事件"),
            "resume":("event","记录到恢复事件")}
 
+EVENT_ALTERNATIVES = {"http_error":"target_or_intermediary", "transport_error":"target_or_path",
+                      "gap":"sampling_or_persistence", "slow_success":"client_or_target_latency"}
+
 
 def encoded(value):
     return json.dumps(value,separators=(",",":"),ensure_ascii=False,allow_nan=False).encode()
@@ -194,8 +197,7 @@ def packet(report):
         kind,code=entry["fact"],entry["candidate"]
         if kind not in KINDS or code not in LABEL:
             raise ValueError("Unknown diagnostic category.")
-        alternative={"http_error":"target_or_intermediary","transport_error":"target_or_path",
-                     "gap":"sampling_or_persistence","slow_success":"client_or_target_latency"}.get(kind)
+        alternative=EVENT_ALTERNATIVES.get(kind)
         if alternative:
             alternatives.add(alternative)
         if local["alignment"] not in {"event_only","within_gap","prior_sample"}:
@@ -261,6 +263,8 @@ def check_shape(value, schema=SCHEMA, path="output"):
     elif kind == "array":
         if type(value) is not list:
             raise OutputRejection("schema_type", path)
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            raise OutputRejection("schema_array_limit", path)
         for index, item in enumerate(value):
             check_shape(item, schema["items"], f"{path}[{index}]")
     else:

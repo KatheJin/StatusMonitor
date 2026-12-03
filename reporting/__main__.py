@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime
 import json
 import os
+from pathlib import Path
 import sqlite3
 import sys
 
@@ -27,6 +28,7 @@ def main(argv=None):
     parser.add_argument("--start",help="Inclusive ISO 8601 timestamp with offset")
     parser.add_argument("--end",help="Exclusive ISO 8601 timestamp with offset")
     parser.add_argument("--synthetic-case",help="Frozen evaluation case; no database access")
+    parser.add_argument("--read-report", type=Path, help="Render a trusted local report JSON without collecting or calling a provider")
     parser.add_argument("--provider",choices=("offline","mock","openai","preview"),default="offline")
     parser.add_argument("--model",help="OpenAI model ID; defaults to STATUSMONITOR_OPENAI_MODEL")
     parser.add_argument("--approve-transfer",help="Approval digest from the exact transfer preview")
@@ -46,6 +48,24 @@ def main(argv=None):
     parser.add_argument("--mock-explanation",action="store_true")
     args=parser.parse_args(argv)
     fmt=selected_format(args,parser)
+    if args.read_report:
+        if (args.provider != "offline" or any((args.monitor is not None, args.revision is not None,
+                args.start, args.end, args.synthetic_case, args.prometheus, args.detector_state,
+                args.detector_observed_at, args.mock_explanation, args.mock_provider, args.host_history,
+                args.evidence_file, args.path_adapter, args.route != "unknown", args.approve_transfer, args.model))):
+            parser.error("Saved reports can only be rendered locally.")
+        try:
+            with args.read_report.open("rb") as handle:
+                raw = handle.read(16*1024*1024+1)
+            if len(raw) > 16*1024*1024:
+                raise ValueError()
+            record = json.loads(raw.decode("utf-8-sig"))
+            if record.get("version") != "monitor-report-v1":
+                raise ValueError()
+            display(record, fmt, args.output, lang=args.lang)
+        except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
+            parser.exit(2, "Cannot render this local report. Check its version, size and destination.\n")
+        return 0
     if args.provider=="preview" and (args.output or args.format=="markdown"):
         parser.error("Transfer previews are JSON only.")
     if args.provider!="offline" and (args.mock_provider or args.mock_explanation):
@@ -91,7 +111,7 @@ def main(argv=None):
         print(json.dumps(dict(status="incomplete",reason=category)))
         return 2
     try:
-        display(report,"json" if args.provider=="preview" else fmt,args.output)
+        display(report,"json" if args.provider=="preview" else fmt,args.output,lang=args.lang)
     except OSError:
         parser.exit(2,"Report output unavailable. Choose a new writable private file.\n")
     return 3 if args.provider in {"mock","openai"} and report["diagnostic_run"]["fallback"] else 0
