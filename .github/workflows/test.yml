@@ -43,6 +43,11 @@ jobs:
       - run: python -m pytest -q
       - name: Score frozen synthetic diagnostic cases offline
         run: python -m reporting.evaluation
+      - name: Exercise the batch CLI using a local mock and a private journal
+        run: |
+          python -m reporting.batch run --new --mode mock --model gpt-test --budget 15 --journal "$RUNNER_TEMP/synthetic.db" > "$RUNNER_TEMP/batch.json"
+          python -m reporting.batch run --mode mock --model gpt-test --budget 15 --journal "$RUNNER_TEMP/synthetic.db" > "$RUNNER_TEMP/resume.json"
+          cmp "$RUNNER_TEMP/batch.json" "$RUNNER_TEMP/resume.json"
       - name: Verify fresh PostgreSQL schema and replay
         run: |
           python -m alembic upgrade a02_incidents
@@ -105,6 +110,18 @@ jobs:
           assert gap["kind"] == "gap" and synthetic.id in gap["candidates"][0]["supporting"]
           assert report["explanation_provider"]["status"] == "validated_sentence_plan"
           assert report["supporting_evidence"]["checks"]["down"] == 0
+          # Re-open a durable host archive after its writer has exited.
+          from reporting.host_history import open_writer, append
+          from contextlib import closing
+          archive = path.with_suffix(".db")
+          with closing(open_writer(archive)) as db:
+              append(db, [synthetic], at, 5)
+          raw = subprocess.check_output([sys.executable, "-m", "reporting", "--monitor", "1", "--revision", "1",
+              "--start", "2020-01-01T00:00Z", "--end", "2020-01-01T00:25Z", "--format", "json"],
+              env={**os.environ, "STATUSMONITOR_HOST_HISTORY": str(archive)})
+          corr = json.loads(raw)["correlation"]
+          assert corr["host_archive"]["status"] == "archive_loaded"
+          assert synthetic.id in corr["timeline"][0]["candidates"][0]["supporting"]
           PY
       - name: Verify isolated shadow migration, inference, retries and Prometheus scrape
         run: python -m scripts.verify_shadow

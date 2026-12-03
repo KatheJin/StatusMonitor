@@ -629,3 +629,5 @@ The [multi-source evidence guide](docs/multisource-evidence.md) covers short Win
 time-aligned diagnostic reports, the local language mock and bounded fault experiments.
 The [grounded OpenAI reporting guide](docs/openai-reporting.md) covers offline reports, private transfer previews,
 synthetic evaluation and explicitly authorized one-shot Responses API requests.
+Use the [continuous evidence guide](docs/continuous-evidence.md) to retain Windows host samples,
+correlate historical HTTP events and run the resumable, budgeted synthetic evaluation suite.

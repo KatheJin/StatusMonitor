@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime
 import json
 import os
+import sqlite3
 import sys
 
 import psycopg
@@ -13,6 +14,7 @@ from reporting.provider import Config, MockProvider, assist
 from reporting.report import build, render
 from reporting.runtime import history, observation
 from reporting.signals import read_capture
+from reporting.host_history import default_path, read_history
 from reporting.narrative import NarrativeMock, explain
 from reporting.diagnostics import diagnostic
 
@@ -33,7 +35,10 @@ def main(argv=None):
     parser.add_argument("--detector-state",choices=("running","stopped"),help="Optional operator observation")
     parser.add_argument("--detector-observed-at",help="Offset timestamp for the operator observation")
     parser.add_argument("--mock-provider",action="store_true")
-    parser.add_argument("--evidence-file", help="Local monitor-evidence-v1 capture")
+    sources=parser.add_mutually_exclusive_group()
+    sources.add_argument("--evidence-file", help="Local monitor-evidence-v1 capture")
+    sources.add_argument("--host-history", help="Private local host archive (default: auto-discover)")
+    sources.add_argument("--no-host-history", action="store_true", help="Skip local archive discovery")
     parser.add_argument("--route",choices=("unknown","local","external","isolated"),default="unknown",
                         help="Operator-verified route of this Monitor and revision")
     parser.add_argument("--path-adapter",help="Verified physical adapter pseudonym for this external route")
@@ -46,7 +51,7 @@ def main(argv=None):
     if args.provider in {"openai","preview"} and not (args.model or os.getenv("STATUSMONITOR_OPENAI_MODEL")):
         parser.error("Supply the model ID.")
     if args.synthetic_case and any((args.monitor is not None,args.revision is not None,args.start,args.end,
-             args.prometheus,args.evidence_file,args.detector_state,args.detector_observed_at,args.path_adapter,args.route!="unknown")):
+             args.prometheus,args.evidence_file,args.host_history,args.detector_state,args.detector_observed_at,args.path_adapter,args.route!="unknown")):
         parser.error("Synthetic cases cannot be combined with monitoring sources.")
     if not args.synthetic_case and not all((args.monitor,args.revision,args.start,args.end)):
         parser.error("Supply a complete monitoring scope or a synthetic case.")
@@ -90,16 +95,28 @@ def monitor_report(args):
                         datetime.fromisoformat(args.detector_observed_at) if args.detector_observed_at else None)
     signals=[]
     capture_status="not_requested"
+    archive=None
     if args.evidence_file:
         try:
             signals=read_capture(args.evidence_file)
             capture_status="loaded"
         except (OSError,ValueError,RecursionError):
             capture_status="invalid_or_unavailable"
+    elif not args.no_host_history:
+        path=args.host_history or default_path()
+        if path is not None:
+            try:
+                signals,archive=read_history(path,evidence)
+            except (OSError,sqlite3.Error,ValueError,OverflowError,RecursionError):
+                archive={"status":"invalid_or_unavailable"}
+            capture_status=archive["status"]
     if args.prometheus:
         retained,runtime["historical_scrapes"]=history(evidence)
         signals.extend(retained)
-    return build(evidence,runtime,signals,args.route,args.path_adapter,capture_status)
+    report=build(evidence,runtime,signals,args.route,args.path_adapter,capture_status)
+    if archive is not None:
+        report["correlation"]["host_archive"]=archive
+    return report
 
 
 if __name__=="__main__":

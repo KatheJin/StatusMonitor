@@ -127,16 +127,27 @@ def render(report):
     if "provider" in report:
         lines.append("报告辅助模式 "+report["provider"]["status"])
     corr=report["correlation"]
+    archive=corr.get("host_archive",{})
+    if "samples" in archive:
+        lines.append(f"宿主机历史包含 {archive['samples']} 个采样时刻，内部长空档 {archive['internal_gaps']} 个。")
+        if archive["samples"]:
+            lines.append(f"区间内首末采样（UTC） {archive['first_utc']} 至 {archive['last_utc']}。")
+    if archive.get("status") in {"archive_absent","archive_empty_in_scope","archive_scope_too_large"}:
+        lines.append("该区间未取得可用于关联的宿主机历史；原因仍待核实。")
+    limited=archive.get("status")=="archive_event_neighborhoods"
+    if limited:
+        lines.append("区间较大，仅显示异常邻近观测；资源峰值只覆盖这些观测。")
     if corr["capture_status"]=="invalid_or_unavailable":
         lines.append("指定的采样文件无法读取或校验，以下保留其余证据。")
     for key,label in (("host","宿主机资源"),("network","网络活动")):
         lines.append(label)
         for name,item in corr["summary"][key].items():
             value=item.get("maximum")
-            lines.append(f"  {name}　区间最大值 {value if value is not None else '未知'} {item['unit']}，"
+            label="邻近观测最大值" if limited else "区间最大值"
+            lines.append(f"  {name}　{label} {value if value is not None else '未知'} {item['unit']}，"
                          f"质量分布 {item['quality_counts']} [{item.get('maximum_evidence',item['last_evidence'])}]")
         if not corr["summary"][key]:
-            lines.append("  此区间没有观测。")
+            lines.append("  入选的异常邻近区间没有观测。" if limited else "  此区间没有观测。")
     lines.append("异常时间线（UTC）")
     for event in corr["timeline"]:
         lines.append(f"  {event['at']} {event['kind']} [{event['anchor']}]")
