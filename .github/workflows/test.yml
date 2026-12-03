@@ -50,6 +50,9 @@ jobs:
           cmp "$RUNNER_TEMP/batch.json" "$RUNNER_TEMP/resume.json"
           python -m reporting.batch show --journal "$RUNNER_TEMP/synthetic.db" --case mixed-path --output "$RUNNER_TEMP/mixed-path.md"
           grep -F '反向证据' "$RUNNER_TEMP/mixed-path.md"
+          python -m reporting.batch show --journal "$RUNNER_TEMP/synthetic.db" --case mixed-path --lang ja-JP --output "$RUNNER_TEMP/mixed-ja.md"
+          grep -F '反証となる観測' "$RUNNER_TEMP/mixed-ja.md"
+          python -m reporting.batch summary --journal "$RUNNER_TEMP/synthetic.db" --lang en-US --format markdown
       - name: Verify fresh PostgreSQL schema and replay
         run: |
           python -m alembic upgrade a02_incidents
@@ -74,6 +77,8 @@ jobs:
           assert profile["sections"]["readiness"]["formal_windows"] == replay["formal_covered"] == 11
           PY
           python -m reporting --monitor 1 --revision 1 --start 2020-01-01T00:00Z --end 2020-01-01T00:21Z --format json > "$RUNNER_TEMP/report.json"
+          python -m reporting --read-report "$RUNNER_TEMP/report.json" --lang en-US --output "$RUNNER_TEMP/runtime-en.md"
+          grep -F 'Of 20 completed checks, 20 were UP and 0 DOWN' "$RUNNER_TEMP/runtime-en.md"
           python -m reporting --monitor 1 --revision 1 --start 2020-01-01T00:00Z --end 2020-01-01T00:21Z --output "$RUNNER_TEMP/monitor.md"
           grep -F '确定性报告' "$RUNNER_TEMP/monitor.md"
           python - <<'PY'

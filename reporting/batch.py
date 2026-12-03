@@ -14,16 +14,17 @@ import sys
 
 from reporting.diagnostics import diagnostic
 from reporting.evaluation import FIXTURE, dataset, metrics, score, synthetic
-from reporting.grounded import OUTPUT_CONTRACT, PROMPT, VERSION, encoded
+from reporting.grounded import VERSION, encoded
+from reporting.investigation import OUTPUT_CONTRACT, PROMPT
 from reporting.presentation import display, format_options, selected_format
 
 
-async def preview(model, mode, budget, exclude):
+async def preview(model, mode, budget, exclude, include=()):
     suite = dataset()
     ids = [case["id"] for case in suite["cases"]]
-    if set(exclude) - set(ids):
-        raise ValueError("Unknown excluded case.")
-    cases = [key for key in ids if key not in exclude]
+    if (set(exclude) | set(include)) - set(ids) or (include and exclude) or len(set(include)) != len(include):
+        raise ValueError("Invalid case selection.")
+    cases = [key for key in ids if key not in exclude and (not include or key in include)]
     if not 1 <= budget <= len(cases):
         raise ValueError("Budget outside selected scope.")
     requests = {}
@@ -133,6 +134,7 @@ def summary(db):
     counts, held = Counter(), Counter()
     items, delays = [], []
     usage = {"input_tokens": [], "output_tokens": [], "known_cost_usd": []}
+    contracts = Counter()
     known_requests = 0
     unknown = 0
     for key, _ in contract["cases"]:
@@ -145,6 +147,20 @@ def summary(db):
                 if key in contract["held_out"]:
                     held.update(graded)
             run = result["diagnostic_run"]
+            if run.get("raw_contract_pass") is not None:
+                contracts["assessed"] += 1
+                contracts["raw_schema_pass"] += int(run.get("raw_schema_valid") is True)
+                contracts["raw_pass"] += int(run["raw_contract_pass"])
+                contracts["normalized_pass"] += int(run["normalized_contract_pass"])
+                contracts["repaired_pass"] += int(run["normalized_contract_pass"] and not run["raw_contract_pass"])
+                item["contract"] = {k:run.get(k) for k in ("raw_schema_valid","raw_contract_pass",
+                                                           "normalized_contract_pass","repairs")}
+            diagnosis = result.get("grounded_diagnosis", {})
+            if not run["fallback"] and "plan" in diagnosis:
+                contracts["published_plans"] += 1
+                contracts["with_conditional_investigation"] += int(bool(diagnosis["plan"]["investigations"]))
+                contracts["with_same_event_contrast"] += int(any(row.get("compare_with","none") != "none"
+                    for row in diagnosis["plan"]["investigations"]))
             receipt = result.get("diagnostic_provider", {})
             item.update(reason=run.get("reason"), quality=metrics(graded) if graded is not None else None,
                         external_requests=run["external_requests"], usage=receipt.get("usage"))
@@ -168,6 +184,8 @@ def summary(db):
                 budget=contract["budget"], reserved=len(records), unconfirmed=unknown,
                 completed=sum(v[1] is not None for v in records.values()),
                 selected=len(items), quality=metrics(counts), held_out=metrics(held),
+                contract_assessment=dict(contracts),
+                published_fact_errors=counts["published"]-counts["consistent"],
                 confirmed_external_requests=known_requests, possible_additional_requests=ambiguous,
                 usage={k: total(v) for k, v in usage.items()},
                 known_cost_subtotal_usd=sum(v for v in usage["known_cost_usd"] if v is not None),
@@ -186,17 +204,21 @@ def main(argv=None):
             sub.add_argument("--mode", choices=("mock", "openai"), default="mock")
             sub.add_argument("--model", required=True)
             sub.add_argument("--budget", required=True, type=int)
-            sub.add_argument("--exclude", action="append", default=[])
+            selection = sub.add_mutually_exclusive_group()
+            selection.add_argument("--exclude", action="append", default=[])
+            selection.add_argument("--include", action="append", default=[], help="Select one frozen case (repeatable)")
         if action == "run":
             sub.add_argument("--new", action="store_true", help="Create a new journal exclusively; omit on resume")
             sub.add_argument("--approve-transfer")
             sub.add_argument("--limit-this-run", type=int)
-        if action in ("summary", "show"):
+        if action in ("summary", "show", "run"):
             format_options(sub)
         if action == "show":
             sub.add_argument("--case", required=True)
     args = parser.parse_args(argv)
     try:
+        if args.action == "run":
+            fmt = selected_format(args,parser) if args.format or args.output else "json"
         if args.action == "show":
             fmt = selected_format(args,parser)
             with closing(journal(args.journal, readonly=True)) as db:
@@ -204,24 +226,25 @@ def main(argv=None):
                 if not row:
                     raise ValueError("Case has no reservation.")
                 result = {"case": args.case, "state": row[0], "report": json.loads(row[1]) if row[1] else None}
-            display(result,fmt,args.output,kind="case")
+            display(result,fmt,args.output,kind="case",lang=args.lang)
             return 0
         elif args.action == "summary":
             fmt = selected_format(args,parser)
             with closing(journal(args.journal, readonly=True)) as db:
                 result = summary(db)
-            display(result,fmt,args.output,kind="batch")
+            display(result,fmt,args.output,kind="batch",lang=args.lang)
         else:
-            plan = asyncio.run(preview(args.model, args.mode, args.budget, args.exclude))
+            plan = asyncio.run(preview(args.model, args.mode, args.budget, args.exclude, args.include))
             if args.action == "preview":
                 result = plan
             else:
                 authorize(plan,args.approve_transfer,args.limit_this_run)
                 with closing(journal(args.journal, new=args.new)) as db:
                     result = asyncio.run(execute(db, plan, args.approve_transfer, args.limit_this_run))
+                display(result,fmt,args.output,kind="batch",lang=args.lang)
     except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, RuntimeError):
         parser.exit(2, "Batch incomplete. Check the scope, approval and private journal. Resume with the same journal.\n")
-    if args.action != "summary":
+    if args.action == "preview":
         print(json.dumps(result, ensure_ascii=True, allow_nan=False))
     if args.action in ("summary", "run") and any(c["state"] != "validated" for c in result["cases"]):
         return 3

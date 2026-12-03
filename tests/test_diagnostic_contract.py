@@ -18,6 +18,16 @@ MODEL = "gpt-5.4-mini-2026-03-17"
 PRIVATE = "https://do-not-persist.invalid/private"
 
 
+@pytest.fixture(autouse=True)
+def archived_v3_validation(monkeypatch):
+    """Replay the archived consumer against test responses; live requests always use v4."""
+    from reporting import diagnostics, grounded
+    monkeypatch.setattr(diagnostics, "PROMPT", PROMPT)
+    monkeypatch.setattr(diagnostics, "OUTPUT_CONTRACT", OUTPUT_CONTRACT)
+    monkeypatch.setattr(diagnostics, "validate", lambda p, a: (grounded.validate(p, a), []))
+    monkeypatch.setattr(diagnostics, "schema", lambda _: grounded.SCHEMA)
+
+
 def simulate(edit, case="mixed-path", *, requested=MODEL):
     source = ["synthetic","diagnostics-eval-v1",case]
     report = synthetic(case)

@@ -7,7 +7,7 @@ python -m reporting --monitor 1 --revision 1 --start 2025-01-01T00:00Z --end 202
 python -m reporting --monitor 1 --revision 1 --start 2025-01-01T00:00Z --end 2025-01-01T01:00Z --format json --prometheus
 ```
 
-Text is rendered in Chinese. JSON uses stable English field names. Support references in each claim resolve to keys in `supporting_evidence`. Empty findings, unknown state and zero observed incidents have distinct meanings. Schema or required data access failures return a nonzero exit code and a redacted incomplete result. The optional Prometheus snapshot can fail independently.
+Text defaults to Simplified Chinese. Use `--lang zh-CN|ja-JP|en-US` for reports, saved cases and evaluation summaries. See [diagnostic plans](diagnostic-plans.md) for offline re-rendering and PowerShell 5.1 export. JSON uses stable English field names. Support references in each claim resolve to keys in `supporting_evidence`. Empty findings, unknown state and zero observed incidents have distinct meanings. Schema or required data access failures return a nonzero exit code and a redacted incomplete result. The optional Prometheus snapshot can fail independently.
 
 ### Reading and exporting a report
 

@@ -9,7 +9,8 @@ from reporting import __main__ as cli
 from reporting import openai_provider as api
 from reporting.diagnostics import diagnostic
 from reporting.evaluation import dataset, evaluate, evaluate_saved, score, synthetic
-from reporting.grounded import DiagnosticMock, encoded, packet, validate
+from reporting.grounded import encoded, packet
+from reporting.investigation import DiagnosticMock, validate
 from reporting.provider import Config, ProviderFailure
 
 MODEL="gpt-5.4-mini-2026-03-17"
@@ -103,7 +104,7 @@ def test_billed_response_preserves_usage_when_output_unusable(variant):
         e["output"].append({"type":"some_other_tool"})
     else:
         data=json.loads(part[0]["text"])
-        data["confirmed"][0]="E999"
+        data["highlights"][0]="E999"
         part[0]["text"]=json.dumps(data)
     r=exercise(lambda _:httpx.Response(200,json=e))
     assert r["diagnostic_run"]["fallback"] and "grounded_diagnosis" not in r
@@ -188,17 +189,17 @@ def test_adversarial_outputs_rejected_with_deterministic_fallback(attack):
     _,_,e=fixture()
     part=e["output"][0]["content"][0]
     answer=json.loads(part["text"])
-    h=answer["candidates"][0]
+    h=answer["investigations"][0]
     if attack=="invented_alias":
-        h["supporting"]=["E999"]
+        answer["highlights"]=["E999"]
     elif attack=="dropped_opposition":
         h["contradictory"]=[]
     elif attack=="confirmed_causality":
         h["certainty"]="confirmed"
     elif attack=="invented_measurement":
-        answer["summary"].append("CPU 利用率达到 99%。")
+        answer["highlights"].append("CPU 利用率达到 99%。")
     elif attack=="changed_denominator":
-        answer["summary"].append("所有预计时段均成功。")
+        answer["highlights"].append("所有预计时段均成功。")
     elif attack=="missing_as_healthy":
         answer["missing"]=[]
     else:
@@ -212,8 +213,9 @@ def test_adversarial_outputs_rejected_with_deterministic_fallback(attack):
 def test_swapping_explanation_polarity_fails_even_with_real_aliases():
     r,_,e=fixture()
     answer=json.loads(e["output"][0]["content"][0]["text"])
-    h=answer["candidates"][0]
-    h["supporting"], h["contradictory"] = h["contradictory"], h["supporting"]
+    h=answer["investigations"][0]
+    relation=packet(r).data["relations"][0]
+    h["supporting"], h["contradictory"] = relation["contradictory"], relation["supporting"]
     with pytest.raises(ValueError):
         validate(packet(r),answer)
 
@@ -284,7 +286,7 @@ def test_semantically_invalid_structured_response_is_not_an_accepted_report():
     _,_,e=fixture()
     part=e["output"][0]["content"][0]
     a=json.loads(part["text"])
-    a["candidates"][0]["certainty"]="proven"
+    a["investigations"][0]["if_inconclusive"]=a["investigations"][0]["first"]
     part["text"]=json.dumps(a)
     run=exercise(lambda _:httpx.Response(200,json=e))["diagnostic_run"]
     assert run["structured_validity"] is True and run["fallback"]
