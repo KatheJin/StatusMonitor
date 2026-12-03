@@ -1,6 +1,8 @@
 """Deterministic reporting contract. Numbers and evidence claims are produced locally."""
 import json
 
+from reporting.correlation import PATH_UNKNOWN, correlate
+
 
 def claim(text,*refs):
     return dict(text=text,evidence=list(refs))
@@ -10,8 +12,10 @@ def percent(value):
     return "无可用分母" if value is None else f"{value*100:.2f}%"
 
 
-def build(evidence, runtime):
+def build(evidence, runtime, signals=(), route="unknown", adapter=None, capture_status="not_requested"):
     e={**evidence,"runtime":runtime}
+    correlation=correlate(e,signals,route,adapter,capture_status)
+    e.pop("anchors",None)
     c,s,l,p,i=(e[k] for k in ("checks","sampling","latency","shadow","incidents"))
     facts=[
         claim(f"自动检查 {c['automatic']} 次，UP {c['up']} 次，DOWN {c['down']} 次。观测可用率为 {percent(c['availability'])}。","checks"),
@@ -28,7 +32,12 @@ def build(evidence, runtime):
         state=f"在 {end} 关闭" if end else "在区间结束前没有关闭记录"
         facts.append(claim(f"Incident {incident['id']} 在 {incident['opened']} 开启，{state}。","incidents"))
     obs=[]
-    missing=[claim("没有时间对齐的宿主机 CPU、内存、磁盘 I/O、网卡吞吐或应用日志。","scope")]
+    missing=[claim("没有应用请求日志，无法确认服务内部的故障原因。","scope")]
+    if not correlation["summary"]["host"] or not correlation["summary"]["network"]:
+        missing.append(claim("此区间的宿主机或网络证据缺失。","scope"))
+    external=correlation["summary"]["network"].get("external-control/control_reachable",{})
+    if route!="external" or not external.get("quality_counts",{}).get("ok"):
+        missing.append(claim(PATH_UNKNOWN+" 本地 API 的成功记录只覆盖其本地路径。","scope"))
     checks={}
     def recommend(key,text,*refs):
         checks[key]=claim(text,*refs)
@@ -77,6 +86,17 @@ def build(evidence, runtime):
     causes=[claim("证据不足，无法确定根因。","checks","sampling","runtime")]
     if s["gaps_over_120s"]:
         causes.append(claim("空档可能来自检查暂停或结果未持久化，现有记录无法区分。","sampling"))
+    candidate_refs={}
+    for event in correlation["timeline"]:
+        for candidate in event["candidates"]:
+            code=candidate["code"]
+            if code in candidate_refs or code=="insufficient":
+                continue
+            candidate_refs[code]=candidate["supporting"]
+            causes.append(claim(candidate["title"]+"。时间线列出支持、反向和缺失证据。","correlation_summary"))
+            recommend("candidate_"+code,candidate["next_check"],"correlation_summary")
+    e["correlation_summary"]={"first_supporting_ids_by_candidate":candidate_refs,
+                              "reference_dictionary":"correlation.evidence"}
     report=dict(version="monitor-report-v1",scope=e["scope"],
         summary=claim(f"Monitor {e['scope']['monitor']}、revision {e['scope']['revision']} 共记录 "
                       f"{c['automatic']} 次自动检查，{c['down']} 次 DOWN，{kinds.get('anomaly',0)} 个异常评分。","checks","shadow"),
@@ -86,6 +106,7 @@ def build(evidence, runtime):
         limitations=[claim("可用率的分母为实际检查次数。采样覆盖假设整个区间持续启用。","checks","sampling"),
                      claim("按检查时间选择锚点，预测和 Incident 取数据库快照中已知的信息。运行证据仅对应其观察时刻。","scope","runtime"),
                      claim("fixed-v1 为工程基线，异常评分没有模型质量批准。","shadow")])
+    report["correlation"]=correlation
     return report
 
 
@@ -105,4 +126,32 @@ def render(report):
             lines.append("  当前证据中没有此类记录。")
     if "provider" in report:
         lines.append("报告辅助模式 "+report["provider"]["status"])
+    corr=report["correlation"]
+    if corr["capture_status"]=="invalid_or_unavailable":
+        lines.append("指定的采样文件无法读取或校验，以下保留其余证据。")
+    for key,label in (("host","宿主机资源"),("network","网络活动")):
+        lines.append(label)
+        for name,item in corr["summary"][key].items():
+            value=item.get("maximum")
+            lines.append(f"  {name}　区间最大值 {value if value is not None else '未知'} {item['unit']}，"
+                         f"质量分布 {item['quality_counts']} [{item.get('maximum_evidence',item['last_evidence'])}]")
+        if not corr["summary"][key]:
+            lines.append("  此区间没有观测。")
+    lines.append("异常时间线（UTC）")
+    for event in corr["timeline"]:
+        lines.append(f"  {event['at']} {event['kind']} [{event['anchor']}]")
+        if event["related"]:
+            lines.append("    相关检查、预测或 Incident："+", ".join(event["related"]))
+        if event["excluded"]:
+            lines.append("    已排除："+", ".join(f"{x['evidence']} ({x['reason']})" for x in event["excluded"]))
+        for c in event["candidates"]:
+            def describe(key):
+                v=corr["evidence"][key]
+                return f"{v['metric']}={v['value']} {v['unit']} [{key}]"
+            lines.append(f"    {c['title']}。支持 {', '.join(map(describe,c['supporting']))}；反向证据 "
+                         f"{', '.join(map(describe,c['contradictory'])) or '未观察到'}。{' '.join(c['missing'])} {c['next_check']}")
+    if corr["timeline_omitted"]:
+        lines.append(f"  时间线另有 {corr['timeline_omitted']} 个条目超出明细上限。")
+    if "explanation" in report:
+        lines.extend(report["explanation"]["sentences"])
     return "\n".join(lines)

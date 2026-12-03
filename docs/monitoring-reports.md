@@ -25,6 +25,10 @@ The optional `--prometheus` switch reads an allowlisted query at the snapshot ti
 
 ## Provider boundary
 
+For optional Windows, network and retained scrape evidence, see the
+[multi-source contract and operating guide](multisource-evidence.md).
+The additive JSON `correlation` object has its own evidence dictionary and version.
+
 `--mock-provider` exercises an in-process provider with zero API cost. Its only output is a priority selection from the diagnostic checks already supported by the deterministic report. This keeps numerical values, facts, hypotheses and their evidence references under program control. The JSON contract contains a summary, confirmed facts, observed anomalies, possible causes, supporting evidence, missing evidence, diagnostic checks and limitations.
 
 A future adapter implements the asynchronous `Provider.complete(request, config)` interface and returns bounded bytes plus usage. The request contains a versioned prompt, four boolean evidence flags and a closed JSON schema. No raw measurements, Monitor IDs, URLs, error text, timestamps or logs enter that prompt. The CLI has no external model adapter. Configuration accepts a model identifier, per-attempt timeout and at most one retry for transient failures. Native transport timeouts, cancellation support and a streaming byte limit are required of any future network adapter. The coordinator validates input (4 KiB), output (1 KiB), token counts, reported cost and the allowlisted response. Invalid output or exhausted retries preserve the deterministic report. Usage with missing receipts is marked incomplete. There are no provider tools or write connections.

@@ -10,7 +10,9 @@ import psycopg
 from reporting.evidence import Scope, collect
 from reporting.provider import Config, MockProvider, assist
 from reporting.report import build, render
-from reporting.runtime import observation
+from reporting.runtime import history, observation
+from reporting.signals import read_capture
+from reporting.narrative import NarrativeMock, explain
 
 
 def main(argv=None):
@@ -24,6 +26,11 @@ def main(argv=None):
     parser.add_argument("--detector-state",choices=("running","stopped"),help="Optional operator observation")
     parser.add_argument("--detector-observed-at",help="Offset timestamp for the operator observation")
     parser.add_argument("--mock-provider",action="store_true")
+    parser.add_argument("--evidence-file", help="Local monitor-evidence-v1 capture")
+    parser.add_argument("--route",choices=("unknown","local","external","isolated"),default="unknown",
+                        help="Operator-verified route of this Monitor and revision")
+    parser.add_argument("--path-adapter",help="Verified physical adapter pseudonym for this external route")
+    parser.add_argument("--mock-explanation",action="store_true")
     args=parser.parse_args(argv)
     try:
         scope=Scope(args.monitor,args.revision,datetime.fromisoformat(args.start),datetime.fromisoformat(args.end))
@@ -31,11 +38,24 @@ def main(argv=None):
         at=datetime.fromisoformat(evidence["scope"]["snapshot_at"])
         runtime=observation(at,args.prometheus,args.detector_state,
                             datetime.fromisoformat(args.detector_observed_at) if args.detector_observed_at else None)
-        report=build(evidence,runtime)
+        signals=[]
+        capture_status="not_requested"
+        if args.evidence_file:
+            try:
+                signals=read_capture(args.evidence_file)
+                capture_status="loaded"
+            except (OSError,ValueError,RecursionError):
+                capture_status="invalid_or_unavailable"
+        if args.prometheus:
+            retained,runtime["historical_scrapes"]=history(evidence)
+            signals.extend(retained)
+        report=build(evidence,runtime,signals,args.route,args.path_adapter,capture_status)
         if args.mock_provider:
             report=asyncio.run(assist(report,MockProvider(),Config("local-mock")))
         else:
             report["provider"]={"status":"offline","attempts":0}
+        if args.mock_explanation:
+            report=asyncio.run(explain(report,NarrativeMock(),Config("local-mock")))
     except (ValueError,OverflowError,psycopg.Error) as exc:
         category="database_error" if isinstance(exc,psycopg.Error) else "invalid_scope_or_unsupported_data"
         print(json.dumps(dict(status="incomplete",reason=category)))

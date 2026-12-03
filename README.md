@@ -625,4 +625,5 @@ Run `python -m scripts.verify_shadow_readiness --full` for the disposable migrat
 
 Use the [local reporting CLI](docs/monitoring-reports.md) for deterministic text or JSON
 with check coverage, latency, Shadow predictions, incidents and evidence references.
-The [multi-source evidence proposal](docs/multisource-evidence-plan.md) outlines future host and network correlation.
+The [multi-source evidence guide](docs/multisource-evidence.md) covers short Windows captures,
+time-aligned diagnostic reports, the local language mock and bounded fault experiments.
