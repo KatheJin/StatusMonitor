@@ -1,0 +1,82 @@
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME:?}-app:local
+  build:
+    context: ../..
+  environment:
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+    POSTGRES_USER: lab_owner
+    POSTGRES_DB: sm_shadow_lab
+    POSTGRES_PASSWORD: ${LAB_OWNER_PASSWORD:?}
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: lab_owner
+      POSTGRES_DB: sm_shadow_lab
+      POSTGRES_PASSWORD: ${LAB_OWNER_PASSWORD:?}
+    ports: ["127.0.0.1::5432"]
+    networks:
+      default:
+        gw_priority: 1
+      shadow:
+    volumes: ["lab_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "lab_owner", "-d", "sm_shadow_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    <<: *app
+    ports: ["127.0.0.1::8000"]
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+  ai-worker:
+    profiles: ["shadow"]
+    image: ${COMPOSE_PROJECT_NAME:?}-app:local
+    command: ["python", "-m", "shadow.worker"]
+    environment:
+      SHADOW_DB_HOST: db
+      SHADOW_DB_PASSWORD: ${SHADOW_DB_PASSWORD:?}
+      SHADOW_SCORER: ${SHADOW_SCORER:-fixed}
+      SHADOW_VERSION: ${SHADOW_VERSION:-v1}
+      SHADOW_SHA256: ${SHADOW_SHA256:-}
+    volumes:
+      - type: bind
+        source: ${LAB_MODELS_DIR:?}
+        target: /models
+        read_only: true
+    networks: [shadow]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 96
+    mem_limit: 256m
+    cpus: 0.5
+    stop_grace_period: 20s
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1::9090"]
+    networks:
+      default:
+        gw_priority: 1
+      shadow:
+    volumes:
+      - ../../prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ai.shadow-targets.json:/etc/prometheus/ai.shadow-targets.json:ro
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:13.3.0
+    ports: ["127.0.0.1::3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${LAB_GRAFANA_PASSWORD:?}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ../../grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+volumes:
+  lab_data:
+networks:
+  shadow:
+    internal: true

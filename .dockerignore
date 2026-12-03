@@ -2,6 +2,15 @@
 !requirements.txt
 !app/
 !app/**
+!ml/
+!ml/*.py
+!shadow/
+!shadow/*.py
+!shadow/grants.sql
+!shadow/migrations/
+!shadow/migrations/*.py
+!shadow/migrations/versions/
+!shadow/migrations/versions/*.py
 !alembic/
 !alembic/**
 !alembic.ini

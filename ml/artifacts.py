@@ -17,6 +17,14 @@ FORMAT = "statusmonitor-forest-json-v1"
 MAX_BYTES = 12 * 1024 * 1024
 
 
+class ArtifactIntegrityError(ValueError):
+    pass
+
+
+class ArtifactCompatibilityError(ValueError):
+    pass
+
+
 def encoded(obj):
     return json.dumps(obj, allow_nan=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
@@ -28,18 +36,20 @@ def file_path(directory, model_version):
 
 
 def validate(meta):
-    if (meta["format"] != FORMAT or meta["feature_schema"] != FEATURE_VERSION
-            or tuple(meta["feature_order"]) != FeatureVector._fields
-            or not re.fullmatch("[0-9a-f]{40}", meta["source_commit"])
+    if meta["feature_schema"] != FEATURE_VERSION or tuple(meta["feature_order"]) != FeatureVector._fields:
+        raise ArtifactCompatibilityError("Incompatible feature contract.")
+    if (meta["format"] != FORMAT or meta["preprocessing"] != "training medians and two latency missing indicators"
+            or meta["all_down_score"] != 1.
+            or (meta["estimator"], meta["max_features"], meta["bootstrap"], meta["n_jobs"])
+            != ("sklearn.ensemble.IsolationForest", 1., False, 1)):
+        raise ArtifactCompatibilityError("Incompatible scorer contract.")
+    if (not re.fullmatch("[0-9a-f]{40}", meta["source_commit"])
             or not re.fullmatch("[0-9a-f]{64}", meta["training_sha256"])
             or not isinstance(meta["dataset_id"], str) or not meta["dataset_id"].strip()
             or meta["evidence_track"] not in ("synthetic", "virtual_cadence", "controlled_observed")
             or type(meta["threshold"]) not in (float, int) or not 0 < meta["threshold"] <= 1
             or not isinstance(meta["evaluation"], dict) or not meta["evaluation"]
-            or meta["preprocessing"] != "training medians and two latency missing indicators"
-            or meta["all_down_score"] != 1. or not isinstance(meta["dependencies"], dict)
-            or (meta["estimator"], meta["max_features"], meta["bootstrap"], meta["n_jobs"])
-            != ("sklearn.ensemble.IsolationForest", 1., False, 1)
+            or not isinstance(meta["dependencies"], dict)
             or not all(isinstance(meta["dependencies"].get(k), str) for k in
                        ("python", "scikit-learn", "numpy", "scipy", "joblib", "threadpoolctl"))):
         raise ValueError("Invalid artifact metadata.")
@@ -92,14 +102,14 @@ def load(directory, model_version, *, trusted_sha256):
     with file_path(directory, model_version).open("rb") as f:
         data = f.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES or not compare_digest(sha256(data).hexdigest(), trusted_sha256):
-        raise ValueError("Untrusted or damaged artifact.")
+        raise ArtifactIntegrityError("Untrusted or damaged artifact.")
     try:
         artifact = json.loads(data)
         meta, state = artifact["metadata"], artifact["forest"]
         validate(meta)
         if (meta["model_version"] != model_version
                 or not compare_digest(sha256(encoded(state)).hexdigest(), meta["forest_sha256"])):
-            raise ValueError("Forest identity mismatch.")
+            raise ArtifactIntegrityError("Forest identity mismatch.")
         return Forest.restore(state), meta
     except (KeyError, TypeError, IndexError, OverflowError, RecursionError) as exc:
         raise ValueError("Malformed artifact.") from exc

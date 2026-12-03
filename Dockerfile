@@ -10,6 +10,8 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
     && useradd --create-home --uid 10001 appuser
 
 COPY app/ ./app/
+COPY ml/ ./ml/
+COPY shadow/ ./shadow/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
 

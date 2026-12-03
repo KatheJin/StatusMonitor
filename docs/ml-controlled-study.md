@@ -79,6 +79,8 @@ The controller now schedules boundaries against UTC and uses the monotonic clock
 
 The separate quick PostgreSQL fixture produced 130 HTTP checks and zero eligible windows on its original clock. Its **virtual-cadence calculation** had 27 retained test anchors and three test events (one spike, one timeout and one intermittent failure). A single healthy-time false alert corresponds to 84.71 per healthy monitor-day, or 53.33 per whole reviewed monitor-day, because the test exposure is short.
 
+In validation and test output, `false_alerts_per_healthy_day` uses `healthy_days` (17 reviewed healthy minutes here). `false_alerts_per_monitor_day` uses `reviewed_monitor_days` (all 27 retained minutes, including 10 labelled event minutes). Both share the same false episode numerator. The warm-up period is excluded from both denominators.
+
 | Method | Validation-selected threshold or fixed reference | Test events detected | False episodes | Median delay of hits on virtual clock | Scorable coverage | Duplicate episodes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fixed | 1 | 1/3 | 0 | 180 s | 27/27 | 0 |

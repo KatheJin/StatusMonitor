@@ -9,7 +9,6 @@ from ml.artifacts import encoded
 from ml.baselines import FixedThreshold, MedianMAD
 from ml.evaluation import Observation, ScoredFold, calibrate, evaluate, healthy_training
 from ml.forest import Forest, ForestConfig
-from ml.window import MINUTE
 
 
 def measure(operation):
@@ -76,9 +75,5 @@ def run_comparison(folds, visible, plan):
         scored, cost = measure(lambda: score(model, test, visible))
         metrics = evaluate(scored, threshold)
         cost["wall_ms_per_anchor"] = cost["wall_ms"]/len(scored.observations) if scored.observations else None
-        test_metrics = asdict(metrics)
-        reviewed_days = (test.end_us-test.start_us) / (1440*MINUTE)
-        test_metrics.update(reviewed_monitor_days=reviewed_days,
-                            false_alerts_per_monitor_day=metrics.false_alerts/reviewed_days if metrics.scorable else None)
-        report[name].update(test=test_metrics, by_mechanism=grouped(metrics, test.events), inference=cost)
+        report[name].update(test=asdict(metrics), by_mechanism=grouped(metrics, test.events), inference=cost)
     return report, selected, training_digest

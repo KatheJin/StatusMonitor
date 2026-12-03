@@ -63,3 +63,5 @@ jobs:
           assert replay["anchors"] == 20 and replay["status"] == "completed"
           assert profile["sections"]["readiness"]["formal_windows"] == replay["formal_covered"] == 11
           PY
+      - name: Verify isolated shadow migration, inference, retries and Prometheus scrape
+        run: python -m scripts.verify_shadow
