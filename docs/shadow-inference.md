@@ -7,7 +7,7 @@ python -m pip install -r requirements-dev.txt
 python -m scripts.verify_shadow
 ```
 
-The command creates a uniquely named Compose project, fresh database volume, random credentials and loopback ports. It verifies the mounted volume, cluster identity, database name and empty schema before migration. It stops its containers on exit and retains the dedicated volume. The synthetic artifact is generated outside the checkout. The acceptance uses a new 60-second monitoring cycle and does not require the long controlled study.
+The command creates a uniquely named Compose project, fresh database volume, random credentials and loopback ports. It checks the mount, identity and empty schema before migration. Successful runs release their owned disposable Docker resources. Failed runs stop and retain their volume. The synthetic artifact is generated outside the checkout. The acceptance uses a new 60-second monitoring cycle. The separately authorized fixed-v1 deployment is described in [Operating production shadow](production-shadow.md).
 
 ## Starting and stopping a lab worker
 

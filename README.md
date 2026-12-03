@@ -619,3 +619,6 @@ The Python 3.12 CI job runs regression and disposable PostgreSQL tests on pull r
 The [independent shadow inference guide](docs/shadow-inference.md) covers the opt-in
 lab worker, separate migration, prediction evidence, retries and Grafana Explore queries.
 Run `python -m scripts.verify_shadow` for the short isolated Docker acceptance.
+The [production Shadow runbook](docs/production-shadow.md) covers fixed-v1 authorization,
+the provisioned Grafana dashboard, retention, rollback and independent startup.
+Run `python -m scripts.verify_shadow_readiness --full` for the disposable migration and load rehearsal.

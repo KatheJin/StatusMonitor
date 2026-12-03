@@ -1,0 +1,37 @@
+# Independent project: attach only the authorized database and Prometheus to the private network.
+services:
+  ai-worker:
+    profiles: [shadow]
+    build: {context: ../..}
+    image: ${COMPOSE_PROJECT_NAME:?}-fixed:local
+    command: ["python", "-m", "shadow.worker", "--batch", "16"]
+    environment:
+      SHADOW_MODE: production
+      SHADOW_ENABLED: ${SHADOW_ENABLED:-0}
+      SHADOW_CLUSTER_ID: ${SHADOW_CLUSTER_ID:?}
+      SHADOW_MONITOR_ID: ${SHADOW_MONITOR_ID:?}
+      SHADOW_REVISION: ${SHADOW_REVISION:?}
+      SHADOW_FIRST_ID: ${SHADOW_FIRST_ID:?}
+      SHADOW_LAST_ID: ${SHADOW_LAST_ID:?}
+      SHADOW_DB_HOST: shadow-db
+      SHADOW_PASSWORD_FILE: /run/secrets/login
+      SHADOW_SCORER: fixed
+      SHADOW_VERSION: v1
+    secrets: [login]
+    networks: [private]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 192m
+    cpus: 0.5
+    stop_grace_period: 20s
+    logging:
+      options: {max-size: "5m", max-file: "2"}
+secrets:
+  login:
+    file: ${SHADOW_PASSWORD_FILE:?}
+networks:
+  private:
+    external: true
+    name: ${SHADOW_NETWORK:?}

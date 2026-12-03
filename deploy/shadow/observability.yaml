@@ -1,0 +1,10 @@
+# Optional core-project overlay for a new/recreated Prometheus. No core writer changes.
+services:
+  prometheus:
+    networks: [default, shadow_private]
+    volumes:
+      - ./demo/shadow/ai.shadow-targets.json:/etc/prometheus/ai.shadow-targets.json:ro
+networks:
+  shadow_private:
+    external: true
+    name: ${SHADOW_NETWORK:?}
