@@ -20,10 +20,10 @@ def counter_delta(current, previous, interval, limit):
     return current - previous, "ok", None
 
 
-def convert(raw, cadence):
+def convert(raw, cadence, previous=None):
     observed = moment(raw["observed"])
     records = []
-    prev = {}
+    prev = previous or {}
     # The sampler sleeps after each read. Allow bounded overhead, never bridge a suspension.
     limit = min(60, 2 * cadence + 4)
     for row in raw["samples"]:

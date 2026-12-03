@@ -1,5 +1,5 @@
 # Read counters as the current user. Only numeric samples and adapter pseudonyms leave this process.
-param([ValidateRange(2,60)][int]$Samples = 4, [ValidateRange(1,30)][int]$Interval = 3)
+param([ValidateRange(1,60)][int]$Samples = 4, [ValidateRange(1,30)][int]$Interval = 3, [switch]$Stream)
 $ErrorActionPreference = 'Stop'
 function Stamp { [DateTimeOffset]::UtcNow.ToString('o') }
 function Read-CounterClass($Class, $Filter) {
@@ -8,7 +8,19 @@ function Read-CounterClass($Class, $Filter) {
         return Get-CimInstance -ClassName $Class -OperationTimeoutSec 3
     } catch { return $null }
 }
+function Read-Power {
+    try {
+        $events = @(Get-WinEvent -MaxEvents 64 -FilterHashtable @{LogName='System'
+            ProviderName='Microsoft-Windows-Kernel-Power'; Id=42,107; StartTime=([datetime]::Now.AddHours(-24))} |
+            ForEach-Object { @{id=$_.Id; at=$_.TimeCreated.ToUniversalTime().ToString('o')} })
+        return @{power=$events; power_status='ok'}
+    } catch {
+        $quality = if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') {'no_events'} else {'unavailable'}
+        return @{power=@(); power_status=$quality}
+    }
+}
 $records = @()
+$powerAt = [datetime]::MinValue
 for ($i = 0; $i -lt $Samples; $i++) {
     $cpu = Read-CounterClass Win32_PerfFormattedData_PerfOS_Processor "Name='_Total'"
     $cpuAt = Stamp
@@ -33,21 +45,29 @@ for ($i = 0; $i -lt $Samples; $i++) {
         }
         $physicalCount = $nics.Count
     } catch { $nics = @() }
-    $records += @{cpu=$cpu.PercentProcessorTime; cpu_at=$cpuAt; memory=$memory.AvailableBytes; memory_at=$memAt
+    $row = @{cpu=$cpu.PercentProcessorTime; cpu_at=$cpuAt; memory=$memory.AvailableBytes; memory_at=$memAt
         disk_at=$diskAt; tick=$disk.Timestamp_PerfTime; freq=$disk.Frequency_PerfTime
         disk_read=$disk.DiskReadBytesPersec; disk_write=$disk.DiskWriteBytesPersec
         read_ticks=$disk.AvgDisksecPerRead; read_ops=$disk.AvgDisksecPerRead_Base
         write_ticks=$disk.AvgDisksecPerWrite; write_ops=$disk.AvgDisksecPerWrite_Base; nics=$nics
         physical_adapters=$physicalCount}
+    if ($Stream) {
+        $packet = @{power=@(); power_status='ok'}
+        if (([datetime]::UtcNow - $powerAt).TotalSeconds -ge 60) {
+            $packet = Read-Power
+            $powerAt = [datetime]::UtcNow
+        }
+        $packet.samples = @($row)
+        $packet.observed = Stamp
+        $packet | ConvertTo-Json -Depth 5 -Compress
+    } else {
+        $records += $row
+    }
     if ($i + 1 -lt $Samples) { Start-Sleep -Seconds $Interval }
 }
-$power = @()
-$powerQuality = 'ok'
-try {
-    $power = @(Get-WinEvent -MaxEvents 64 -FilterHashtable @{LogName='System'
-        ProviderName='Microsoft-Windows-Kernel-Power'; Id=42,107; StartTime=([datetime]::Now.AddHours(-24))} |
-        ForEach-Object { @{id=$_.Id; at=$_.TimeCreated.ToUniversalTime().ToString('o')} })
-} catch {
-    $powerQuality = if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') {'no_events'} else {'unavailable'}
+if (!$Stream) {
+    $packet = Read-Power
+    $packet.samples = $records
+    $packet.observed = Stamp
+    $packet | ConvertTo-Json -Depth 5 -Compress
 }
-@{samples=$records; power=$power; power_status=$powerQuality; observed=(Stamp)} | ConvertTo-Json -Depth 5 -Compress
