@@ -9,6 +9,25 @@ python -m reporting --monitor 1 --revision 1 --start 2025-01-01T00:00Z --end 202
 
 Text is rendered in Chinese. JSON uses stable English field names. Support references in each claim resolve to keys in `supporting_evidence`. Empty findings, unknown state and zero observed incidents have distinct meanings. Schema or required data access failures return a nonzero exit code and a redacted incomplete result. The optional Prometheus snapshot can fail independently.
 
+### Reading and exporting a report
+
+Text is the terminal default for monitoring reports, saved cases and batch summaries. Use `--format markdown` for Markdown on stdout, or `--format json` for the complete machine-readable contract. The same evidence supports all three views. The Chinese report identifies its origin, presents measured health and coverage, and links timeline observations, alternative explanations and counterevidence to local evidence IDs. A validated live answer, a local mock and a deterministic fallback have distinct authorship labels. A paid request that fell back contributes a receipt but no published model diagnosis.
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'StatusMonitor\evaluation'
+$old = Join-Path $dir 'frozen-v1-live-remaining.db'
+python -m reporting.batch show --journal $old --case steady
+python -m reporting.batch show --journal $old --case service-503 --output (Join-Path $dir 'service-503.md')
+python -m reporting.batch summary --journal $old --format markdown
+
+$end = [DateTimeOffset]::UtcNow
+$from = $end.AddMinutes(-30).ToString("o")
+$to = $end.ToString("o")
+python -m reporting --monitor 9 --revision 1 --start $from --end $to --route local --output (Join-Path $dir 'monitor-9.md')
+```
+
+The Markdown writer creates a new UTF-8 file in an existing private directory outside the checkout. This avoids PowerShell redirection changing the encoding. Choose a fresh name for each export. Reading saved cases and generating default monitoring reports makes zero provider requests. Private reports may contain precise event times and local evidence identifiers.
+
 ## What the numbers measure
 
 | Field | Definition |
@@ -34,7 +53,7 @@ The additive JSON `correlation` object has its own evidence dictionary and versi
 
 `--mock-provider` exercises an in-process provider with zero API cost. Its only output is a priority selection from the diagnostic checks already supported by the deterministic report. This keeps numerical values, facts, hypotheses and their evidence references under program control. The JSON contract contains a summary, confirmed facts, observed anomalies, possible causes, supporting evidence, missing evidence, diagnostic checks and limitations.
 
-A future adapter implements the asynchronous `Provider.complete(request, config)` interface and returns bounded bytes plus usage. The request contains a versioned prompt, four boolean evidence flags and a closed JSON schema. No raw measurements, Monitor IDs, URLs, error text, timestamps or logs enter that prompt. The CLI has no external model adapter. Configuration accepts a model identifier, per-attempt timeout and at most one retry for transient failures. Native transport timeouts, cancellation support and a streaming byte limit are required of any future network adapter. The coordinator validates input (4 KiB), output (1 KiB), token counts, reported cost and the allowlisted response. Invalid output or exhausted retries preserve the deterministic report. Usage with missing receipts is marked incomplete. There are no provider tools or write connections.
+The priority-selection mock and the optional grounded adapter share the bounded asynchronous provider boundary. The grounded adapter uses its own evidence schema, token/cost receipts and local claim validator. The diagnostic choice cannot affect monitoring, incident state or recovery. See the [wire contract and limits](openai-reporting.md).
 
 For example, a synthetic interval with 3 UP checks and 1 DOWN check in 3 of 5 slots has observed availability 75% and sampling coverage 60%. One failed observation and two empty slots support different findings. Neither an HTTP timeout nor an empty slot establishes an internet outage, CPU contention or disk saturation.
 

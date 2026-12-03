@@ -34,7 +34,7 @@ def body_for(bundle,model):
         raise ValueError("Unsupported outbound evidence.") from exc
     body=encoded(dict(model=model,store=False,service_tier="default",max_output_tokens=OUTPUT_TOKENS,
                       instructions=INSTRUCTION,input=encoded(data).decode("utf-8"),
-                      text=dict(format=dict(type="json_schema",name="grounded_diagnostic",strict=True,schema=SCHEMA))))
+                      text=dict(format=dict(type="json_schema",name="grounded_diagnostic_v3",strict=True,schema=SCHEMA))))
     if len(body)>BODY_LIMIT:
         raise ValueError("Request exceeds byte limit.")
     return body
@@ -89,7 +89,7 @@ def receipt(data):
 
 def parse_response(data):
     if not isinstance(data,dict):
-        raise ProviderFailure("invalid_response")
+        raise ProviderFailure("response_envelope")
     billed=receipt(data)
     def failed(code):
         return Reply(b"",*billed,error=code)
@@ -99,30 +99,30 @@ def parse_response(data):
         return failed("response_failed")
     output=data.get("output")
     if not isinstance(output,list) or not billed[-1]:
-        return failed("invalid_response")
+        return failed("response_envelope")
     texts=[]
     for item in output:
         if not isinstance(item,dict):
-            return failed("invalid_response")
+            return failed("response_envelope")
         if item.get("type")=="reasoning":
             continue
         if (item.get("type")!="message" or item.get("role")!="assistant" or item.get("status")!="completed"
                 or not isinstance(item.get("content"),list)):
-            return failed("invalid_response")
+            return failed("response_envelope")
         for part in item["content"]:
             if not isinstance(part,dict):
-                return failed("invalid_response")
+                return failed("response_envelope")
             if part.get("type")=="refusal":
                 return failed("refusal")
             if part.get("type")!="output_text" or type(part.get("text")) is not str:
-                return failed("invalid_response")
+                return failed("response_envelope")
             texts.append(part["text"])
     if len(texts)!=1:
-        return failed("invalid_response")
+        return failed("response_envelope")
     try:
         content=texts[0].encode("utf-8")
     except UnicodeError:
-        return failed("invalid_response")
+        return failed("response_encoding")
     return Reply(content,*billed) if len(content)<=OUTPUT_LIMIT else failed("output_limit")
 
 
@@ -166,14 +166,15 @@ class OpenAIProvider:
                         data=json.loads(buf,object_pairs_hook=strict_object)
                     except (ValueError,RecursionError):
                         if response.is_success:
-                            raise ProviderFailure("invalid_response") from None
+                            raise ProviderFailure("envelope_invalid_json") from None
                         data={}
                     if not response.is_success:
                         raise http_failure(response,data)
                     reply=parse_response(data)
                     if (reply.model and reply.model!=config.model and not re.fullmatch(
                             re.escape(config.model)+r"-\d{4}-\d{2}-\d{2}",reply.model)):
-                        return Reply(b"",reply.input_tokens,reply.output_tokens,None,error="unexpected_model")
+                        return Reply(b"",reply.input_tokens,reply.output_tokens,reply.cost_usd,
+                                     reply.model,error="unexpected_model")
                     return reply
         except (httpx.ConnectTimeout,httpx.ConnectError):
             raise ProviderFailure("connect_failure",.25) from None

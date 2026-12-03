@@ -48,6 +48,8 @@ jobs:
           python -m reporting.batch run --new --mode mock --model gpt-test --budget 15 --journal "$RUNNER_TEMP/synthetic.db" > "$RUNNER_TEMP/batch.json"
           python -m reporting.batch run --mode mock --model gpt-test --budget 15 --journal "$RUNNER_TEMP/synthetic.db" > "$RUNNER_TEMP/resume.json"
           cmp "$RUNNER_TEMP/batch.json" "$RUNNER_TEMP/resume.json"
+          python -m reporting.batch show --journal "$RUNNER_TEMP/synthetic.db" --case mixed-path --output "$RUNNER_TEMP/mixed-path.md"
+          grep -F '反向证据' "$RUNNER_TEMP/mixed-path.md"
       - name: Verify fresh PostgreSQL schema and replay
         run: |
           python -m alembic upgrade a02_incidents
@@ -72,6 +74,8 @@ jobs:
           assert profile["sections"]["readiness"]["formal_windows"] == replay["formal_covered"] == 11
           PY
           python -m reporting --monitor 1 --revision 1 --start 2020-01-01T00:00Z --end 2020-01-01T00:21Z --format json > "$RUNNER_TEMP/report.json"
+          python -m reporting --monitor 1 --revision 1 --start 2020-01-01T00:00Z --end 2020-01-01T00:21Z --output "$RUNNER_TEMP/monitor.md"
+          grep -F '确定性报告' "$RUNNER_TEMP/monitor.md"
           python - <<'PY'
           import json, os
           from pathlib import Path

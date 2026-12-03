@@ -121,7 +121,8 @@ def test_invalid_llm_response_falls_back(content):
             return llm.Reply(content,11,4,.02)
     r=report()
     out=asyncio.run(llm.assist(r,Bad(),llm.Config("test")))
-    assert out["provider"]["reason"]=="invalid_response" and out["provider"]["attempts"]==1
+    reason = "output_limit" if len(content)>1024 else "output_invalid_json" if content==b"not-json" else "invalid_response"
+    assert out["provider"]["reason"]==reason and out["provider"]["attempts"]==1
     assert out["provider"]["usage"]["input_tokens"]==11
     assert out["confirmed_facts"]==r["confirmed_facts"] and out["recommended_diagnostic_checks"]==r["recommended_diagnostic_checks"]
 

@@ -14,7 +14,8 @@ import sys
 
 from reporting.diagnostics import diagnostic
 from reporting.evaluation import FIXTURE, dataset, metrics, score, synthetic
-from reporting.grounded import encoded
+from reporting.grounded import OUTPUT_CONTRACT, PROMPT, VERSION, encoded
+from reporting.presentation import display, format_options, selected_format
 
 
 async def preview(model, mode, budget, exclude):
@@ -30,7 +31,8 @@ async def preview(model, mode, budget, exclude):
         source = ["synthetic", suite["version"], key]
         requests[key] = await diagnostic(synthetic(key), "preview", model, source, 1)
     contract = {
-        "version": "synthetic-batch-v1", "mode": mode, "model": model,
+        "version": "synthetic-batch-v2", "mode": mode, "model": model,
+        "prompt_version": PROMPT, "output_contract_version": OUTPUT_CONTRACT, "evidence_version": VERSION,
         "suite": suite["version"], "budget": budget, "held_out": suite["held_out"],
         "fixture": sha256(FIXTURE.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
         "oracle": sha256(FIXTURE.with_name("diagnostic-oracles-v1.json").read_bytes()
@@ -158,7 +160,11 @@ def summary(db):
     def total(values):
         return None if ambiguous or None in values else sum(values)
     delays.sort()
+    prompts = {row[1]["diagnostic_run"].get("prompt_version") for row in records.values() if row[1]}
     return dict(mode=contract["mode"], model=contract["model"], cases=items,
+                prompt_version=contract.get("prompt_version") or (prompts.pop() if len(prompts)==1 else None),
+                output_contract_version=contract.get("output_contract_version"),
+                failure_counts=dict(Counter(i["reason"] for i in items if i.get("reason"))),
                 budget=contract["budget"], reserved=len(records), unconfirmed=unknown,
                 completed=sum(v[1] is not None for v in records.values()),
                 selected=len(items), quality=metrics(counts), held_out=metrics(held),
@@ -185,19 +191,26 @@ def main(argv=None):
             sub.add_argument("--new", action="store_true", help="Create a new journal exclusively; omit on resume")
             sub.add_argument("--approve-transfer")
             sub.add_argument("--limit-this-run", type=int)
+        if action in ("summary", "show"):
+            format_options(sub)
         if action == "show":
             sub.add_argument("--case", required=True)
     args = parser.parse_args(argv)
     try:
         if args.action == "show":
+            fmt = selected_format(args,parser)
             with closing(journal(args.journal, readonly=True)) as db:
                 row = db.execute("SELECT outcome,result FROM cases WHERE id=?", (args.case,)).fetchone()
                 if not row:
                     raise ValueError("Case has no reservation.")
                 result = {"case": args.case, "state": row[0], "report": json.loads(row[1]) if row[1] else None}
+            display(result,fmt,args.output,kind="case")
+            return 0
         elif args.action == "summary":
+            fmt = selected_format(args,parser)
             with closing(journal(args.journal, readonly=True)) as db:
                 result = summary(db)
+            display(result,fmt,args.output,kind="batch")
         else:
             plan = asyncio.run(preview(args.model, args.mode, args.budget, args.exclude))
             if args.action == "preview":
@@ -208,11 +221,14 @@ def main(argv=None):
                     result = asyncio.run(execute(db, plan, args.approve_transfer, args.limit_this_run))
     except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, RuntimeError):
         parser.exit(2, "Batch incomplete. Check the scope, approval and private journal. Resume with the same journal.\n")
-    print(json.dumps(result, ensure_ascii=True, allow_nan=False))
+    if args.action != "summary":
+        print(json.dumps(result, ensure_ascii=True, allow_nan=False))
     if args.action in ("summary", "run") and any(c["state"] != "validated" for c in result["cases"]):
         return 3
     return 0
 
 
 if __name__ == "__main__":
+    if not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

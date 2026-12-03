@@ -40,6 +40,18 @@ class ProviderFailure(Exception):
         self.retry_delay = retry_delay
 
 
+class OutputRejection(ValueError):
+    """Local failure evidence. Call sites supply only static codes, schema paths and counts."""
+    def __init__(self, code, path, *, expected_count=None, actual_count=None):
+        super().__init__(code)
+        self.code = code
+        self.detail = {"code": code, "path": path}
+        if expected_count is not None:
+            self.detail["expected_count"] = expected_count
+        if actual_count is not None:
+            self.detail["actual_count"] = actual_count
+
+
 def strict_object(pairs):
     result = dict(pairs)
     if len(result) != len(pairs):
@@ -149,13 +161,20 @@ async def assist(report, provider: Provider, config: Config, *, make_request=req
                 meta["reason"]=reply.error
                 return result
             if type(reply.content) is not bytes or len(reply.content)>(MAX_OUTPUT_BYTES if output_limit is None else output_limit):
-                raise ValueError()
-            answer=json.loads(reply.content,object_pairs_hook=strict_object)
+                raise OutputRejection("output_limit","output")
+            try:
+                answer=json.loads(reply.content,object_pairs_hook=strict_object)
+            except (ValueError, RecursionError):
+                raise OutputRejection("output_invalid_json","output") from None
             apply_answer(result,answer)
+        except OutputRejection as exc:
+            meta["reason"]=exc.code
+            meta["validation_failure"]=exc.detail
+            return result
         except (TypeError,ValueError,RecursionError,OverflowError):
             if not recorded:
                 usage.update(input_tokens=None,output_tokens=None,known_cost_usd=None)
-            usage["complete"]=False
+                usage["complete"]=False
             meta["reason"]="invalid_response"
             return result
         meta.pop("reason",None)

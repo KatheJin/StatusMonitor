@@ -6,11 +6,12 @@ import re
 
 from reporting.correlation import LABEL, NEXT
 from reporting.narrative import catalog, KINDS
-from reporting.provider import Reply
+from reporting.provider import OutputRejection, Reply
 from reporting.signals import CATALOG
 
 VERSION = "diagnostic-evidence-v2"
-PROMPT = "grounded-zh-v2"
+PROMPT = "grounded-zh-v3"
+OUTPUT_CONTRACT = "diagnostic-output-v3"
 INPUT_LIMIT = 12288
 OUTPUT_LIMIT = 8192
 UNCERTAIN = "root_cause_unconfirmed"
@@ -42,9 +43,6 @@ METRICS = {"slow_success":("ms","成功检查耗时"),"http_error":("status","�
            "rx_capacity":("bit/s","网卡接收协商速率"),"tx_capacity":("bit/s","网卡发送协商速率"),
            "control_reachable":("bool","同路径对照可达状态"),"suspend":("event","记录到休眠事件"),
            "resume":("event","记录到恢复事件")}
-INTRO = ("检查记录显示，","就观测结果而言，","在本次观测中，","")
-JOIN = ("。另外，","。记录还显示，","；另有记录显示，","，并且","；","。")
-TOKEN = r"\[E[1-9][0-9]*\]"
 
 
 def encoded(value):
@@ -230,110 +228,138 @@ def object_schema(properties):
     return dict(type="object",properties=properties,required=list(properties),additionalProperties=False)
 
 
-# Typed clauses keep the model's explanation and counterargument auditable. Facts are resolved locally.
-STEMS={"support":("观测依据为","记录显示","支持这一判断的观测是"),
-       "against":("仍需考虑的反向证据是","另一项不支持单一解释的观测是"),
-       "candidate":("据此可讨论的判断是","需要核对的判断是","当前判断为")}
+# The wire answer is an ordered composition plan. Only locally rendered clauses reach the report.
+LAYOUTS = ("evidence_first", "assessment_first")
+SCHEMA = object_schema(dict(
+    summary=string_array(), confirmed=string_array(),
+    candidates={"type": "array", "items": object_schema(dict(
+        id={"type": "string"}, candidate={"type": "string"},
+        supporting=string_array(), contradictory=string_array(), certainty={"type": "string"},
+        layout={"type": "string", "enum": list(LAYOUTS)}))},
+    missing=string_array(), alternatives=string_array(), recommended_checks=string_array(),
+    limitation={"type": "string"}))
 
-
-def paragraph(p,row,prose):
-    if not isinstance(prose,str) or len(prose)>640 or not prose.endswith("。"):
-        raise ValueError("Invalid explanation.")
-    groups={"candidate":[row["id"]],"support":row["supporting"]}
-    if row["contradictory"]:
-        groups["against"]=row["contradictory"]
-    rendered=[]
-    for clause in prose[:-1].split("。"):
-        for role,stems in STEMS.items():
-            stem=next((s for s in stems if clause.startswith(s)),None)
-            if stem:
-                break
-        else:
-            raise ValueError("Unverified prose.")
-        tokens=clause[len(stem):].split("、")
-        aliases=[s[1:-1] for s in tokens]
-        if (role not in groups or any(s!="["+a+"]" for s,a in zip(tokens,aliases))
-                or not matching(aliases,groups.pop(role))):
-            raise ValueError("Invalid argument polarity or citation.")
-        if role=="candidate":
-            rendered.append(stem+LABEL[row["candidate"]])
-        else:
-            rendered.append(stem+"、".join(p.local_text[a]+" ["+a+"]" for a in aliases))
-    if groups:
-        raise ValueError("Missing explanation clause.")
-    return "。".join(rendered)+"。"
-
-
-SCHEMA=object_schema(dict(summary={"type":"string"},confirmed=string_array(),
-    candidates={"type":"array","items":object_schema(dict(id={"type":"string"},candidate={"type":"string"},
-                supporting=string_array(),contradictory=string_array(),certainty={"type":"string"},explanation={"type":"string"}))},
-    missing=string_array(),alternatives=string_array(),recommended_checks=string_array(),limitation={"type":"string"}))
-
-INSTRUCTION=(
-    "Compose a concise Chinese diagnostic report using the evidence JSON. Do not compute numbers. "
-    "Write summary as 1-6 distinct [E#] clauses, including period_check_reference. Use only those placeholders, "
-    "an optional prefix from "+json.dumps(INTRO,ensure_ascii=False)+", connectors from "+json.dumps(JOIN,ensure_ascii=False)+
-    ", and a final 。. Each placeholder expands locally to a verified Chinese clause. Select a meaningful "
-    "focus and sequence. Arrays contain bare aliases like E1; brackets are only for Chinese prose. "
-    "List every fact alias once in confirmed. For every relation, return exactly id, "
-    "candidate, supporting, contradictory, certainty and explanation; preserve each relation and both evidence roles. "
-    "Write explanation in Chinese by composing one clause per nonempty role, in your preferred order. "
-    "Each clause uses a prefix from its role's list "+json.dumps(STEMS,ensure_ascii=False)+
-    ", then ALL corresponding [E#] references (or the [H#] for candidate) joined with 、, then 。. "
-    "For example: 记录显示[E1]。当前判断为[H1]。仍需考虑的反向证据是[E2]。 "
-    "Order the investigations by relevance. Copy all missing, alternatives and checks codes and the limitation. "
-    "A gap is unknown; correlation cannot establish causality. Return only the schema object."
+INSTRUCTION = (
+    "Plan a Chinese diagnostic report using only the input JSON. The local renderer supplies all words, "
+    "measurements and punctuation. summary: order 1 to 6 distinct fact aliases for the lead, including "
+    "period_check_reference. confirmed: order every fact alias once. Use bare IDs such as E1 or H2. "
+    "For each input relation return its id, candidate, supporting, contradictory and certainty exactly; "
+    "choose evidence_first or assessment_first for layout. Return [] for candidates when there are no "
+    "relations. Order relations and investigations by relevance. Copy all missing, alternatives and checks "
+    "codes into missing, alternatives and recommended_checks respectively; copy limitation unchanged. "
+    "An empty source array stays empty. Never promote a possible cause to a fact."
 )
 
 
-def matching(values,expected):
-    return (type(values) is list and all(type(v) is str for v in values)
-            and len(values)==len(expected) and set(values)==set(expected))
+def check_shape(value, schema=SCHEMA, path="output"):
+    kind = schema["type"]
+    if kind == "string":
+        if type(value) is not str:
+            raise OutputRejection("schema_type", path)
+        if "enum" in schema and value not in schema["enum"]:
+            raise OutputRejection("schema_enum", path)
+    elif kind == "array":
+        if type(value) is not list:
+            raise OutputRejection("schema_type", path)
+        for index, item in enumerate(value):
+            check_shape(item, schema["items"], f"{path}[{index}]")
+    else:
+        if type(value) is not dict:
+            raise OutputRejection("schema_type", path)
+        props = schema["properties"]
+        for field, child in props.items():
+            if field not in value:
+                raise OutputRejection("schema_missing_field", f"{path}.{field}")
+            check_shape(value[field], child, f"{path}.{field}")
+        if len(value) != len(props):
+            # Never copy untrusted field names (or any received values) into the journal.
+            raise OutputRejection("schema_extra_field", path, expected_count=len(props), actual_count=len(value))
 
 
-def conforms(value,schema=SCHEMA):
-    kind=schema["type"]
-    if kind=="string":
-        return type(value) is str
-    if kind=="array":
-        return type(value) is list and all(conforms(v,schema["items"]) for v in value)
-    props=schema["properties"]
-    return type(value) is dict and set(value)==set(props) and all(conforms(value[k],s) for k,s in props.items())
+def alias(value, path):
+    # Trim presentation whitespace and a single matched display wrapper. Never alter the identifier.
+    text = value.strip()
+    if text.startswith("[") and text.endswith("]") or text.startswith("［") and text.endswith("］"):
+        text = text[1:-1].strip()
+    if not re.fullmatch(r"[EH][1-9][0-9]?", text):
+        raise OutputRejection("alias_format", path)
+    return text
 
 
-def validate(p,answer):
-    b=p.data
-    if type(answer) is not dict or set(answer)!=set(SCHEMA["required"]):
-        raise ValueError("Invalid report sections.")
-    if not matching(answer["confirmed"],b["facts"]) or not matching(answer["missing"],b["missing"]) or not matching(
-            answer["recommended_checks"],b["checks"]) or not matching(answer["alternatives"],b["alternatives"]) or answer["limitation"]!=UNCERTAIN:
-        raise ValueError("Unverified report claim.")
-    rows=answer["candidates"]
-    if type(rows) is not list or len(rows)!=len(b["relations"]):
-        raise ValueError("Missing diagnostic relation.")
-    known={r["id"]:r for r in b["relations"]}
-    checked=[]
-    for row in rows:
-        if type(row) is not dict or set(row)!={"id","candidate","supporting","contradictory","certainty","explanation"}:
-            raise ValueError("Unknown claim.")
-        r=known.pop(row["id"],None)
-        if not r or any(row[k]!=r[k] for k in ("candidate","certainty")) or any(
-                not matching(row[k],r[k]) for k in ("supporting","contradictory")):
-            raise ValueError("Evidence or epistemic role mismatch.")
-        checked.append({**row,"explanation":paragraph(p,row,row["explanation"])})
-    summary=answer["summary"]
-    intro="(?:"+"|".join(map(re.escape,INTRO))+")"
-    join="(?:"+"|".join(map(re.escape,JOIN))+")"
-    if type(summary) is not str or len(summary)>320 or not re.fullmatch(intro+TOKEN+"(?:"+join+TOKEN+"){0,5}。",summary):
-        raise ValueError("Unsupported narrative language.")
-    used=[v[1:-1] for v in re.findall(TOKEN,summary)]
-    if len(set(used))!=len(used) or not set(used)<=b["facts"].keys() or b["period_check_reference"] not in used:
-        raise ValueError("Invalid summary references.")
-    return dict(summary=re.sub(TOKEN,lambda m:p.local_text[m[0][1:-1]]+" "+m[0],summary),
-                confirmed=[dict(alias=a,text=p.local_text[a],observation=b["facts"][a],reference=p.local_refs[a])
-                           for a in answer["confirmed"]],
-                candidates=[dict(**row,title=LABEL[row["candidate"]]) for row in checked],
-                missing=[MISSING[k] for k in answer["missing"]],
+def exact(values, expected, path, reason):
+    if len(values) != len(expected) or set(values) != set(expected):
+        error = OutputRejection(reason, path, expected_count=len(expected), actual_count=len(values))
+        # Only expected codes/aliases come from the locally constructed packet.
+        error.detail["missing_expected"] = sorted(set(expected)-set(values))[:8]
+        error.detail["unexpected_count"] = sum(v not in expected for v in values)
+        raise error
+
+
+def fact_refs(values, facts, path):
+    refs = [alias(v, path) for v in values]
+    if any(a not in facts for a in refs):
+        raise OutputRejection("unknown_evidence", path)
+    if len(refs) != len(set(refs)):
+        raise OutputRejection("duplicate_evidence", path)
+    return refs
+
+
+def explanation(p, relation, support, against, layout):
+    def citations(aliases):
+        return "、".join(f"{p.local_text[a]} [{a}]" for a in aliases)
+    assessment = "当前判断为" + LABEL[relation["candidate"]]
+    evidence = "观测依据为" + citations(support)
+    parts = [evidence, assessment] if layout == "evidence_first" else [assessment, evidence]
+    if against:
+        parts.append("仍需考虑的反向证据是" + citations(against))
+    return "。".join(parts) + "。"
+
+
+def validate(p, answer):
+    check_shape(answer)
+    b = p.data
+    facts = b["facts"]
+    lead = fact_refs(answer["summary"], facts, "summary")
+    if not 1 <= len(lead) <= 6 or b["period_check_reference"] not in lead:
+        raise OutputRejection("summary_scope", "summary")
+    confirmed = fact_refs(answer["confirmed"], facts, "confirmed")
+    exact(confirmed, facts, "confirmed", "fact_coverage")
+    for field, source, reason in (("missing", "missing", "missing_evidence_mismatch"),
+                                  ("alternatives", "alternatives", "alternatives_mismatch"),
+                                  ("recommended_checks", "checks", "checks_mismatch")):
+        exact(answer[field], b[source], field, reason)
+    if answer["limitation"] != UNCERTAIN:
+        raise OutputRejection("uncertainty_mismatch", "limitation")
+    known = {r["id"]: r for r in b["relations"]}
+    rows = answer["candidates"]
+    if len(rows) != len(known):
+        raise OutputRejection("relation_coverage", "candidates", expected_count=len(known), actual_count=len(rows))
+    checked = []
+    for index, row in enumerate(rows):
+        path = f"candidates[{index}]"
+        relation = known.pop(alias(row["id"], path + ".id"), None)
+        if relation is None:
+            raise OutputRejection("unknown_or_duplicate_relation", path + ".id")
+        try:
+            if row["candidate"] != relation["candidate"]:
+                raise OutputRejection("candidate_mismatch", path + ".candidate")
+            if row["certainty"] != relation["certainty"]:
+                raise OutputRejection("uncertainty_mismatch", path + ".certainty")
+            roles = {}
+            for role in ("supporting", "contradictory"):
+                refs = fact_refs(row[role], facts, path + "." + role)
+                exact(refs, relation[role], path + "." + role, role + "_mismatch")
+                roles[role] = refs
+        except OutputRejection as exc:
+            exc.detail["relation_id"] = relation["id"]
+            raise
+        checked.append(dict(id=relation["id"], candidate=relation["candidate"], certainty=relation["certainty"],
+                            title=LABEL[relation["candidate"]], **roles,
+                            explanation=explanation(p, relation, roles["supporting"], roles["contradictory"], row["layout"])))
+    return dict(summary="。".join(f"{p.local_text[a]} [{a}]" for a in lead)+"。",
+                confirmed=[dict(alias=a,text=p.local_text[a],observation=facts[a],reference=p.local_refs[a])
+                           for a in confirmed],
+                candidates=checked, missing=[MISSING[k] for k in answer["missing"]],
                 alternatives=[ALTERNATIVES[k] for k in answer["alternatives"]],
                 recommended_checks=[DIAGNOSTICS[k] for k in answer["recommended_checks"]],
                 limitation="现有证据无法确认根因；仍需独立观测来区分其他解释。")
@@ -346,15 +372,8 @@ class DiagnosticMock:
         aliases=[key,*[a for a in data["facts"] if a!=key][:2]]
         rows=[]
         for relation in data["relations"]:
-            r={k:v for k,v in relation.items() if k not in {"event","alignment"}}
-            def cites(key):
-                return "、".join(f"[{a}]" for a in r[key])
-            r["explanation"]=f"记录显示{cites('supporting')}。当前判断为[{r['id']}]。"
-            if r["contradictory"]:
-                r["explanation"]+="仍需考虑的反向证据是"+cites("contradictory")+"。"
-            rows.append(r)
-        answer=dict(summary="在本次观测中，"+"；另有记录显示，".join(f"[{a}]" for a in aliases)+"。",
-                    confirmed=list(data["facts"]),candidates=rows,missing=data["missing"],alternatives=data["alternatives"],
-                    recommended_checks=data["checks"],
-                    limitation=data["limitation"])
+            row={k:v for k,v in relation.items() if k not in {"event","alignment"}}
+            rows.append(dict(**row, layout="evidence_first"))
+        answer=dict(summary=aliases, confirmed=list(data["facts"]), candidates=rows, missing=data["missing"],
+                    alternatives=data["alternatives"], recommended_checks=data["checks"], limitation=data["limitation"])
         return Reply(encoded(answer),0,0,0.0)

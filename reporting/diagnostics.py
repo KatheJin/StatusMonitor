@@ -4,16 +4,16 @@ import json
 import time
 
 import httpx
-from reporting.grounded import (DiagnosticMock, INPUT_LIMIT, OUTPUT_LIMIT, PROMPT, VERSION,
-                                conforms, encoded, packet, validate)
+from reporting.grounded import (DiagnosticMock, INPUT_LIMIT, OUTPUT_CONTRACT, OUTPUT_LIMIT, PROMPT, VERSION,
+                                encoded, packet, validate)
 from reporting.openai_provider import URL, OpenAIProvider, approval, body_for, valid_model
-from reporting.provider import Config, assist
+from reporting.provider import Config, OutputRejection, assist
 
 
 async def diagnostic(report,mode,model,source,max_requests=1,digest=None,*,transport=None):
     meta=dict(mode=mode,model=model if mode=="mock" or valid_model(model) else None,prompt_version=PROMPT,evidence_version=VERSION,
               validation="not_run",structured_validity=None,fallback=True,real_llm_report=False,external_requests=0,
-              origin=source[0])
+              origin=source[0],output_contract_version=OUTPUT_CONTRACT)
     if source[0]=="synthetic":
         meta["case"]=source[-1]
     result={**report,"diagnostic_run":meta,"provider":{"status":"deterministic_fallback","attempts":0}}
@@ -28,7 +28,7 @@ async def diagnostic(report,mode,model,source,max_requests=1,digest=None,*,trans
             if mode=="preview":
                 return dict(mode="transfer_preview",url=URL,body=json.loads(body),body_bytes=len(body),
                             approval_sha256=expected,max_requests=max_requests,external_requests=0,
-                            prompt_version=PROMPT,evidence_version=VERSION)
+                            prompt_version=PROMPT,evidence_version=VERSION,output_contract_version=OUTPUT_CONTRACT)
             if not hmac.compare_digest(expected,digest or ""):
                 meta["reason"]="transfer_not_approved"
                 return result
@@ -44,10 +44,12 @@ async def diagnostic(report,mode,model,source,max_requests=1,digest=None,*,trans
         return result
 
     def apply(target,answer):
-        meta["structured_validity"]=conforms(answer)
-        if not meta["structured_validity"]:
-            raise ValueError("Invalid structured response.")
-        target["grounded_diagnosis"]=validate(p,answer)
+        try:
+            target["grounded_diagnosis"]=validate(p,answer)
+        except OutputRejection as exc:
+            meta["structured_validity"]=not exc.code.startswith("schema_")
+            raise
+        meta["structured_validity"]=True
 
     started=time.monotonic()
     out=await assist(result,provider,Config(model,30,max_requests-1),make_request=lambda _:payload,
@@ -62,4 +64,6 @@ async def diagnostic(report,mode,model,source,max_requests=1,digest=None,*,trans
                 elapsed_ms=round((time.monotonic()-started)*1000,2))
     if "reason" in receipt:
         meta["reason"]=receipt["reason"]
+        if receipt["reason"]=="output_invalid_json":
+            meta["structured_validity"]=False
     return out

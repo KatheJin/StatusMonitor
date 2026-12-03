@@ -623,7 +623,7 @@ The [production Shadow runbook](docs/production-shadow.md) covers fixed-v1 autho
 the provisioned Grafana dashboard, retention, rollback and independent startup.
 Run `python -m scripts.verify_shadow_readiness --full` for the disposable migration and load rehearsal.
 
-Use the [local reporting CLI](docs/monitoring-reports.md) for deterministic text or JSON
+Use the [local reporting CLI](docs/monitoring-reports.md) for Chinese text, Markdown or structured JSON
 with check coverage, latency, Shadow predictions, incidents and evidence references.
 The [multi-source evidence guide](docs/multisource-evidence.md) covers short Windows captures,
 time-aligned diagnostic reports, the local language mock and bounded fault experiments.
