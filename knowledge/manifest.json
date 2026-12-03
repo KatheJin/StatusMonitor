@@ -1,0 +1,68 @@
+{
+  "version": "runbook-index-v1",
+  "documents": [
+    {
+      "id": "K-HOST",
+      "revision": 1,
+      "sha256": "49b20989b4ef5339586261e81129eae630acf9062e6e25c5162f9e0601229897",
+      "state": "approved",
+      "reviewed": "2026-12-03",
+      "valid_through": "2027-12-03",
+      "conflicts": []
+    },
+    {
+      "id": "K-HTTP",
+      "revision": 1,
+      "sha256": "3bb812b9376ff9b0b933c38bd815af18b920eb05e511d53545201e0c231a9af0",
+      "state": "approved",
+      "reviewed": "2026-12-03",
+      "valid_through": "2027-12-03",
+      "conflicts": []
+    },
+    {
+      "id": "K-LINK",
+      "revision": 1,
+      "sha256": "faf8b3fe0b7fdf6ce0bb398a0360d7656543f2b39e8a239add91a700ef6c9705",
+      "state": "approved",
+      "reviewed": "2026-12-03",
+      "valid_through": "2027-12-03",
+      "conflicts": []
+    },
+    {
+      "id": "K-OBS",
+      "revision": 1,
+      "sha256": "753b5ff70ff3e2c8f9b9183bd64b059d026bf9263f14e672c67ae610243831dd",
+      "state": "approved",
+      "reviewed": "2026-12-03",
+      "valid_through": "2027-12-03",
+      "conflicts": []
+    },
+    {
+      "id": "K-POWER",
+      "revision": 1,
+      "sha256": "198da3ce18391616c64bc22e80733a7d16f600a5385a5b9919691dba2c3aa56b",
+      "state": "approved",
+      "reviewed": "2026-12-03",
+      "valid_through": "2027-12-03",
+      "conflicts": []
+    },
+    {
+      "id": "K-RUNTIME",
+      "revision": 1,
+      "sha256": "0fe3ce271d2b4a3bb9b4ce9d35d8ae650145385df54c61162bf444f5f02d63cd",
+      "state": "approved",
+      "reviewed": "2026-12-03",
+      "valid_through": "2027-12-03",
+      "conflicts": []
+    },
+    {
+      "id": "K-TRANSPORT",
+      "revision": 1,
+      "sha256": "e386a62b4aa93daefcf4909fde6f54f6dc8baba2c996fd4605f853396e529d6c",
+      "state": "approved",
+      "reviewed": "2026-12-03",
+      "valid_through": "2027-12-03",
+      "conflicts": []
+    }
+  ]
+}

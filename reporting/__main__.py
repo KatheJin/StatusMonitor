@@ -34,6 +34,7 @@ def main(argv=None):
     parser.add_argument("--approve-transfer",help="Approval digest from the exact transfer preview")
     parser.add_argument("--max-requests",choices=(1,2),type=int,default=1)
     format_options(parser)
+    parser.add_argument("--knowledge", action="store_true", help="Append local, reviewed runbook suggestions")
     parser.add_argument("--prometheus",action="store_true",help="Read a fresh snapshot from loopback port 9090")
     parser.add_argument("--detector-state",choices=("running","stopped"),help="Optional operator observation")
     parser.add_argument("--detector-observed-at",help="Offset timestamp for the operator observation")
@@ -48,6 +49,8 @@ def main(argv=None):
     parser.add_argument("--mock-explanation",action="store_true")
     args=parser.parse_args(argv)
     fmt=selected_format(args,parser)
+    if args.knowledge and args.provider in {"openai","preview"}:
+        parser.error("Knowledge lookup is local only; choose offline or mock.")
     if args.read_report:
         if (args.provider != "offline" or any((args.monitor is not None, args.revision is not None,
                 args.start, args.end, args.synthetic_case, args.prometheus, args.detector_state,
@@ -62,7 +65,8 @@ def main(argv=None):
             record = json.loads(raw.decode("utf-8-sig"))
             if record.get("version") != "monitor-report-v1":
                 raise ValueError()
-            display(record, fmt, args.output, lang=args.lang)
+            record.pop("knowledge",None)  # Resolve current reviews and revocations on explicit lookup.
+            display(record, fmt, args.output, lang=args.lang, with_knowledge=args.knowledge)
         except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
             parser.exit(2, "Cannot render this local report. Check its version, size and destination.\n")
         return 0
@@ -111,7 +115,7 @@ def main(argv=None):
         print(json.dumps(dict(status="incomplete",reason=category)))
         return 2
     try:
-        display(report,"json" if args.provider=="preview" else fmt,args.output,lang=args.lang)
+        display(report,"json" if args.provider=="preview" else fmt,args.output,lang=args.lang,with_knowledge=args.knowledge)
     except OSError:
         parser.exit(2,"Report output unavailable. Choose a new writable private file.\n")
     return 3 if args.provider in {"mock","openai"} and report["diagnostic_run"]["fallback"] else 0

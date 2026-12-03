@@ -5,6 +5,13 @@ LANGUAGES = ("zh-CN", "ja-JP", "en-US")
 
 # Groups follow report order. All placeholders refer to local observations or fixed codes.
 MESSAGES = {
+    "kb.title": ("运维手册与排查建议", "運用手順書に基づく確認事項", "Runbook guidance"),
+    "kb.matched": ("以下知识条目用于选择排查步骤。现场事实与反向证据沿用原报告。", "以下は切り分けの参考資料です。現場の観測と反証は元のレポートに基づきます。", "These references suggest diagnostic checks. Observations and counterevidence come from the original report."),
+    "kb.no_match": ("未找到适用于当前症状与范围的有效条目。", "現在の症状と対象範囲に適用できる有効な資料は見つかりませんでした。", "No current reviewed section matched the symptoms and scope."),
+    "kb.unavailable": ("未能取得完整的可信知识，保留原报告。", "信頼できる資料を取得できなかったため、元のレポートを表示します。", "Reviewed knowledge is unavailable for this scope. The original report is preserved."),
+    "kb.requires": ("所需证据", "必要な観測", "Evidence needed"),
+    "kb.limit": ("适用限制", "適用上の制約", "Limitation"),
+    "kb.source": ("来源", "出典", "Source"),
     "synthetic": ("合成案例 · {case}", "合成ケース · {case}", "Synthetic case · {case}"),
     "monitor": ("Monitor {monitor} · 配置版本 {revision}", "Monitor {monitor} · 設定リビジョン {revision}", "Monitor {monitor} · configuration revision {revision}"),
     "offline": ("确定性报告 · 本地生成。", "ルールに基づくローカルレポートです。", "Deterministic report, generated locally."),

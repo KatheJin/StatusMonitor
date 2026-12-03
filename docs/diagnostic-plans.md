@@ -4,6 +4,8 @@ The default remains a deterministic Chinese report. Use the model when a conditi
 
 ## Responsibilities and first-failure evidence
 
+The current v4.1 wire schema enumerates entire validated plans. The expanded report keeps the v4 evidence roles and conditional investigation structure. See the [v4.1 contract and local runbooks](local-runbooks.md) for plan selection, the evaluation corpus and the retrieval boundary.
+
 The v3 wire schema allowed arbitrary strings for references. The local contract accepted only known aliases after trimming whitespace and one matched display wrapper, then required uniqueness and coverage. Its mock constructed answers from the evidence dictionary, which exercised downstream composition but rarely stressed that boundary. A saved `alias_format` proves a syntax-gate failure. A well-formed but absent alias takes a different path. A summary `duplicate_evidence` establishes repetition of a known canonical alias. Neither receipt contains the rejected spelling or the outcome of later checks. Old journals cannot be regraded as if their raw answers were available.
 
 | Owner | Input or decision | Published meaning |
@@ -61,7 +63,7 @@ $dir = Join-Path $env:LOCALAPPDATA 'StatusMonitor\evaluation'
 $scopeArgs = @('--mode','openai','--model',$model,'--budget','3','--include','steady','--include','mixed-path','--include','overlap')
 $preview = python -m reporting.batch preview @scopeArgs | ConvertFrom-Json
 $preview.requests | ConvertTo-Json -Depth 40
-$journal = Join-Path $dir 'frozen-v1-grounded-plan-v4-pilot-01.db'
+$journal = Join-Path $dir 'frozen-v1-grounded-plan-v4-1-new-pilot.db'
 
 # Only after the operator separately authorizes the transfer and cost
 python -m reporting.batch run @scopeArgs --journal $journal --new --approve-transfer $preview.approval_sha256 --limit-this-run 1

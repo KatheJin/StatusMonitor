@@ -32,7 +32,7 @@ def project(report, lang, state=None):
     intro = [tr(src, model=run.get("model"), reason=run.get("reason", tr("unknown"))), tr("period", **scope)]
     if run.get("prompt_version"):
         intro.append(run["prompt_version"])
-    if run.get("prompt_version") and (run.get("output_contract_version") != OUTPUT_CONTRACT
+    if run.get("prompt_version") and (run.get("output_contract_version") not in {"diagnostic-plan-v4", OUTPUT_CONTRACT}
                                       or run["prompt_version"].startswith("grounded-zh-")):
         intro.append(tr("legacy"))
     if state == "evaluation_error":

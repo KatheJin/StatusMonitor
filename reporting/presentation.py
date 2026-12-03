@@ -37,7 +37,7 @@ def render(report, markdown=False, *, state=None, lang="zh-CN"):
     return format_view(project(report, lang, state), markdown)
 
 
-def display(value, fmt, output=None, *, kind="report", lang="zh-CN"):
+def display(value, fmt, output=None, *, kind="report", lang="zh-CN", with_knowledge=False):
     if value.get("mode") == "transfer_preview":
         print(json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2))
         return
@@ -52,6 +52,11 @@ def display(value, fmt, output=None, *, kind="report", lang="zh-CN"):
                         introduction=[], sections=[])
         else:
             view = project(report, lang, value["state"] if kind=="case" else None)
+            if with_knowledge:
+                from reporting.knowledge import enrich, knowledge_section
+                appendix = enrich(report)
+                view["sections"].append(knowledge_section(appendix,lang))
+                value = {**value, "knowledge":appendix}
     if fmt == "json":
         # Preserve the machine-readable source and receipts. Only presentation is localized.
         text = json.dumps({**value, "presentation": view}, ensure_ascii=False, allow_nan=False, indent=2)

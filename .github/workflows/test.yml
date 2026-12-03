@@ -43,6 +43,8 @@ jobs:
       - run: python -m pytest -q
       - name: Score frozen synthetic diagnostic cases offline
         run: python -m reporting.evaluation
+      - name: Evaluate local runbook ranking, abstention and citation integrity
+        run: python -m scripts.evaluate_runbooks
       - name: Exercise the batch CLI using a local mock and a private journal
         run: |
           python -m reporting.batch run --new --mode mock --model gpt-test --budget 15 --journal "$RUNNER_TEMP/synthetic.db" > "$RUNNER_TEMP/batch.json"

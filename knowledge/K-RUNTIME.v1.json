@@ -1,0 +1,132 @@
+{
+  "id": "K-RUNTIME",
+  "revision": 1,
+  "title": "Container, database and worker observations",
+  "sources": [
+    "https://docs.docker.com/reference/cli/docker/container/stats/",
+    "https://www.postgresql.org/docs/16/monitoring-stats.html",
+    "https://github.com/KatheJin/StatusMonitor/blob/e06f9f4ba7fc5bc5d5d4eac87a14a1cc6b8cc5f9/app/worker.py"
+  ],
+  "sections": [
+    {
+      "id": "container",
+      "scope": "docker",
+      "triggers": [
+        "container_pressure"
+      ],
+      "requires": [],
+      "tags": [
+        "container",
+        "cpu",
+        "memory",
+        "limits"
+      ],
+      "requirements": {
+        "en-US": "Container resource readings, configured limits and a timestamped health observation.",
+        "zh-CN": "需要容器资源读数、配置的限额及带时间戳的健康观测。",
+        "ja-JP": "コンテナのリソース使用量、設定された上限、時刻付きの稼働観測が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare container CPU and memory readings with its limits and host capacity at the same time.",
+        "zh-CN": "将容器 CPU、内存读数与对应限额及同时段的宿主机容量比较。",
+        "ja-JP": "コンテナの CPU・メモリ使用量を、その上限と同時刻のホスト容量と比較してください。"
+      },
+      "limitations": {
+        "en-US": "A current resource snapshot cannot establish an earlier failure.",
+        "zh-CN": "当前资源快照无法确认更早的故障。",
+        "ja-JP": "現在の使用量から過去の障害は特定できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "container_usage",
+          "container_limit",
+          "host_capacity"
+        ],
+        "limitation": "historical_scope"
+      }
+    },
+    {
+      "id": "database",
+      "scope": "postgres",
+      "triggers": [
+        "database_wait"
+      ],
+      "requires": [],
+      "tags": [
+        "postgresql",
+        "lock",
+        "wait",
+        "activity",
+        "persistence"
+      ],
+      "requirements": {
+        "en-US": "Time-aligned database wait-event classes and application commit observations.",
+        "zh-CN": "需要时间对齐的数据库等待事件类别与应用提交记录。",
+        "ja-JP": "時刻をそろえたデータベースの待機イベント分類と、アプリのコミット記録が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare PostgreSQL activity and wait-event types during delayed commits. Distinguish lock waits from I/O and client waits.",
+        "zh-CN": "核对提交延迟时的 PostgreSQL 活动与等待事件类型，区分锁、I/O 和客户端等待。",
+        "ja-JP": "コミット遅延時の PostgreSQL の活動と待機イベントを照合し、ロック・I/O・クライアント待ちを切り分けてください。"
+      },
+      "limitations": {
+        "en-US": "A check-history gap alone does not establish a database outage.",
+        "zh-CN": "只有检查历史空档时，无法确认数据库故障。",
+        "ja-JP": "チェック履歴の空白だけではデータベース停止は断定できません。"
+      },
+      "source_indexes": [
+        1
+      ],
+      "comparison": {
+        "inputs": [
+          "database_wait",
+          "commit_timing"
+        ],
+        "limitation": "gap_ambiguous"
+      }
+    },
+    {
+      "id": "worker",
+      "scope": "worker",
+      "triggers": [
+        "sampling_gap",
+        "worker_stopped"
+      ],
+      "requires": [],
+      "tags": [
+        "sampling_interruption",
+        "worker",
+        "commit",
+        "cadence"
+      ],
+      "requirements": {
+        "en-US": "Last confirmed checking cycle, worker uptime and last successful persistence.",
+        "zh-CN": "需要最后一个已确认的检查周期、Worker 运行时段与最后成功写入时间。",
+        "ja-JP": "最後に確認できたチェック周期、Worker の稼働時間、最後に保存できた時刻が必要です。"
+      },
+      "guidance": {
+        "en-US": "Align the last completed worker cycle and successful commit with the next recorded check. Separate missing execution from a failed write.",
+        "zh-CN": "对齐最后完成的 Worker 周期、成功提交及下一条检查，区分未执行和写入失败。",
+        "ja-JP": "最後に完了した Worker の周期、コミット、次のチェック記録の時刻を照合し、未実行と書き込み失敗を区別してください。"
+      },
+      "limitations": {
+        "en-US": "The target's state during an unobserved interval is unknown.",
+        "zh-CN": "未观测区间内的目标状态未知。",
+        "ja-JP": "観測されなかった区間の対象の状態は不明です。"
+      },
+      "source_indexes": [
+        2
+      ],
+      "comparison": {
+        "inputs": [
+          "worker_cycle",
+          "commit_timing"
+        ],
+        "limitation": "unobserved_unknown"
+      }
+    }
+  ]
+}

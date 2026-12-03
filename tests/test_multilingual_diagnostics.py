@@ -65,7 +65,7 @@ def test_same_event_hypothesis_contrast_with_no_assertion_of_new_facts():
     p = packet(r)
     a = dict(highlights=[], investigations=[dict(relation="H1", compare_with="H2",
         first="process_pressure", if_inconclusive="link_queue")])
-    validated = simulated("overlap", a)
+    validated = simulated("overlap", dict(highlights=[], investigations=[{"plan":"H1:process_pressure>H2:link_queue"}]))
     assert validated["diagnostic_run"]["raw_contract_pass"]
     assert a["investigations"] == validated["grounded_diagnosis"]["plan"]["investigations"]
     for lang in LANGUAGES:
@@ -77,7 +77,7 @@ def test_same_event_hypothesis_contrast_with_no_assertion_of_new_facts():
         edit = copy.deepcopy(a)
         edit["investigations"][0][field] = bad
         with pytest.raises(ValueError):
-            investigation.validate(p, edit)
+            investigation.validate_rows(p.data, edit["investigations"])
     other = packet(synthetic("two-events")).data
     assert not any(investigation.rivals(other,r) for r in other["relations"])
     assert "compare_with" not in investigation.schema(other)["properties"]["investigations"]["items"]["properties"]
@@ -189,7 +189,10 @@ def test_history_does_not_publish_unrecoverable_prose_or_translate_failed_model(
 def test_display_repair_cannot_mask_an_invalid_semantic_followup():
     result = simulated("mixed-path", dict(highlights=["E1","[E1]"], investigations=[
         dict(relation="H1",first="origin_proxy",if_inconclusive="origin_proxy")]))
-    assert result["diagnostic_run"]["reason"] == "uninformative_followup"
+    assert result["diagnostic_run"]["reason"] == "schema_missing_field"
+    with pytest.raises(ValueError, match="uninformative_followup"):
+        investigation.validate_rows(packet(synthetic("mixed-path")).data, [
+            dict(relation="H1",first="origin_proxy",if_inconclusive="origin_proxy")])
     assert result["diagnostic_run"]["normalized_contract_pass"] is False
     assert "grounded_diagnosis" not in result
 

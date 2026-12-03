@@ -1,0 +1,89 @@
+{
+  "id": "K-POWER",
+  "revision": 1,
+  "title": "Windows power transitions",
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options",
+    "https://learn.microsoft.com/en-us/troubleshoot/windows-server/performance/troubleshoot-unexpected-reboots-system-event-logs"
+  ],
+  "sections": [
+    {
+      "id": "sleep",
+      "scope": "windows",
+      "triggers": [
+        "sleep_transition"
+      ],
+      "requires": [],
+      "tags": [
+        "sampling_interruption",
+        "suspend",
+        "resume",
+        "gap"
+      ],
+      "requirements": {
+        "en-US": "A timestamped power transition and sampling boundaries on the same host.",
+        "zh-CN": "需要同一宿主机上带时间戳的电源转换记录与采样边界。",
+        "ja-JP": "同一ホストの時刻付き電源遷移イベントとサンプリングの境界が必要です。"
+      },
+      "guidance": {
+        "en-US": "Align recorded sleep and wake times with the last sample before the gap and the first after it.",
+        "zh-CN": "将休眠和唤醒记录与空档前后的两条采样对齐。",
+        "ja-JP": "スリープ・復帰時刻と空白の前後のサンプルを照合してください。"
+      },
+      "limitations": {
+        "en-US": "A matching transition can explain lost observation time; service health during the gap remains unknown.",
+        "zh-CN": "转换记录有助于解释观测中断，空档期间的服务状态仍未知。",
+        "ja-JP": "電源遷移は観測中断を説明し得ますが、その間のサービス状態は不明です。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "power_event",
+          "sample_boundary"
+        ],
+        "limitation": "unobserved_unknown"
+      }
+    },
+    {
+      "id": "reboot",
+      "scope": "windows",
+      "triggers": [
+        "reboot_event"
+      ],
+      "requires": [],
+      "tags": [
+        "unexpected",
+        "restart",
+        "shutdown",
+        "boot"
+      ],
+      "requirements": {
+        "en-US": "Boot sequence and shutdown events with provider names and UTC times.",
+        "zh-CN": "需要启动顺序、关机事件、事件提供者和 UTC 时间。",
+        "ja-JP": "起動順序、シャットダウンのイベント、提供元、UTC 時刻が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare the boot boundary with shutdown and bugcheck events; distinguish planned restarts from unclean shutdowns.",
+        "zh-CN": "比对启动边界、关机和错误检查事件，区分计划重启与非正常关机。",
+        "ja-JP": "起動の境界をシャットダウンやバグチェックの記録と照合し、計画再起動と異常終了を区別してください。"
+      },
+      "limitations": {
+        "en-US": "An unclean-shutdown marker does not identify the reason for power loss or a crash.",
+        "zh-CN": "非正常关机标记本身无法确定掉电或崩溃的原因。",
+        "ja-JP": "異常終了の記録だけでは電源断やクラッシュの原因は特定できません。"
+      },
+      "source_indexes": [
+        1
+      ],
+      "comparison": {
+        "inputs": [
+          "boot_event",
+          "shutdown_event"
+        ],
+        "limitation": "reboot_cause_unknown"
+      }
+    }
+  ]
+}

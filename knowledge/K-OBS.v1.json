@@ -1,0 +1,94 @@
+{
+  "id": "K-OBS",
+  "revision": 1,
+  "title": "Scrapes and dashboard queries",
+  "sources": [
+    "https://prometheus.io/docs/concepts/jobs_instances/",
+    "https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/query-transform-data/troubleshoot-queries/"
+  ],
+  "sections": [
+    {
+      "id": "scrape",
+      "scope": "prometheus",
+      "triggers": [
+        "scrape_down"
+      ],
+      "requires": [],
+      "tags": [
+        "prometheus",
+        "scrape",
+        "target",
+        "up",
+        "labels"
+      ],
+      "requirements": {
+        "en-US": "Scrape timestamp, job and instance labels, and target health from the same interval.",
+        "zh-CN": "需要同一时段的抓取时间、job 和 instance 标签及目标抓取状态。",
+        "ja-JP": "同期間のスクレイプ時刻、job・instance ラベル、対象のスクレイプ状態が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare the target's scrape result with independent HTTP checks. Verify that query labels select the intended instance.",
+        "zh-CN": "将目标抓取结果与独立 HTTP 检查比较，并核对查询标签是否选中预期实例。",
+        "ja-JP": "対象のスクレイプ結果を独立した HTTP チェックと比較し、ラベルが意図したインスタンスを選んでいるか確認してください。"
+      },
+      "limitations": {
+        "en-US": "An unsuccessful scrape describes the monitoring path, not necessarily end-user availability.",
+        "zh-CN": "抓取失败描述了监控路径，用户侧可用性仍需单独验证。",
+        "ja-JP": "スクレイプ失敗は監視経路の観測であり、利用者側の可用性には別の確認が必要です。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "scrape_result",
+          "http_result",
+          "target_labels"
+        ],
+        "limitation": "observer_path"
+      }
+    },
+    {
+      "id": "panel",
+      "scope": "grafana",
+      "triggers": [
+        "panel_empty"
+      ],
+      "requires": [],
+      "tags": [
+        "grafana",
+        "dashboard",
+        "query",
+        "inspector",
+        "time",
+        "range"
+      ],
+      "requirements": {
+        "en-US": "Panel time range, data source, query and inspector response.",
+        "zh-CN": "需要面板时间范围、数据源、查询及检查器响应。",
+        "ja-JP": "パネルの時間範囲、データソース、クエリ、インスペクターの応答が必要です。"
+      },
+      "guidance": {
+        "en-US": "Compare the inspected query response with the raw data source query over exactly the same UTC range.",
+        "zh-CN": "在完全相同的 UTC 区间比较面板检查器响应与数据源直接查询结果。",
+        "ja-JP": "同一の UTC 区間でパネルのインスペクターの応答とデータソースへの直接のクエリ結果を照合してください。"
+      },
+      "limitations": {
+        "en-US": "An empty panel can reflect its query or time range even with a healthy target.",
+        "zh-CN": "目标健康时，查询条件或时间范围也可能使面板为空。",
+        "ja-JP": "対象が正常でもクエリや時間範囲の指定によってパネルは空になります。"
+      },
+      "source_indexes": [
+        1
+      ],
+      "comparison": {
+        "inputs": [
+          "panel_query",
+          "source_query",
+          "query_range"
+        ],
+        "limitation": "query_scope"
+      }
+    }
+  ]
+}
