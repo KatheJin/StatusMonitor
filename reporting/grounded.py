@@ -145,7 +145,6 @@ def packet(report):
         if (bound is not None and value>bound or unit in {"bool","event","decision","incident"} and value not in (0,1)
                 or metric=="http_error" and (type(value) is not int or not 100<=value<=599)):
             raise ValueError("Invalid evidence value.")
-        value=round(value,3)
         sentence=f"{label}为 {value} {unit}"
         if metric=="control_reachable":
             sentence="同路径的独立对照可达" if value else "同路径的独立对照不可达"
@@ -172,7 +171,7 @@ def packet(report):
     aggregate("shadow_coverage",dict(scored=scored,eligible=eligible,unit="anchors"),
               f"授权锚点 {eligible} 个，其中 {scored} 个已评分","shadow")
     if e["latency"]["p95_ms"] is not None:
-        value=round(number(e["latency"]["p95_ms"]),3)
+        value=number(e["latency"]["p95_ms"])
         n=number(e["latency"]["valid_successes"],integer=True)
         aggregate("success_p95",dict(value=value,unit="ms",valid_successes=n),
                   f"{n} 个有效成功响应的 p95 为 {value} ms","latency")
@@ -180,8 +179,12 @@ def packet(report):
     network=corr["summary"]["network"]
     if corr["route"]!="external" or not network.get("external-control/control_reachable",{}).get("quality_counts",{}).get("ok"):
         missing.add("external_unobserved")
+    measurements={"host":{"cpu","available_memory","disk_read","disk_write","read_latency","write_latency",
+                          "container_cpu","container_memory"},
+                  "network":{"rx","tx","link_up","control_reachable"}}
     for section,reason in (("host","host_samples"),("network","network_samples")):
-        if not any(v["quality_counts"].get("ok") for v in corr["summary"][section].values()):
+        if not any(k.rsplit("/",1)[-1] in measurements[section] and v["quality_counts"].get("ok")
+                   for k,v in corr["summary"][section].items()):
             missing.add(reason)
     if occupied<expected:
         missing.add("unobserved_slots")

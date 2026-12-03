@@ -288,3 +288,12 @@ def test_semantically_invalid_structured_response_is_not_an_accepted_report():
     part["text"]=json.dumps(a)
     run=exercise(lambda _:httpx.Response(200,json=e))["diagnostic_run"]
     assert run["structured_validity"] is True and run["fallback"]
+
+
+def test_transfer_keeps_small_positive_latency_and_missing_resource_semantics():
+    r=synthetic("sleep-gap")
+    r["supporting_evidence"]["latency"]["p95_ms"]=0.0004
+    r["correlation"]["summary"]["network"]={"host/physical_adapters":{"quality_counts":{"ok":1}}}
+    b=packet(r).data
+    assert next(f["value"] for f in b["facts"].values() if f["metric"]=="success_p95")==0.0004
+    assert {"host_samples","network_samples"}<=set(b["missing"])
