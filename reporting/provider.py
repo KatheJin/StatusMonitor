@@ -1,8 +1,9 @@
-"""Optional async provider boundary. Only a local mock is wired into the CLI."""
+"""Bounded async provider boundary shared by local mocks and the opt-in adapter."""
 import asyncio
 from dataclasses import dataclass
 import json
 import math
+import time
 from typing import Protocol
 
 PROMPT_VERSION="diagnostic-priority-v1"
@@ -18,16 +19,32 @@ class Config:
     retries: int=1
 
     def __post_init__(self):
-        if not self.model or len(self.model)>100 or not 0<self.timeout<=10 or self.retries not in (0,1):
+        if not self.model or len(self.model)>100 or not 0<self.timeout<=30 or self.retries not in (0,1):
             raise ValueError("Invalid provider configuration.")
 
 
 @dataclass(frozen=True)
 class Reply:
     content: bytes
-    input_tokens: int
-    output_tokens: int
+    input_tokens: int | None
+    output_tokens: int | None
     cost_usd: float | None
+    model: str | None = None
+    error: str | None = None
+
+
+class ProviderFailure(Exception):
+    """A fixed, adapter-owned reason. Retry delay is None for permanent/ambiguous errors."""
+    def __init__(self, reason, retry_delay=None):
+        self.reason = reason
+        self.retry_delay = retry_delay
+
+
+def strict_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON property.")
+    return result
 
 
 class Provider(Protocol):
@@ -67,7 +84,7 @@ def apply_priority(result, answer):
 
 async def assist(report, provider: Provider, config: Config, *, make_request=request_for,
                  apply_answer=apply_priority, version=PROMPT_VERSION, status="provider_prioritized",
-                 metadata="provider"):
+                 metadata="provider", input_limit=None, output_limit=None, retry_timeout=True):
     result=dict(report)
     usage=dict(input_tokens=0,output_tokens=0,known_cost_usd=0.0,complete=True)
     meta=dict(status="deterministic_fallback",prompt_version=version,model=config.model,
@@ -78,40 +95,66 @@ async def assist(report, provider: Provider, config: Config, *, make_request=req
     except ValueError:
         meta["reason"]="unsupported_catalog"
         return result
-    if len(payload)>MAX_INPUT_BYTES:
+    if len(payload)>(MAX_INPUT_BYTES if input_limit is None else input_limit):
         meta["reason"]="input_limit"
         return result
     for attempt in range(config.retries+1):
         meta["attempts"]+=1
+        started=time.monotonic()
+        attempt_usage={"input_tokens":None,"output_tokens":None,"estimated_cost_usd":None}
+        meta.setdefault("attempt_usage",[]).append(attempt_usage)
+        backoff=0
         try:
             reply=await asyncio.wait_for(provider.complete(payload,config),timeout=config.timeout)
+        except ProviderFailure as exc:
+            usage.update(input_tokens=None,output_tokens=None,known_cost_usd=None,complete=False)
+            meta["reason"]=exc.reason
+            if exc.retry_delay is not None and attempt<config.retries:
+                backoff=exc.retry_delay
+                await asyncio.sleep(exc.retry_delay)
+                continue
+            return result
         except (TimeoutError,ConnectionError):
-            usage["complete"]=False
-            meta["reason"]="transient_provider_failure"
-            if attempt<config.retries:
+            usage.update(input_tokens=None,output_tokens=None,known_cost_usd=None,complete=False)
+            meta["reason"]="transient_provider_failure" if retry_timeout else "timeout_or_connection_failure"
+            if retry_timeout and attempt<config.retries:
                 continue
             return result
         except Exception:
-            usage["complete"]=False
+            usage.update(input_tokens=None,output_tokens=None,known_cost_usd=None,complete=False)
             meta["reason"]="provider_unavailable"
             return result
+        finally:
+            meta.setdefault("attempt_latency_ms",[]).append(round(max(0,time.monotonic()-started-backoff)*1000,2))
+        recorded=False
         try:
-            if not isinstance(reply,Reply) or any(type(n) is not int or n<0 for n in (reply.input_tokens,reply.output_tokens)):
+            if not isinstance(reply,Reply) or any(n is not None and (type(n) is not int or n<0)
+                                                   for n in (reply.input_tokens,reply.output_tokens)):
                 raise ValueError()
             if reply.cost_usd is not None and (type(reply.cost_usd) not in (float,int) or
                                                not math.isfinite(reply.cost_usd) or reply.cost_usd<0):
                 raise ValueError()
-            usage["input_tokens"]+=reply.input_tokens
-            usage["output_tokens"]+=reply.output_tokens
-            if reply.cost_usd is None:
-                usage["complete"]=False
-            else:
-                usage["known_cost_usd"]+=reply.cost_usd
-            if type(reply.content) is not bytes or len(reply.content)>MAX_OUTPUT_BYTES:
+            attempt_usage.update(input_tokens=reply.input_tokens,output_tokens=reply.output_tokens,estimated_cost_usd=reply.cost_usd)
+            recorded=True
+            for key,value in (("input_tokens",reply.input_tokens),("output_tokens",reply.output_tokens),
+                              ("known_cost_usd",reply.cost_usd)):
+                if value is None or usage[key] is None:
+                    usage[key]=None
+                    usage["complete"]=False
+                else:
+                    usage[key]+=value
+            if reply.model:
+                meta["returned_model"]=reply.model
+            if reply.error:
+                meta["reason"]=reply.error
+                return result
+            if type(reply.content) is not bytes or len(reply.content)>(MAX_OUTPUT_BYTES if output_limit is None else output_limit):
                 raise ValueError()
-            answer=json.loads(reply.content)
+            answer=json.loads(reply.content,object_pairs_hook=strict_object)
             apply_answer(result,answer)
         except (TypeError,ValueError,RecursionError,OverflowError):
+            if not recorded:
+                usage.update(input_tokens=None,output_tokens=None,known_cost_usd=None)
             usage["complete"]=False
             meta["reason"]="invalid_response"
             return result

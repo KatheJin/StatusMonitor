@@ -25,6 +25,9 @@ The optional `--prometheus` switch reads an allowlisted query at the snapshot ti
 
 ## Provider boundary
 
+The optional [OpenAI diagnostic provider](openai-reporting.md) adds an exact transfer preview,
+a separate grounded Chinese composition contract and a synthetic-only evaluation command.
+
 For optional Windows, network and retained scrape evidence, see the
 [multi-source contract and operating guide](multisource-evidence.md).
 The additive JSON `correlation` object has its own evidence dictionary and version.

@@ -154,4 +154,27 @@ def render(report):
         lines.append(f"  时间线另有 {corr['timeline_omitted']} 个条目超出明细上限。")
     if "explanation" in report:
         lines.extend(report["explanation"]["sentences"])
+    run=report.get("diagnostic_run")
+    if run:
+        lines.append(f"诊断模式 {run['mode']}，模型 {run['model']}，提示版本 {run['prompt_version']}，"
+                     f"证据版本 {run['evidence_version']}，校验 {run['validation']}，"
+                     f"回退 {run['fallback']}，真实模型参与成稿 {run['real_llm_report']}。")
+        if run.get("reason"):
+            lines.append("回退原因 "+run["reason"])
+        receipt=report.get("diagnostic_provider")
+        if receipt:
+            usage=receipt["usage"]
+            def known(key):
+                return "未知" if usage[key] is None else str(usage[key])
+            lines.append(f"外部请求 {run['external_requests']} 次，输入 / 输出 token "
+                         f"{known('input_tokens')} / {known('output_tokens')}，估算费用 "
+                         f"{known('known_cost_usd')} USD，各次尝试耗时 {receipt.get('attempt_latency_ms',[])} ms。")
+    diagnosis=report.get("grounded_diagnosis")
+    if diagnosis:
+        lines.append("经本地校验的诊断摘要")
+        lines.append(diagnosis["summary"])
+        lines.extend(f"  [{v['alias']}] {v['text']} [{v['reference']}]" for v in diagnosis["confirmed"])
+        for h in diagnosis["candidates"]:
+            lines.append("  "+h["explanation"])
+        lines.extend(diagnosis["alternatives"]+diagnosis["missing"]+diagnosis["recommended_checks"]+[diagnosis["limitation"]])
     return "\n".join(lines)

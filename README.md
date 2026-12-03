@@ -627,3 +627,5 @@ Use the [local reporting CLI](docs/monitoring-reports.md) for deterministic text
 with check coverage, latency, Shadow predictions, incidents and evidence references.
 The [multi-source evidence guide](docs/multisource-evidence.md) covers short Windows captures,
 time-aligned diagnostic reports, the local language mock and bounded fault experiments.
+The [grounded OpenAI reporting guide](docs/openai-reporting.md) covers offline reports, private transfer previews,
+synthetic evaluation and explicitly authorized one-shot Responses API requests.
