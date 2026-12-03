@@ -1,4 +1,4 @@
-"""Independent in-process scoring worker for the isolated lab."""
+"""Independent, opt-in shadow scoring with a verified database boundary."""
 import argparse
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -14,6 +14,7 @@ import psycopg
 
 from ml.features import extract_at
 from shadow import store
+from shadow.deployment import settings
 from shadow.scoring import Outcome, evidence, load_model, predict
 
 
@@ -108,6 +109,7 @@ def main():
     parser.add_argument("--batch", type=int, default=64)
     parser.add_argument("--context-limit", type=int, default=4096)
     args = parser.parse_args()
+    settings()  # Reject unauthorized scorers and modes before loading or opening a socket.
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     stop = Event()
     for sig in (signal.SIGINT, signal.SIGTERM):

@@ -75,6 +75,8 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:
       - ../../grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ../../grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ../../grafana/dashboards:/var/lib/grafana/dashboards:ro
 volumes:
   lab_data:
 networks:

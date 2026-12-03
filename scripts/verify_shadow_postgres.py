@@ -212,3 +212,18 @@ def test_point_in_time_and_context_bound():
                                      "model_key=%s AND anchor_id=%s",(fixed.key,end)).fetchone()
         assert status == "normal" and proof["member_ids"] == members
         assert not {future,manual,other_rev}.intersection(proof["member_ids"])
+
+
+def test_window_exact_microsecond_bounds_and_earliest_decodable_date():
+    with owner() as admin, store.connect() as db:
+        mid = target(admin)
+        def insert(stamp):
+            return admin.execute("""INSERT INTO check_results(monitor_id,config_revision,source,is_up,checked_at)
+                VALUES (%s,1,'automatic',true,%s::timestamptz) RETURNING id""",(mid,stamp)).fetchone()[0]
+        first = insert("0001-01-01 00:00:00+00")
+        inside = insert("0001-01-01 00:00:00.000001+00")
+        end = insert("0001-01-01 00:15:00+00")
+        insert("0001-01-01 00:15:00+00")
+        for anchor_id, expected in ((first,[first]), (end,[inside,end])):
+            anchor, members = store.read_window(db,store.Stream(mid,1,anchor_id-1,0),16)
+            assert anchor.id == anchor_id and [row.id for row in members] == expected

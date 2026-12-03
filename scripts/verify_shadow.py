@@ -14,6 +14,7 @@ import psycopg
 from psycopg import sql
 
 from scripts.ml_rehearsal import ROOT, container_identity, inspect, mounted_volume, require, run
+from scripts.shadow_lifecycle import finish, network_overlay
 
 
 def wait_for(f, seconds, label):
@@ -43,8 +44,8 @@ def acceptance():
     env={**os.environ,"COMPOSE_PROJECT_NAME":project,"LAB_OWNER_PASSWORD":secrets.token_hex(24),
          "LAB_GRAFANA_PASSWORD":secrets.token_hex(24),
          "SHADOW_DB_PASSWORD":secrets.token_hex(24),"LAB_MODELS_DIR":str(folder),
-         "SHADOW_SCORER":"fixed","SHADOW_VERSION":"v1","SHADOW_SHA256":""}
-    base=["docker","compose","-p",project,"-f","demo/shadow/compose.yaml"]
+         "SHADOW_MODE":"lab","SHADOW_SCORER":"fixed","SHADOW_VERSION":"v1","SHADOW_SHA256":""}
+    base=["docker","compose","-p",project,"-f","demo/shadow/compose.yaml","-f",network_overlay(work,project,"shadow")]
     def compose(*args):
         return run(base+list(args),env=env,label="isolated "+args[0],timeout=300)
     volume=project+"_lab_data"
@@ -54,6 +55,7 @@ def acceptance():
     compose("up","-d","--wait","db")
     db=compose("ps","-q","db")
     mounted_volume(db,project,volume)
+    success = False
     try:
         cluster,name=container_identity(db)
         require(name=="sm_shadow_lab" and set(inspect(db,"NetworkSettings.Networks"))=={project+"_default",project+"_shadow"},
@@ -114,6 +116,16 @@ def acceptance():
                                   params={"query":"statusmonitor_ai_model_ready"}).raise_for_status().json()
                     return any(float(r["value"][1])==1 for r in data["data"]["result"])
                 wait_for(grafana_ready,60,"Grafana provisioned source querying the AI scorer")
+                def dashboard_ready():
+                    response = http.get(grafana+"/api/dashboards/uid/statusmonitor-shadow",
+                                        auth=("admin",env["LAB_GRAFANA_PASSWORD"]))
+                    if response.is_success:
+                        return response.json()["dashboard"]["panels"]
+                panels=wait_for(dashboard_ready,70,"provisioned AI dashboard")
+                require(len(panels)==10,"Missing AI panels.")
+                for panel in panels:
+                    for target_query in panel["targets"]:
+                        query(target_query["expr"])  # Range rates may still be warming up; syntax must succeed.
                 for expr in ("statusmonitor_ai_prediction_success_total","statusmonitor_ai_anomaly_predictions_total",
                              "statusmonitor_ai_inference_duration_seconds_count","statusmonitor_ai_skipped_predictions_total"):
                     wait_for(lambda:any(float(r["value"][1])>0 for r in query(expr)),35,"fixture "+expr)
@@ -155,10 +167,18 @@ def acceptance():
                 require(http.get(api+"/db-health").status_code==200,"Monitoring API unhealthy.")
                 print("PASS real worker HTTP 200, causal warm-up, Prometheus scrape, forest process restart,"
                       " next automatic check after AI stop. Real HTTP checks:",count(),flush=True)
+                (work/"summary.json").write_text(json.dumps(dict(dataset="synthetic",fixed_fixture=states,
+                    real_local_http=count(),scrape=True,dashboard=True,forest_retry=True)),encoding="utf-8")
+                success = True
     finally:
-        # Only containers in the random verified project are stopped; volumes are retained.
-        compose("--profile","shadow","--profile","observability","stop")
-    print("PASS isolated acceptance; project stopped. No model quality evaluation.",flush=True)
+        finish(compose, project, db, success)
+        if success:
+            run(["docker","image","rm",project+"-app:local"],label="release owned lab image tag")
+            for fixture_file in (folder/"v0.1.0.json",folder/"v0.2.0.json",work/"pin.txt",work/"network.json"):
+                fixture_file.chmod(0o600)
+                fixture_file.unlink()
+            folder.rmdir()
+    print("PASS isolated acceptance; disposable project released. No model quality evaluation.",flush=True)
 
 
 if __name__=="__main__":

@@ -65,3 +65,5 @@ jobs:
           PY
       - name: Verify isolated shadow migration, inference, retries and Prometheus scrape
         run: python -m scripts.verify_shadow
+      - name: Rehearse scoped production identity, permissions, outage and bounded replay
+        run: python -m scripts.verify_shadow_readiness
