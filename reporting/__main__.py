@@ -3,6 +3,7 @@ import argparse
 import asyncio
 from datetime import datetime
 import json
+import os
 import sys
 
 import psycopg
@@ -13,14 +14,20 @@ from reporting.report import build, render
 from reporting.runtime import history, observation
 from reporting.signals import read_capture
 from reporting.narrative import NarrativeMock, explain
+from reporting.diagnostics import diagnostic
 
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--monitor",type=int,required=True)
-    parser.add_argument("--revision",type=int,required=True)
-    parser.add_argument("--start",required=True,help="Inclusive ISO 8601 timestamp with offset")
-    parser.add_argument("--end",required=True,help="Exclusive ISO 8601 timestamp with offset")
+    parser.add_argument("--monitor",type=int)
+    parser.add_argument("--revision",type=int)
+    parser.add_argument("--start",help="Inclusive ISO 8601 timestamp with offset")
+    parser.add_argument("--end",help="Exclusive ISO 8601 timestamp with offset")
+    parser.add_argument("--synthetic-case",help="Frozen evaluation case; no database access")
+    parser.add_argument("--provider",choices=("offline","mock","openai","preview"),default="offline")
+    parser.add_argument("--model",help="OpenAI model ID; defaults to STATUSMONITOR_OPENAI_MODEL")
+    parser.add_argument("--approve-transfer",help="Approval digest from the exact transfer preview")
+    parser.add_argument("--max-requests",choices=(1,2),type=int,default=1)
     parser.add_argument("--format",choices=("text","json"),default="text")
     parser.add_argument("--prometheus",action="store_true",help="Read a fresh snapshot from loopback port 9090")
     parser.add_argument("--detector-state",choices=("running","stopped"),help="Optional operator observation")
@@ -32,36 +39,67 @@ def main(argv=None):
     parser.add_argument("--path-adapter",help="Verified physical adapter pseudonym for this external route")
     parser.add_argument("--mock-explanation",action="store_true")
     args=parser.parse_args(argv)
+    if args.provider!="offline" and (args.mock_provider or args.mock_explanation):
+        parser.error("Choose one provider interface.")
+    if args.approve_transfer and args.provider!="openai":
+        parser.error("Transfer approval requires the openai provider.")
+    if args.provider in {"openai","preview"} and not (args.model or os.getenv("STATUSMONITOR_OPENAI_MODEL")):
+        parser.error("Supply the model ID.")
+    if args.synthetic_case and any((args.monitor is not None,args.revision is not None,args.start,args.end,
+             args.prometheus,args.evidence_file,args.detector_state,args.detector_observed_at,args.path_adapter,args.route!="unknown")):
+        parser.error("Synthetic cases cannot be combined with monitoring sources.")
+    if not args.synthetic_case and not all((args.monitor,args.revision,args.start,args.end)):
+        parser.error("Supply a complete monitoring scope or a synthetic case.")
     try:
-        scope=Scope(args.monitor,args.revision,datetime.fromisoformat(args.start),datetime.fromisoformat(args.end))
-        evidence=collect(scope)
-        at=datetime.fromisoformat(evidence["scope"]["snapshot_at"])
-        runtime=observation(at,args.prometheus,args.detector_state,
-                            datetime.fromisoformat(args.detector_observed_at) if args.detector_observed_at else None)
-        signals=[]
-        capture_status="not_requested"
-        if args.evidence_file:
-            try:
-                signals=read_capture(args.evidence_file)
-                capture_status="loaded"
-            except (OSError,ValueError,RecursionError):
-                capture_status="invalid_or_unavailable"
-        if args.prometheus:
-            retained,runtime["historical_scrapes"]=history(evidence)
-            signals.extend(retained)
-        report=build(evidence,runtime,signals,args.route,args.path_adapter,capture_status)
+        if args.synthetic_case:
+            from reporting.evaluation import synthetic
+            report=synthetic(args.synthetic_case)
+            source=["synthetic","diagnostics-eval-v1",args.synthetic_case]
+        else:
+            report=monitor_report(args)
+            source=["monitor",args.monitor,args.revision,report["scope"]["start"],report["scope"]["end"]]
         if args.mock_provider:
             report=asyncio.run(assist(report,MockProvider(),Config("local-mock")))
         else:
             report["provider"]={"status":"offline","attempts":0}
         if args.mock_explanation:
             report=asyncio.run(explain(report,NarrativeMock(),Config("local-mock")))
+        if args.provider!="offline":
+            model="local-mock" if args.provider=="mock" else args.model or os.getenv("STATUSMONITOR_OPENAI_MODEL")
+            report=asyncio.run(diagnostic(report,args.provider,model,source,args.max_requests,args.approve_transfer))
+        else:
+            legacy=report.get("explanation_provider",report["provider"])
+            fallback=any(m.get("status")=="deterministic_fallback" for m in (legacy,report["provider"]))
+            report["diagnostic_run"]=dict(mode="legacy_mock" if args.mock_provider or args.mock_explanation else "offline",
+                model=legacy.get("model"),prompt_version=legacy.get("prompt_version"),evidence_version=None,
+                validation="not_applicable" if legacy["status"]=="offline" else legacy["status"],
+                fallback=fallback,real_llm_report=False,external_requests=0)
     except (ValueError,OverflowError,psycopg.Error) as exc:
         category="database_error" if isinstance(exc,psycopg.Error) else "invalid_scope_or_unsupported_data"
         print(json.dumps(dict(status="incomplete",reason=category)))
         return 2
-    print(json.dumps(report,ensure_ascii=True,allow_nan=False) if args.format=="json" else render(report))
-    return 0
+    print(json.dumps(report,ensure_ascii=True,allow_nan=False) if args.format=="json" or args.provider=="preview" else render(report))
+    return 3 if args.provider in {"mock","openai"} and report["diagnostic_run"]["fallback"] else 0
+
+
+def monitor_report(args):
+    scope=Scope(args.monitor,args.revision,datetime.fromisoformat(args.start),datetime.fromisoformat(args.end))
+    evidence=collect(scope)
+    at=datetime.fromisoformat(evidence["scope"]["snapshot_at"])
+    runtime=observation(at,args.prometheus,args.detector_state,
+                        datetime.fromisoformat(args.detector_observed_at) if args.detector_observed_at else None)
+    signals=[]
+    capture_status="not_requested"
+    if args.evidence_file:
+        try:
+            signals=read_capture(args.evidence_file)
+            capture_status="loaded"
+        except (OSError,ValueError,RecursionError):
+            capture_status="invalid_or_unavailable"
+    if args.prometheus:
+        retained,runtime["historical_scrapes"]=history(evidence)
+        signals.extend(retained)
+    return build(evidence,runtime,signals,args.route,args.path_adapter,capture_status)
 
 
 if __name__=="__main__":

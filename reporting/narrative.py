@@ -9,7 +9,7 @@ KINDS = {"slow_success":"成功响应延迟升高", "http_error":"收到错误�
          "incident":"区间内存在 Incident", "shadow_anomaly":"Shadow 给出异常评分"}
 
 
-def catalog(report):
+def catalog(report, *, complete=False):
     corr = report["correlation"]
     entries, aliases = [], {}
     def alias(ref):
@@ -22,12 +22,16 @@ def catalog(report):
     for event in corr["timeline"]:
         for c in event["candidates"]:
             key = (event["kind"], c["code"])
-            if key in seen or len(entries) >= 4:
+            if complete and (len(entries)>=8 or corr["timeline_omitted"]):
+                raise ValueError("Use a shorter diagnostic period.")
+            if not complete and (key in seen or len(entries) >= 4):
                 continue
             seen.add(key)
             refs = c["supporting"] + c["contradictory"]
             # Keep paired counterevidence intact. Omit excessive cases from model input.
             if len(refs) > 8:
+                if complete:
+                    raise ValueError("Evidence exceeds the transfer budget.")
                 continue
             entry = dict(fact=event["kind"], candidate=c["code"],
                          support=[alias(r) for r in c["supporting"]],

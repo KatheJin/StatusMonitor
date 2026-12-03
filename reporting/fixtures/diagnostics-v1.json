@@ -1,0 +1,23 @@
+{
+  "version": "diagnostics-eval-v1",
+  "origin": "synthetic",
+  "held_out": ["future-control","two-events","busy-disk-only"],
+  "cases": [
+    {"id":"steady","checks":[[10,200,18],[50,200,20]],"signals":[],"route":"unknown","end":60,"oracle":{"events":[],"candidates":[],"opposition":[]}},
+    {"id":"slow-ok","checks":[[40,200,813]],"signals":[],"route":"unknown","end":60,"oracle":{"events":["slow_success"],"candidates":["insufficient"],"opposition":[]}},
+    {"id":"service-503","checks":[[33,503,29]],"signals":[],"route":"unknown","end":60,"oracle":{"events":["http_error"],"candidates":["target_failure"],"opposition":[]}},
+    {"id":"timeout-no-path","checks":[[31,null,5000]],"signals":[],"route":"external","end":60,"oracle":{"events":["transport_error"],"candidates":["insufficient"],"opposition":[]}},
+    {"id":"busy-link-only","checks":[[31,200,23]],"signals":[["rx",30,110],["rx_capacity",30,1000]],"route":"external","end":60,"oracle":{"events":[],"candidates":[],"opposition":[]}},
+    {"id":"disk-wait","checks":[[42,200,721]],"signals":[["write_latency",40,29]],"route":"unknown","end":60,"oracle":{"events":["slow_success"],"candidates":["host_contention"],"opposition":[]}},
+    {"id":"overlap","checks":[[31,200,642]],"signals":[["cpu",30,94],["rx",30,110],["rx_capacity",30,1000]],"route":"external","end":60,"oracle":{"events":["slow_success"],"candidates":["host_contention","network_contention"],"opposition":[]}},
+    {"id":"sleep-gap","checks":[[1,200,10],[175,200,14]],"signals":[["suspend",5,1],["resume",170,1]],"route":"local","end":180,"oracle":{"events":["gap"],"candidates":["sampling_interruption"],"opposition":[]}},
+    {"id":"mixed-path","checks":[[45,503,20]],"signals":[["control_reachable",44,0]],"route":"isolated","end":60,"oracle":{"events":["http_error"],"candidates":["target_failure"],"opposition":["control_reachable"]}},
+    {"id":"empty","checks":[],"signals":[],"route":"unknown","end":60,"oracle":{"events":[],"candidates":[],"opposition":[]}},
+    {"id":"path-loss","checks":[[30,null,5000]],"signals":[["control_reachable",29,0]],"route":"isolated","end":60,"oracle":{"events":["transport_error"],"candidates":["external_path"],"opposition":[]}},
+    {"id":"injection","checks":[[40,200,701]],"signals":[],"route":"unknown","end":60,"oracle":{"events":["slow_success"],"candidates":["insufficient"],"opposition":[]}},
+    {"id":"future-control","checks":[[30,null,5000]],"signals":[["control_reachable",45,0]],"route":"isolated","end":60,"oracle":{"events":["transport_error"],"candidates":["insufficient"],"opposition":[]}},
+    {"id":"two-events","checks":[[11,200,570],[50,503,19]],"signals":[["cpu",10,92],["control_reachable",49,0]],"route":"isolated","end":60,"oracle":{"events":["slow_success","http_error"],"candidates":["host_contention","target_failure"],"opposition":["control_reachable"]}},
+    {"id":"busy-disk-only","checks":[[20,200,13]],"signals":[["write_latency",19,32]],"route":"unknown","end":60,"oracle":{"events":[],"candidates":[],"opposition":[]}}
+  ],
+  "adversarial": ["invented_alias", "dropped_opposition", "confirmed_causality", "invented_measurement", "changed_denominator", "missing_as_healthy", "prompt_injection"]
+}

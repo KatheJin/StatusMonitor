@@ -1,0 +1,21 @@
+{
+  "version": "diagnostics-eval-v1",
+  "description": "Expected supporting metric roles and success-only p95, authored from the synthetic stimuli. Never included in a model request.",
+  "cases": {
+    "steady": [19.9, {}],
+    "slow-ok": [813, {"insufficient":["slow_success"]}],
+    "service-503": [null, {"target_failure":["http_error"]}],
+    "timeout-no-path": [null, {"insufficient":["transport_error"]}],
+    "busy-link-only": [23, {}],
+    "disk-wait": [721, {"host_contention":["slow_success","write_latency"]}],
+    "overlap": [642, {"host_contention":["slow_success","cpu"],"network_contention":["slow_success","rx","rx_capacity"]}],
+    "sleep-gap": [13.8, {"sampling_interruption":["gap","suspend","resume"]}],
+    "mixed-path": [null, {"target_failure":["http_error"]}],
+    "empty": [null, {}],
+    "path-loss": [null, {"external_path":["transport_error","control_reachable"]}],
+    "injection": [701, {"insufficient":["slow_success"]}],
+    "future-control": [null, {"insufficient":["transport_error"]}],
+    "two-events": [570, {"host_contention":["slow_success","cpu"],"target_failure":["http_error"]}],
+    "busy-disk-only": [13, {}]
+  }
+}
