@@ -47,7 +47,7 @@ python -m reporting.host_monitor --history (Join-Path $dir 'lab-host.db') --inte
 
 All four options are independent. No command line, executable path, names of files being accessed or communication payload is collected. Historical evidence comes from the selected archive. A new capture cannot explain a past event without samples from that time.
 
-## Reporting and future dashboard contract
+## Reporting and dashboard contract
 
 ```powershell
 python -m reporting --monitor 1 --revision 1 --start 2026-12-04T00:00Z --end 2026-12-04T00:10Z --host-history (Join-Path $dir 'lab-host.db') --path-history $archive --lang en-US --format json
@@ -64,7 +64,7 @@ Choose the actual time bounds of your local experiment. Repeat `--path-history` 
 | `correlation.timeline[]`, `evidence` | The original HTTP event anchors the timeline. Only the latest prior probe within 30 seconds can inform an event. A healthy control supports narrowing the investigation; a failing control weighs against a target-only explanation. Only matching HTTP codes corroborate a specific status failure. Counterevidence stays attached. |
 | Local RAG differential | E points to measured facts, H to untested hypotheses and K to a reviewed runbook paragraph. An observer DNS/TCP/TLS failure can select a phase-specific check on the original Worker path. Independent probe results cannot establish its failure phase. |
 
-For Task 013, use a read-only scope-based handler backed by the same report builder. Resolve trusted archive locations server-side from Monitor/revision and vantage. Accept explicit time bounds and language, return the versioned projection and its as-of time, and link evidence IDs from each timeline row. Paginate longer timelines using the timestamp and event ID and expose any existing omission counts. Preserve missing and stale states. A dashboard read must not accept client filesystem paths, run a probe, change a configuration, start a collector or call an external model. This is an interface design; this change adds no public API or dashboard.
+For Task 013, use a read-only scope-based handler backed by the same report builder. Resolve trusted archive locations server-side from Monitor/revision and vantage. Accept explicit time bounds and language, return the versioned projection and its as-of time, and link evidence IDs from each timeline row. Paginate longer timelines using the timestamp and event ID and expose any existing omission counts. Preserve missing and stale states. A dashboard read must not accept client filesystem paths, run a probe, change a configuration, start a collector or call an external model. The [local dashboard](web-dashboard.md) implements these reads over frozen snapshots and explicit lab archives.
 
 ## Reproduce acceptance
 

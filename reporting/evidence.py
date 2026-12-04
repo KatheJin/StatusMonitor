@@ -97,7 +97,7 @@ def summarize(scope, rows, authorization):
                             anomaly_episodes=episodes,authorization=authorization))
 
 
-def collect(scope, connect=snapshot):
+def collect(scope, connect=snapshot, *, include_samples=False):
     from reporting.correlation import anchors
 
     with connect() as db:
@@ -119,10 +119,13 @@ def collect(scope, connect=snapshot):
                 AND p.config_revision=c.config_revision AND p.feature_version='http-checks-v1'
                 AND p.model_key='fixed:v1'""" if authorization else ""
         prediction="p.status" if authorization else "NULL::text"
+        detail = ""
+        if include_samples:
+            detail = ",p.score,p.threshold" if authorization else ",NULL::float8 AS score,NULL::float8 AS threshold"
         rows=db.execute(f"""SELECT c.id,c.checked_at,c.is_up,c.status_code,c.response_time_ms,
             CASE WHEN c.error IS NULL THEN NULL WHEN c.error='timeout' THEN 'timeout'
                  WHEN c.error='ConnectError' THEN 'connection' ELSE 'other' END AS error_category,
-            {prediction} AS prediction FROM public.check_results c {join}
+            {prediction} AS prediction {detail} FROM public.check_results c {join}
             WHERE c.monitor_id=%s AND c.config_revision=%s AND c.source='automatic'
             AND c.checked_at>=%s AND c.checked_at<%s ORDER BY c.checked_at,c.id LIMIT %s""",
             (scope.monitor,scope.revision,scope.start,scope.end,MAX_ROWS+1)).fetchall()
@@ -132,7 +135,7 @@ def collect(scope, connect=snapshot):
             count(*) OVER () AS total FROM public.incidents WHERE monitor_id=%s AND config_revision=%s
             AND opened_at<%s AND (closed_at IS NULL OR closed_at>%s) ORDER BY opened_at,id LIMIT 20""",
             (scope.end,scope.monitor,scope.revision,scope.end,scope.start)).fetchall()
-    return dict(scope=dict(monitor=scope.monitor,revision=scope.revision,start=scope.start.isoformat(),
+    result = dict(scope=dict(monitor=scope.monitor,revision=scope.revision,start=scope.start.isoformat(),
                            end=scope.end.isoformat(),timezone="UTC",snapshot_at=as_of.isoformat()),
                 **summarize(scope,rows,authorization),shadow_schema_present=present,
                 anchors=anchors(scope,rows,authorization,incidents),
@@ -140,3 +143,4 @@ def collect(scope, connect=snapshot):
                                first_20=[dict(id=r["id"],opened=r["opened_at"].isoformat(),
                                               closed_in_or_before_period_end=r["ended"].isoformat() if r["ended"] else None)
                                          for r in incidents]))
+    return (result, rows) if include_samples else result

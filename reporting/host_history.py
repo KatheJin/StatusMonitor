@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from time import monotonic
 
 from reporting.evidence import utc
 from reporting.signals import MAX_RECORDS, VERSION, decode, moment
@@ -77,7 +78,7 @@ def append(db, records, observed, cadence, days=DEFAULT_DAYS, max_rows=DEFAULT_R
         db.execute("DELETE FROM signals WHERE seq <= (SELECT max(seq)-? FROM signals)", (max_rows,))
 
 
-def read_history(path, evidence):
+def read_history(path, evidence, *, deadline=None):
     """Use a single reader snapshot. Large reports select only bounded event neighborhoods."""
     scope = evidence["scope"]
     start, end, asof = (moment(scope[k]) for k in ("start", "end", "snapshot_at"))
@@ -86,6 +87,8 @@ def read_history(path, evidence):
     if not path.exists():
         return [], {"status": "archive_absent"}
     with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+        if deadline is not None:
+            db.set_progress_handler(lambda: int(monotonic() >= deadline), 4000)
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
         check(db)
@@ -93,7 +96,8 @@ def read_history(path, evidence):
         coverage = db.execute(
             "WITH clocks AS (SELECT event,cadence,lag(event) OVER (ORDER BY event) AS prev FROM signals "
             "WHERE metric='cpu' AND " + where + ") SELECT count(*), min(event),max(event), "
-            "coalesce(sum((julianday(event)-julianday(prev))*86400 > 2*cadence+4.001),0) FROM clocks",
+            "coalesce(sum((julianday(event)-julianday(prev))*86400 > 2*cadence+4.001),0), "
+            "CASE WHEN min(cadence)=max(cadence) THEN min(cadence) END FROM clocks",
             bounds).fetchone()
         rows = db.execute("SELECT payload FROM signals WHERE "+where+" ORDER BY event LIMIT ?",
                           (*bounds, MAX_RECORDS+1)).fetchall()
@@ -123,4 +127,5 @@ def read_history(path, evidence):
             rows = [(p,) for p in selected.values()]
         records = decode({"version": VERSION, "records": [json.loads(r[0]) for r in rows]})
         return records, dict(status=status, samples=coverage[0], first_utc=coverage[1],
-                             last_utc=coverage[2], internal_gaps=coverage[3], observations_loaded=len(records))
+                             last_utc=coverage[2], internal_gaps=coverage[3], observations_loaded=len(records),
+                             cadence_seconds=coverage[4])
