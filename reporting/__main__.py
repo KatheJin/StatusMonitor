@@ -35,6 +35,7 @@ def main(argv=None):
     parser.add_argument("--max-requests",choices=(1,2),type=int,default=1)
     format_options(parser)
     parser.add_argument("--knowledge", action="store_true", help="Append local, reviewed runbook suggestions")
+    parser.add_argument("--rag", action="store_true", help="Generate a knowledge-grounded differential; external mode is synthetic only")
     parser.add_argument("--prometheus",action="store_true",help="Read a fresh snapshot from loopback port 9090")
     parser.add_argument("--detector-state",choices=("running","stopped"),help="Optional operator observation")
     parser.add_argument("--detector-observed-at",help="Offset timestamp for the operator observation")
@@ -49,6 +50,9 @@ def main(argv=None):
     parser.add_argument("--mock-explanation",action="store_true")
     args=parser.parse_args(argv)
     fmt=selected_format(args,parser)
+    if args.rag and (args.knowledge or args.provider=="offline" or
+                     args.provider in {"openai","preview"} and not args.synthetic_case):
+        parser.error("Use --rag with mock or an explicitly selected synthetic provider case.")
     if args.knowledge and args.provider in {"openai","preview"}:
         parser.error("Knowledge lookup is local only; choose offline or mock.")
     if args.read_report:
@@ -99,7 +103,8 @@ def main(argv=None):
             report=asyncio.run(explain(report,NarrativeMock(),Config("local-mock")))
         if args.provider!="offline":
             model="local-mock" if args.provider=="mock" else args.model or os.getenv("STATUSMONITOR_OPENAI_MODEL")
-            report=asyncio.run(diagnostic(report,args.provider,model,source,args.max_requests,args.approve_transfer))
+            report=asyncio.run(diagnostic(report,args.provider,model,source,args.max_requests,args.approve_transfer,
+                                          with_rag=args.rag))
         else:
             legacy=report.get("explanation_provider",report["provider"])
             fallback=any(m.get("status")=="deterministic_fallback" for m in (legacy,report["provider"]))

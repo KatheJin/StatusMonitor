@@ -2,6 +2,7 @@
 from reporting.grounded import ALTERNATIVES, MISSING, EVENT_ALTERNATIVES
 from reporting.investigation import OUTPUT_CONTRACT
 from reporting.locales import translator
+from reporting import rag, rag_view
 
 def source_key(run):
     if run.get("fallback"):
@@ -32,7 +33,7 @@ def project(report, lang, state=None):
     intro = [tr(src, model=run.get("model"), reason=run.get("reason", tr("unknown"))), tr("period", **scope)]
     if run.get("prompt_version"):
         intro.append(run["prompt_version"])
-    if run.get("prompt_version") and (run.get("output_contract_version") not in {"diagnostic-plan-v4", OUTPUT_CONTRACT}
+    if run.get("prompt_version") and (run.get("output_contract_version") not in {"diagnostic-plan-v4", OUTPUT_CONTRACT, rag.OUTPUT_CONTRACT}
                                       or run["prompt_version"].startswith("grounded-zh-")):
         intro.append(tr("legacy"))
     if state == "evaluation_error":
@@ -126,6 +127,14 @@ def project(report, lang, state=None):
         other = proposal.get("compare_with", "none")
         lines.append(tr("conditional" if other == "none" else "contrast", id=proposal["relation"],
                         other=other, first=test_label(proposal["first"]), second=test_label(proposal["if_inconclusive"])))
+
+    if "differential" in diagnosis:
+        def describe(alias, packet):
+            ref = packet.local_refs[alias]
+            return f"{observation(refs[ref], tr)} [{alias}]" if ref in refs else f"[{alias}]"
+        lines.extend(rag_view.lines(report, diagnosis["differential"], lang, describe))
+    elif run.get("retrieval_status") in {"no_match", "unavailable"}:
+        lines.append(tr("kb."+run["retrieval_status"]))
 
     lines = section("limits")
     lines.append(tr("logs"))

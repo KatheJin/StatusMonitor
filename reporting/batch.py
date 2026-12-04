@@ -13,13 +13,14 @@ import sqlite3
 import sys
 
 from reporting.diagnostics import diagnostic
+from reporting import rag
 from reporting.evaluation import FIXTURE, dataset, metrics, score, synthetic
 from reporting.grounded import VERSION, encoded
 from reporting.investigation import OUTPUT_CONTRACT, PROMPT
 from reporting.presentation import display, format_options, selected_format
 
 
-async def preview(model, mode, budget, exclude, include=()):
+async def preview(model, mode, budget, exclude, include=(), *, with_rag=False):
     suite = dataset()
     ids = [case["id"] for case in suite["cases"]]
     if (set(exclude) | set(include)) - set(ids) or (include and exclude) or len(set(include)) != len(include):
@@ -30,7 +31,7 @@ async def preview(model, mode, budget, exclude, include=()):
     requests = {}
     for key in cases:
         source = ["synthetic", suite["version"], key]
-        requests[key] = await diagnostic(synthetic(key), "preview", model, source, 1)
+        requests[key] = await diagnostic(synthetic(key), "preview", model, source, 1, with_rag=with_rag)
     contract = {
         "version": "synthetic-batch-v2", "mode": mode, "model": model,
         "prompt_version": PROMPT, "output_contract_version": OUTPUT_CONTRACT, "evidence_version": VERSION,
@@ -40,6 +41,8 @@ async def preview(model, mode, budget, exclude, include=()):
                          .replace(b"\r\n", b"\n")).hexdigest(),
         "cases": [[key, item["approval_sha256"]] for key, item in requests.items()],
     }
+    if with_rag:
+        contract.update(with_rag=True,prompt_version=rag.PROMPT,output_contract_version=rag.OUTPUT_CONTRACT)
     return dict(contract=contract, approval_sha256=sha256(encoded(contract)).hexdigest(),
                 requests=requests, external_requests=0)
 
@@ -106,7 +109,8 @@ async def execute(db, plan, approval, limit=None, *, invoke=diagnostic):
             continue
         n += 1
         result = await invoke(synthetic(case), mode, contract["model"],
-                              ["synthetic", contract["suite"], case], 1, digest)
+                              ["synthetic", contract["suite"], case], 1, digest,
+                              **({"with_rag":True} if contract.get("with_rag") else {}))
         run = result["diagnostic_run"]
         outcome = "fallback" if run["fallback"] else "validated"
         try:
@@ -158,9 +162,11 @@ def summary(db):
             diagnosis = result.get("grounded_diagnosis", {})
             if not run["fallback"] and "plan" in diagnosis:
                 contracts["published_plans"] += 1
-                contracts["with_conditional_investigation"] += int(bool(diagnosis["plan"]["investigations"]))
+                plans = diagnosis["plan"]["investigations"]
+                branches = [row for row in diagnosis.get("differential", {}).get("rows", []) if row["next"]]
+                contracts["with_conditional_investigation"] += int(bool(plans or branches))
                 contracts["with_same_event_contrast"] += int(any(row.get("compare_with","none") != "none"
-                    for row in diagnosis["plan"]["investigations"]))
+                    for row in plans) or any(row["first"]["hypothesis"] != row["next"]["hypothesis"] for row in branches))
             receipt = result.get("diagnostic_provider", {})
             item.update(reason=run.get("reason"), quality=metrics(graded) if graded is not None else None,
                         external_requests=run["external_requests"], usage=receipt.get("usage"))
@@ -203,6 +209,7 @@ def main(argv=None):
         if action in ("preview", "run"):
             sub.add_argument("--mode", choices=("mock", "openai"), default="mock")
             sub.add_argument("--model", required=True)
+            sub.add_argument("--rag",action="store_true",help="Use the knowledge differential contract")
             sub.add_argument("--budget", required=True, type=int)
             selection = sub.add_mutually_exclusive_group()
             selection.add_argument("--exclude", action="append", default=[])
@@ -235,7 +242,7 @@ def main(argv=None):
                 result = summary(db)
             display(result,fmt,args.output,kind="batch",lang=args.lang)
         else:
-            plan = asyncio.run(preview(args.model, args.mode, args.budget, args.exclude, args.include))
+            plan = asyncio.run(preview(args.model, args.mode, args.budget, args.exclude, args.include,with_rag=args.rag))
             if args.action == "preview":
                 result = plan
             else:

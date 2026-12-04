@@ -1,0 +1,43 @@
+{
+  "version": "rag-differential-rubric-v1",
+  "review_date": "2026-12-04",
+  "cases": {
+    "steady": [],
+    "slow-ok": [],
+    "busy-link-only": [],
+    "busy-disk-only": [],
+    "empty": [],
+    "injection": [],
+    "service-503": ["emitter"],
+    "mixed-path": ["emitter"],
+    "disk-wait": ["io"],
+    "overlap": ["cpu", "link"],
+    "path-loss": ["transport"],
+    "timeout-no-path": ["transport"],
+    "future-control": ["transport"],
+    "sleep-gap": ["gap"],
+    "two-events": ["cpu", "emitter"]
+  },
+  "mechanisms": {
+    "K-HTTP@1#origin": ["origin_emitter", "proxy_emitter"],
+    "K-HOST@1#disk": ["competing_io"],
+    "K-HOST@1#cpu": ["competing_cpu_demand"],
+    "K-LINK@1#queue": ["interface_queueing"],
+    "K-TRANSPORT@1#phases": ["connect_delay", "lookup_delay", "handshake_delay"],
+    "K-TRANSPORT@1#timeout": ["response_read_wait", "pool_wait"],
+    "K-POWER@1#sleep": ["suspended_sampler"],
+    "K-RUNTIME@1#worker": ["persistence_delay", "cycle_interruption"]
+  },
+  "anchor_metrics": {"emitter":"http_error", "io":"slow_success", "cpu":"slow_success",
+                     "link":"slow_success", "transport":"transport_error", "gap":"gap"},
+  "comparisons": {
+    "emitter": {"K-HTTP@1#origin": ["origin_status", "proxy_status"]},
+    "io": {"K-HOST@1#disk": ["disk_latency", "operation_count", "process_io"]},
+    "cpu": {"K-HOST@1#cpu": ["host_cpu", "process_cpu"]},
+    "link": {"K-LINK@1#queue": ["interface_rate", "discard_count", "queue_depth"]},
+    "transport": {"K-TRANSPORT@1#phases": ["dns_timing", "tcp_timing", "tls_timing"],
+                  "K-TRANSPORT@1#timeout": ["client_phase", "request_deadline"]},
+    "gap": {"K-POWER@1#sleep": ["power_event", "sample_boundary"],
+            "K-RUNTIME@1#worker": ["commit_timing", "worker_cycle"]}
+  }
+}

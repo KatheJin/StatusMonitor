@@ -47,11 +47,7 @@ def enrich(report, *, root=LIBRARY, today=None, k=3):
         index = Index.load(root,today=day)
         p = packet(report)
         for relation in p.data["relations"]:
-            citations = []
-            for q in relation_queries(relation,p.data["facts"]):
-                for cite in index.search(q,k):
-                    if cite not in citations:
-                        citations.append(cite)
+            citations = citations_for(index, relation, p.data["facts"], k)
             if not citations:
                 continue
             for cite in citations[:k]:
@@ -68,6 +64,11 @@ def enrich(report, *, root=LIBRARY, today=None, k=3):
     if result["references"]:
         result["status"] = "matched"
     return result
+
+
+def citations_for(index, relation, facts, k=3):
+    return list(dict.fromkeys(cite for query in relation_queries(relation, facts)
+                              for cite in index.search(query, k)))[:k]
 
 
 def knowledge_section(result, lang):
