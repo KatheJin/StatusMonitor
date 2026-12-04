@@ -9,7 +9,7 @@ import re
 
 import httpx
 
-from reporting.grounded import INPUT_LIMIT, OUTPUT_LIMIT, encoded, verify_transfer
+from reporting.grounded import INPUT_LIMIT, OUTPUT_LIMIT, LOCAL_METRICS, encoded, verify_transfer
 from reporting import investigation, rag
 from reporting.provider import ProviderFailure, Reply, strict_object
 
@@ -31,6 +31,8 @@ def body_for(bundle,model,*,with_rag=False,expected_choices=None):
     try:
         data=json.loads(bundle,object_pairs_hook=strict_object)
         verify_transfer(data)
+        if any(f["metric"] in LOCAL_METRICS for f in data["facts"].values()):
+            raise ValueError("Extended observations are local only.")
     except (KeyError,TypeError,OverflowError,RecursionError) as exc:
         raise ValueError("Unsupported outbound evidence.") from exc
     wire=investigation.wire_input(data)

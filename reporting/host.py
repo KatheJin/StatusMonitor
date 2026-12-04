@@ -20,7 +20,19 @@ def counter_delta(current, previous, interval, limit):
     return current - previous, "ok", None
 
 
-def convert(raw, cadence, previous=None):
+def sampled_rate(current, previous, wall_seconds, limit, tick, previous_tick):
+    delta, quality, reason = counter_delta(current, previous, wall_seconds, limit)
+    if quality != "ok":
+        return None, quality, reason
+    elapsed = wall_seconds
+    if tick is not None and previous_tick is not None:
+        elapsed = tick - previous_tick
+        if elapsed <= 0 or abs(elapsed - wall_seconds) > max(1, wall_seconds * 0.25):
+            return None, "stale", "clock_discontinuity"
+    return delta / elapsed, quality, reason
+
+
+def convert(raw, cadence, previous=None, *, process_key=None):
     observed = moment(raw["observed"])
     records = []
     prev = previous or {}
@@ -57,6 +69,13 @@ def convert(raw, cadence, previous=None):
             elif quality == "ok":
                 value /= elapsed
             add(metric, "disk-total", at, value, wall, quality, reason)
+        if "disk_queue" in row:
+            add("disk_queue","disk-total",at,row["disk_queue"])
+            for key in ("read_ops","write_ops"):
+                value,q,why=counter_delta(row[key],prev.get(key),wall,limit)
+                if q=="ok" and (elapsed<=0 or abs(elapsed-wall)>max(1,wall*.25)):
+                    value,q,why=None,"stale","clock_discontinuity"
+                add("disk_"+key,"disk-total",at,value,wall,q,why)
         previous = {n["key"]: n for n in prev.get("nics", [])}
         for nic in row["nics"]:
             key, at = nic["key"], nic["at"]
@@ -67,11 +86,33 @@ def convert(raw, cadence, previous=None):
                 add(metric, key, at, delta/dt if q == "ok" else None, dt, q, why)
             for metric in ("rx_capacity", "tx_capacity", "link_up"):
                 add(metric, key, at, nic[metric])
+            for metric in ("rx_discards", "tx_discards", "rx_errors", "tx_errors"):
+                if metric in nic:
+                    add(metric.removesuffix("s")+"_total", key, at, nic[metric])
+                    rate, q, why = sampled_rate(nic[metric], old.get(metric), dt, limit,
+                                                nic.get("monotonic_s"), old.get("monotonic_s"))
+                    add(metric, key, at, rate, dt, q, why)
+        if "process_at" in row:
+            current = row.get("process") or {}
+            key = process_key or current.get("key", "proc-unknown")
+            old = prev.get("process") or {}
+            at = row["process_at"]
+            dt = (moment(at) - moment(prev.get("process_at", at))).total_seconds()
+            for metric, field in (("process_cpu", "cpu"), ("process_read", "read"), ("process_write", "write")):
+                if current.get("key") != key or not current:
+                    why = "process_changed" if current else "process_unavailable"
+                    add(metric, key, at, None, dt, "missing", why)
+                    continue
+                rate, q, why = sampled_rate(current.get(field), old.get(field) if old.get("key")==key else None,
+                                            dt, limit, current.get("monotonic_s"), old.get("monotonic_s"))
+                # Win32_Process CPU counters use 100 ns units. I/O includes all device classes.
+                value = rate * 0.00001 if rate is not None and field == "cpu" else rate
+                add(metric, key, at, value, dt, q, why)
         prev = row
     for event in raw["power"]:
-        records.append(signal({42:"suspend", 107:"resume"}[event["id"]], "host", moment(event["at"]), observed, 1))
+        records.append(signal({41:"unclean_boot", 42:"suspend", 107:"resume"}[event["id"]], "host", moment(event["at"]), observed, 1))
     if raw["power_status"] != "ok":
-        for metric in ("suspend", "resume"):
+        for metric in (("suspend", "resume", "unclean_boot") if raw.get("boot_events") else ("suspend", "resume")):
             records.append(signal(metric, "host", observed, observed, None, quality="missing", reason=raw["power_status"]))
     return records
 

@@ -6,6 +6,7 @@ from reporting import grounded, investigation
 from reporting.knowledge import LOAD_ERRORS, citations_for
 from reporting.provider import OutputRejection, Reply
 from reporting.retrieval import Index
+from reporting.signals import OUTCOMES
 
 PROMPT = "grounded-retrieval-v1"
 OUTPUT_CONTRACT = "knowledge-differential-v1"
@@ -36,6 +37,8 @@ COMPARISONS = {
 
 # Expected observations are prospective discriminators. They never join the E graph.
 SIGNATURES = {
+    "observer_lookup_failure":"lookup_fails_at_worker", "observer_connect_failure":"connect_fails_at_worker",
+    "observer_tls_failure":"tls_fails_at_worker",
     "origin_emitter":"origin_error_before_proxy", "proxy_emitter":"proxy_error_with_healthy_origin",
     "upstream_wait":"gateway_delay_tracks_upstream",
     "pool_wait":"deadline_before_connection_acquired", "response_read_wait":"deadline_after_request_sent",
@@ -71,6 +74,13 @@ def retrieve(data):
                 if tuple(section.comparison["inputs"]) != inputs:
                     raise ValueError("Incompatible paragraph.")
                 cards[cite] = section
+                if r["candidate"]=="target_path" and cite=="K-TRANSPORT@1#phases":
+                    phase=next(OUTCOMES[data["facts"][e]["value"]] for e in support
+                               if data["facts"][e]["metric"]=="target_probe_result")
+                    focused={"dns_failure":"observer_lookup_failure","tcp_failure":"observer_connect_failure",
+                             "tls_failure":"observer_tls_failure"}
+                    if phase in focused:
+                        mechanisms=(focused[phase],)
                 for mechanism in mechanisms:
                     key = f"{r['id']}/{mechanism}"
                     choices[key] = dict(hypothesis=r["id"], anchor=r["supporting"][0], mechanism=mechanism,

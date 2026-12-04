@@ -43,6 +43,12 @@ METRICS = {"slow_success":("ms","成功检查耗时"),"http_error":("status","�
            "rx_capacity":("bit/s","网卡接收协商速率"),"tx_capacity":("bit/s","网卡发送协商速率"),
            "control_reachable":("bool","同路径对照可达状态"),"suspend":("event","记录到休眠事件"),
            "resume":("event","记录到恢复事件")}
+LOCAL_METRICS = {
+    "process_cpu":"选定进程 CPU", "process_read":"选定进程总读取速率", "process_write":"选定进程总写入速率",
+    "rx_discards":"接口接收丢弃速率", "tx_discards":"接口发送丢弃速率","unclean_boot":"记录到异常重启",
+    "target_probe_result":"独立目标探针结果代码","control_probe_result":"独立对照探针结果代码",
+    "target_probe_http_status":"独立目标探针 HTTP 状态码"}
+METRICS.update({k:(CATALOG[k][2],label) for k,label in LOCAL_METRICS.items()})
 
 EVENT_ALTERNATIVES = {"http_error":"target_or_intermediary", "transport_error":"target_or_path",
                       "gap":"sampling_or_persistence", "slow_success":"client_or_target_latency"}
@@ -84,6 +90,8 @@ def verify_transfer(data):
             raise ValueError("Invalid measurement shape.")
         for k in fields:
             number(fact[k],integer=k!="value")
+        if unit=="outcome" and (type(fact["value"]) is not int or not 0<=fact["value"]<=CATALOG[metric][3]):
+            raise ValueError("Invalid probe outcome.")
     if facts[data["period_check_reference"]]["metric"]!="http_checks" or data["limitation"]!=UNCERTAIN:
         raise ValueError("Invalid summary scope.")
     for name,codes in (("missing",MISSING),("checks",DIAGNOSTICS),("alternatives",ALTERNATIVES)):
@@ -208,7 +216,7 @@ def packet(report):
                                          "insufficient":"undetermined"}.get(code,"possible")))
         if code=="host_contention":
             missing.add("resource_ownership")
-        if code in {"network_contention","external_path"}:
+        if code in {"network_contention","external_path","target_path"}:
             missing.add("request_path")
         if code=="sampling_interruption":
             missing.add("worker_writes")

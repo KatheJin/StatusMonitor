@@ -47,9 +47,13 @@ def main(argv=None):
     parser.add_argument("--route",choices=("unknown","local","external","isolated"),default="unknown",
                         help="Operator-verified route of this Monitor and revision")
     parser.add_argument("--path-adapter",help="Verified physical adapter pseudonym for this external route")
+    parser.add_argument("--path-history",action="append",default=[],type=Path,help="Private, scope-bound network archive (up to two vantages)")
     parser.add_argument("--mock-explanation",action="store_true")
     args=parser.parse_args(argv)
     fmt=selected_format(args,parser)
+    if args.path_history and (len(args.path_history)>2 or args.synthetic_case or args.read_report or
+                              args.provider in {"preview","openai"}):
+        parser.error("Path archives require a local monitoring report and at most two vantages.")
     if args.rag and (args.knowledge or args.provider=="offline" or
                      args.provider in {"openai","preview"} and not args.synthetic_case):
         parser.error("Use --rag with mock or an explicitly selected synthetic provider case.")
@@ -152,9 +156,24 @@ def monitor_report(args):
     if args.prometheus:
         retained,runtime["historical_scrapes"]=history(evidence)
         signals.extend(retained)
+    paths=[]
+    for archive_path in args.path_history:
+        from reporting.path_history import read_paths
+        try:
+            samples, details=read_paths(archive_path,evidence)
+            if any(p.get("vantage")==details["vantage"] for p in paths):
+                raise ValueError("Duplicate vantage.")
+            signals.extend(samples)
+            paths.append(details)
+        except (OSError,sqlite3.Error,TypeError,KeyError,ValueError,OverflowError,IndexError,RecursionError):
+            paths.append({"version":"network-path-v1","status":"unavailable_or_scope_mismatch"})
     report=build(evidence,runtime,signals,args.route,args.path_adapter,capture_status)
     if archive is not None:
         report["correlation"]["host_archive"]=archive
+    if paths:
+        from reporting.path_history import comparisons
+        report["correlation"]["path_archives"]=paths
+        report["correlation"]["path_comparisons"]=comparisons(paths)
     return report
 
 

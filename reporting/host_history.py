@@ -105,7 +105,7 @@ def read_history(path, evidence):
             for anchor in evidence["anchors"]["events"]:
                 at = moment(anchor["event_at"])
                 if anchor["metric"] == "gap":
-                    sql = ("SELECT id,payload FROM signals WHERE metric IN ('suspend','resume') AND "
+                    sql = ("SELECT id,payload FROM signals WHERE metric IN ('suspend','resume','unclean_boot') AND "
                            + where + " AND event>=? AND event<=? AND json_extract(payload,'$.quality')='ok'")
                     args = (*bounds, stamp(at), stamp(moment(anchor["end_at"])))
                 elif anchor["metric"] == "incident":

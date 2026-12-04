@@ -7,13 +7,14 @@ import math
 import re
 
 from reporting.evidence import GAP_SECONDS, SLOW_MS
-from reporting.signals import moment
+from reporting.signals import OUTCOMES, moment
 
 MAX_EVENTS = 128
 LABEL = {
     "network_contention": "可能存在网络带宽竞争",
     "host_contention": "可能存在宿主机资源竞争",
     "external_path": "可能存在路径故障",
+    "target_path": "需排查目标端点的访问路径",
     "target_failure": "可能存在目标服务侧故障",
     "sampling_interruption": "观测到采样中断",
     "insufficient": "证据不足，无法确定原因",
@@ -22,6 +23,7 @@ NEXT = {
     "network_contention": "核对目标实际路由、独立对照路径的延迟及同一网卡的队列或丢包。",
     "host_contention": "对齐目标处理耗时与进程 CPU、磁盘排队或分页证据。",
     "external_path": "比较同路径的独立端点、DNS 和目标侧日志。",
+    "target_path": "在 Monitoring Worker 的网络位置复核失败阶段，并比较独立端点。",
     "target_failure": "检查目标及其代理的请求日志，并比较独立路径。",
     "sampling_interruption": "核对电源日志、Worker 运行记录与数据库写入时段。",
     "insufficient": "在相同 UTC 区间补采目标日志与独立对照路径。",
@@ -118,7 +120,7 @@ def correlate(evidence, signals, route="unknown", adapter=None, capture_status="
         power = []
         excluded = []
         for (metric, component), items in series.items():
-            if metric in {"suspend", "resume"}:
+            if metric in {"suspend", "resume", "unclean_boot"}:
                 if kind == "gap":
                     lo = bisect_left(items, at, key=lambda pair: pair[0])
                     hi = bisect_right(items, through, key=lambda pair: pair[0])
@@ -139,7 +141,7 @@ def correlate(evidence, signals, route="unknown", adapter=None, capture_status="
                 continue
             stamp, item = items[pos-1]
             age = (at-stamp).total_seconds()
-            ttl = 30 if item.source == "prometheus" else min(30, max(5, 2 * item.interval_s))
+            ttl = 30 if item.source in {"prometheus","network_probe"} else min(30, max(5, 2 * item.interval_s))
             if age > ttl or item.quality != "ok":
                 excluded.append(dict(evidence=ref(item),reason=item.reason or "outside_alignment",age_s=age))
                 continue
@@ -163,25 +165,71 @@ def correlate(evidence, signals, route="unknown", adapter=None, capture_status="
                 if v and v.value >= threshold:
                     hot.append(v)
             for v in hot:
-                candidate("host_contention", [v], missing=["缺少进程归属与排队证据。"])
+                extra = [p for (m,_),p in nearby.items() if kind=="slow_success" and
+                         ((v.metric=="cpu" and m=="process_cpu" and p.value>=80) or
+                          (v.metric!="cpu" and m in {"process_read","process_write"} and p.value>0))]
+                candidate("host_contention", [v,*extra[:2]], missing=["进程 I/O 包括多类设备，实际磁盘归属仍需核实。"]
+                          if extra else ["缺少进程归属与排队证据。"])
             if adapter:
                 link = nearby.get(("link_up", adapter))
                 for direction in ("rx", "tx"):
                     rate = nearby.get((direction, adapter))
                     capacity = nearby.get((direction+"_capacity", adapter))
-                    if (rate and capacity and (not link or link.value == 1)
+                    discarded=nearby.get((direction+"_discards",adapter))
+                    pressure=(rate and capacity and (not link or link.value == 1)
                             and rate.event_at == capacity.event_at and capacity.value > 0
-                            and rate.value*8 >= .8*capacity.value):
+                            and rate.value*8 >= .8*capacity.value)
+                    if kind=="slow_success" and discarded and discarded.value>0:
+                        candidate("network_contention", [discarded,*([rate,capacity] if pressure else [])],
+                                  missing=["丢弃并不能确定队列深度、流量来源或请求延迟的原因。"])
+                    elif pressure:
                         candidate("network_contention", [rate, capacity], missing=["链路速率为协商值，缺少队列或丢包证据。"])
             control = nearby.get(("control_reachable", {"external":"external-control",
                                                        "isolated":"isolated-control"}.get(route)))
+            observed_pair = False
+            if kind=="transport_error":
+                failures={"dns_failure","tcp_failure","tls_failure","request_timeout"}
+                for (metric,component),probe in nearby.items():
+                    if metric!="target_probe_result" or OUTCOMES[probe.value] not in failures:
+                        continue
+                    peer=nearby.get(("control_probe_result",component))
+                    if peer and abs((moment(peer.event_at)-moment(probe.event_at)).total_seconds())>10:
+                        peer=None
+                    # A working control narrows the next investigation. A failing
+                    # control weighs against a target-only explanation.
+                    support=[probe]
+                    against=[]
+                    if peer and OUTCOMES[peer.value]=="http_ok":
+                        support.append(peer)
+                        observed_pair = True
+                    elif peer and OUTCOMES[peer.value] in failures:
+                        against.append(peer)
+                        observed_pair = True
+                    candidate("target_path",support,against,["独立探针的失败阶段仍需在原检查路径复核。"])
             if kind == "transport_error" and control and control.value == 0:
                 candidate("external_path", [control], missing=["目标和对照的共同路径范围仍需核验。"])
             if kind == "http_error" or (kind == "transport_error" and control and control.value == 1):
                 support = [control] if control and control.value == 1 else []
                 contrary = [control] if control and control.value == 0 else []
+                if kind=="http_error":
+                    for (metric,component),probe in nearby.items():
+                        if metric!="target_probe_result":
+                            continue
+                        outcome=OUTCOMES[probe.value]
+                        status=nearby.get(("target_probe_http_status",component))
+                        if (outcome=="http_status_error" and status and status.event_at==probe.event_at
+                                and status.value==event["value"]):
+                            support.append(status)
+                        elif outcome=="http_ok":
+                            contrary.append(probe)
+                        peer=nearby.get(("control_probe_result",component))
+                        if peer and abs((moment(peer.event_at)-moment(probe.event_at)).total_seconds())<=10:
+                            if OUTCOMES[peer.value]=="http_ok":
+                                support.append(peer)
+                            elif OUTCOMES[peer.value]!="http_redirect":
+                                contrary.append(peer)
                 candidate("target_failure", support, contrary, ["缺少应用与中间代理日志。"])
-            if kind == "transport_error" and not control:
+            if kind == "transport_error" and not control and not observed_pair:
                 candidate("insufficient", missing=[PATH_UNKNOWN if route != "local" else
                                                    "缺少本地路径与目标侧观测；本地 HTTP 未测试外部路径。"])
         if not candidates:

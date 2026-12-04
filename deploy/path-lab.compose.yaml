@@ -1,0 +1,34 @@
+x-observer: &observer
+  image: ${SM_PATH_LAB_IMAGE:-sm-path-observer:task012}
+  pull_policy: never
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  mem_limit: 160m
+  cpus: 0.5
+  pids_limit: 48
+  tmpfs: [/tmp:size=8m]
+  volumes:
+    - ../scripts/verify_network_observer.py:/opt/observer/verify.py:ro
+  entrypoint: [python, /opt/observer/verify.py]
+
+x-fixture: &fixture
+  <<: *observer
+  command: [--serve-fixture]
+  healthcheck:
+    test: [CMD, curl, --disable, --silent, --fail, --noproxy, "*", --head, "http://127.0.0.1:8080/ok"]
+    interval: 2s
+    timeout: 1s
+    retries: 6
+
+services:
+  target: *fixture
+  control: *fixture
+  probe:
+    <<: *observer
+    command: [--pair]
+    depends_on:
+      target: {condition: service_healthy}
+      control: {condition: service_healthy}
+networks:
+  default: {internal: true}

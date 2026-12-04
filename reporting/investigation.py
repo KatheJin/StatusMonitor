@@ -11,6 +11,7 @@ OUTPUT_CONTRACT = "diagnostic-plan-v4.1"
 TESTS = {
     "target_failure": ("origin_proxy", "control_path"),
     "external_path": ("control_path", "origin_proxy"),
+    "target_path": ("control_path", "request_timing"),
     "network_contention": ("link_queue", "request_timing", "control_path"),
     "host_contention": ("process_pressure", "request_timing"),
     "sampling_interruption": ("power_cycle", "worker_writes"),
