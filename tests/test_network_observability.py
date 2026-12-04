@@ -257,3 +257,19 @@ def test_private_archive_invalid_outcome_fails_closed(tmp_path):
     write(p,[("target",{**attempt(40,"http_ok"),"status":503})])
     with pytest.raises(ValueError):
         path_history.read_paths(p,evidence())
+
+
+def test_path_only_comparison_resolves_during_healthy_monitoring(tmp_path):
+    db = tmp_path / "paths"
+    write(db, [("target", attempt(40, "tcp_failure")), ("control", attempt(41, "http_ok"))])
+    healthy = evidence(200, 10)
+    samples, archive = path_history.read_paths(db, healthy)
+    corr = correlate(healthy, samples)
+    assert not corr["timeline"]
+    finding, = path_history.comparisons([archive])
+    assert all(corr["evidence"][ref]["source"] == "network_probe" for ref in finding["evidence"])
+    missing = packet(build(healthy, observation(at(61)), samples)).data["missing"]
+    assert "network_samples" not in missing and "external_unobserved" in missing
+    external = signal("target_probe_result", "windows-external-123456abcdef", at(40), at(40), 3)
+    missing = packet(build(healthy, observation(at(61)), [external])).data["missing"]
+    assert "external_unobserved" not in missing

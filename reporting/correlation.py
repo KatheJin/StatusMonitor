@@ -97,6 +97,12 @@ def correlate(evidence, signals, route="unknown", adapter=None, capture_status="
         refs[item.id] = asdict(item)
         return item.id
 
+    # Path comparisons can stand on their own during a healthy HTTP period.
+    # Their IDs must still resolve in the same evidence index as event references.
+    for item in relevant:
+        if item.source == "network_probe":
+            ref(item)
+
     summaries = {"host": {}, "network": {}}
     for (metric, component), items in sorted(series.items()):
         if items[0][1].source not in {"windows", "power_log", "control","docker_stats"}:

@@ -186,12 +186,19 @@ def packet(report):
                   f"{n} 个有效成功响应的 p95 为 {value} ms","latency")
     missing={"target_logs"}
     network=corr["summary"]["network"]
-    if corr["route"]!="external" or not network.get("external-control/control_reachable",{}).get("quality_counts",{}).get("ok"):
+    probes = [row for row in corr["evidence"].values()
+              if row["source"] == "network_probe" and row["quality"] == "ok"]
+    external_target = any(row["metric"] == "target_probe_result" and row["scope"].split("-")[1] == "external"
+                          for row in probes)
+    legacy_control = network.get("external-control/control_reachable", {}).get("quality_counts", {}).get("ok")
+    if not (external_target or corr["route"] == "external" and legacy_control):
         missing.add("external_unobserved")
     measurements={"host":{"cpu","available_memory","disk_read","disk_write","read_latency","write_latency",
-                          "container_cpu","container_memory"},
-                  "network":{"rx","tx","link_up","control_reachable"}}
+                          "container_cpu","container_memory","disk_queue","process_cpu","process_read","process_write"},
+                  "network":{"rx","tx","link_up","control_reachable","rx_discards","tx_discards","rx_errors","tx_errors"}}
     for section,reason in (("host","host_samples"),("network","network_samples")):
+        if section == "network" and probes:
+            continue
         if not any(k.rsplit("/",1)[-1] in measurements[section] and v["quality_counts"].get("ok")
                    for k,v in corr["summary"][section].items()):
             missing.add(reason)
