@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import re
 import sqlite3
+from time import monotonic
 
 from reporting.host_history import stamp
 from reporting.network_path import APP_ID, OUTCOMES, ROLES, STAGES, VERSION, ZONES
@@ -40,12 +41,14 @@ def observation(raw, role, scope, digest):
     return s, {**row,"evidence_id":s.id,"role":role,"zone":scope["zones"][role],"vantage":scope["vantage"]}
 
 
-def read_paths(path, evidence):
+def read_paths(path, evidence, *, deadline=None):
     period=evidence["scope"]
     bounds=tuple(stamp(moment(period[k])) for k in ("start","end","snapshot_at"))
     selected={}
     summaries={}
     with closing(sqlite3.connect(Path(path).resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+        if deadline is not None:
+            db.set_progress_handler(lambda: int(monotonic() >= deadline), 4000)
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
         if db.execute("PRAGMA application_id").fetchone()[0]!=APP_ID or db.execute("PRAGMA user_version").fetchone()[0]!=1:
