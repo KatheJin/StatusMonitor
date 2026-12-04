@@ -93,6 +93,7 @@ class Section:
     digest: str
     scope: str
     triggers: frozenset
+    tags: frozenset
     requires: frozenset
     conflicts: frozenset
     sources: tuple
@@ -132,7 +133,7 @@ def parse_book(raw, entry):
                 or not set(comparison["inputs"]) <= INPUTS):
             raise ValueError("Unsupported knowledge context.")
         tokens = words(" ".join([*triggers,*tags,*required]*2 + [steps["en-US"], needs["en-US"]]))
-        yield Section(f"{doc}@{rev}#{row['id']}", doc, entry["sha256"], row["scope"], frozenset(triggers),
+        yield Section(f"{doc}@{rev}#{row['id']}", doc, entry["sha256"], row["scope"], frozenset(triggers), frozenset(tags),
                       frozenset(required), frozenset(entry["conflicts"]), tuple(sources[i] for i in indexes),
                       needs, steps, limits, comparison, Counter(tokens))
 
@@ -203,9 +204,15 @@ class Index:
             if s.conflicts & present:
                 excluded.update({s.document, *(s.conflicts & present)})
         tokens = set(words(" ".join(sorted(terms))))
+        # An explicit client/connection phase narrows an otherwise ambiguous
+        # timeout. Generic timeout and mixed-phase queries retain both procedures.
+        phase_terms = {"pool", "read", "write", "dns", "tcp", "tls", "handshake", "lookup"}
+        focus = phase_terms.intersection(query.terms) if query.scope == "path" else set()
         ranked = []
         for s in eligible:
             if s.document in excluded:
+                continue
+            if focus and not focus.intersection(s.tags):
                 continue
             length = s.frequencies.total() / self.mean_length
             score = 0.0

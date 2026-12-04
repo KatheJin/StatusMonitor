@@ -632,4 +632,7 @@ synthetic evaluation and explicitly authorized one-shot Responses API requests.
 Use the [continuous evidence guide](docs/continuous-evidence.md) to retain Windows host samples,
 correlate historical HTTP events and run the resumable, budgeted synthetic evaluation suite.
 Add `--knowledge` to a local report to show cited runbook checks alongside its evidence.
-The [runbook guide](docs/local-runbooks.md) covers scopes, citations, offline evaluation and the proposed LLM interface.
+The [runbook guide](docs/local-runbooks.md) covers scope, citations and offline retrieval evaluation.
+Use `python -m reporting --synthetic-case overlap --provider mock --rag --lang en-US`
+to try an event-scoped differential with conditional follow-up checks. See the
+[RAG diagnosis guide](docs/rag-diagnosis.md) for the three-arm comparison and bounded synthetic pilot.

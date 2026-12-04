@@ -10,7 +10,7 @@ import re
 import httpx
 
 from reporting.grounded import INPUT_LIMIT, OUTPUT_LIMIT, encoded, verify_transfer
-from reporting import investigation
+from reporting import investigation, rag
 from reporting.provider import ProviderFailure, Reply, strict_object
 
 URL = "https://api.openai.com/v1/responses"
@@ -25,7 +25,7 @@ def valid_model(model):
     return isinstance(model,str) and re.fullmatch(r"(?:gpt-|o[1-9](?:-|$))[a-z0-9.-]{0,74}",model) is not None
 
 
-def body_for(bundle,model):
+def body_for(bundle,model,*,with_rag=False,expected_choices=None):
     if not valid_model(model) or len(bundle)>INPUT_LIMIT:
         raise ValueError("Invalid model or input size.")
     try:
@@ -33,10 +33,20 @@ def body_for(bundle,model):
         verify_transfer(data)
     except (KeyError,TypeError,OverflowError,RecursionError) as exc:
         raise ValueError("Unsupported outbound evidence.") from exc
+    wire=investigation.wire_input(data)
+    if with_rag:
+        context=rag.retrieve(data)
+        if expected_choices is not None and context.choices != expected_choices:
+            raise ValueError("Knowledge changed during request preparation.")
+        contract=rag.schema(context)
+        wire["choices"]=context.choices
+        instruction,name=rag.INSTRUCTION,"knowledge_differential_v1"
+    else:
+        contract=investigation.schema(data)
+        instruction,name=investigation.INSTRUCTION,"grounded_diagnostic_v4_1"
     body=encoded(dict(model=model,store=False,service_tier="default",max_output_tokens=OUTPUT_TOKENS,
-                      instructions=investigation.INSTRUCTION,input=encoded(investigation.wire_input(data)).decode("utf-8"),
-                      text=dict(format=dict(type="json_schema",name="grounded_diagnostic_v4_1",strict=True,
-                                            schema=investigation.schema(data)))))
+                      instructions=instruction,input=encoded(wire).decode("utf-8"),
+                      text=dict(format=dict(type="json_schema",name=name,strict=True,schema=contract))))
     if len(body)>BODY_LIMIT:
         raise ValueError("Request exceeds byte limit.")
     return body
@@ -129,17 +139,23 @@ def parse_response(data):
 
 
 class OpenAIProvider:
-    def __init__(self, *, source, approved_digest, max_requests=1, transport=None):
+    def __init__(self, *, source, approved_digest, max_requests=1, transport=None, with_rag=False):
         if max_requests not in (1,2) or not re.fullmatch("[a-f0-9]{64}",approved_digest or ""):
             raise ValueError("Preview and approve the exact request first.")
         self.source=source
         self.approved_digest=approved_digest
         self.max_requests=max_requests
         self.transport=transport
+        self.with_rag=with_rag
         self.requests=0
 
     async def complete(self,request,config):
-        body=body_for(request,config.model)
+        if self.with_rag:
+            try:
+                rag.verify_synthetic(json.loads(request),self.source)
+            except (TypeError,KeyError,ValueError,IndexError):
+                raise ProviderFailure("synthetic_only") from None
+        body=body_for(request,config.model,with_rag=self.with_rag)
         if not hmac.compare_digest(approval(body,self.source,self.max_requests),self.approved_digest):
             raise ProviderFailure("transfer_not_approved")
         if self.requests>=self.max_requests:

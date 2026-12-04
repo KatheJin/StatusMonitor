@@ -50,22 +50,22 @@ At K=3, macro recall and mean reciprocal rank use the 20 positive queries. Retur
 | Offline measurement | Result |
 | --- | --- |
 | Recall@3 / MRR@3 | 1.00 / 1.00 |
-| Relevant hits / returned; resolvable citations / returned | 22/23; 23/23 |
+| Relevant hits / returned; resolvable citations / returned | 22/22; 22/22 |
 | Correct abstentions; required integrity fallback | 8/8; 1/1 |
-| Suggested steps passing the applicability rubric | 22/23 |
+| Suggested steps passing the applicability rubric | 22/22 |
 | Paired baseline reports preserved; expected citation sets | 15/15; 15/15 |
 | Reports with additional cited guidance | 9/15, with 15 paragraph recommendations across these reports |
 
-For a connection-pool-specific question the first hit is the timeout procedure, but lookup also returns broader DNS/connection/TLS timing advice. This is the extra hit in the precision denominator. The deterministic paired reports already supplied 29 diagnostic check lines. Added citations and more specific comparisons do not imply 15 novel fixes. The small, code-oriented benchmark does not measure multilingual free-text retrieval, live model performance, or root-cause accuracy.
+In 011B a connection-pool-specific query returned one extra DNS/TCP/TLS procedure (22 relevant hits out of 23). Explicit client and connection-phase terms now restrict eligibility to matching reviewed tags after conflict checks. Generic and mixed-phase timeouts can still retrieve both comparisons. The deterministic paired reports already supplied 29 diagnostic check lines. The small benchmark measures retrieval and recommended checks. Operational usefulness and causal accuracy require separate evidence.
 
 ## Bounded change to the v4 contract
 
 The v4 wire schema's independent enums could admit a valid follow-up test for the wrong hypothesis. Version `grounded-plan-v4.1` / `diagnostic-plan-v4.1` offers only prevalidated complete options such as `H1:process_pressure>H2:link_queue`. For each pair of same-event competitors the menu uses a single orientation. The model can abstain or select up to three options. The local validator independently rechecks the expanded choices, candidate and event boundaries, uniqueness, discriminating tests and follow-up differences before publication. Evidence roles and certainty are still constructed locally. A selection set can still fail local validation, for example if it repeats a primary hypothesis. Prior v4 journals remain readable in all languages. A fresh request digest and journal are required for a separately authorized future retest. No live v4.1 claim follows from the fixture tests.
 
-## Task 011C proposal
+## Knowledge integration
 
-`reporting.knowledge.prepare_context` is a local draft input adapter. It resolves approved knowledge afresh and returns typed E/H/K links, paragraph digests, comparison-input codes and caveats. It omits raw document prose, source URLs, file paths and local database identifiers. Its 12 KiB cap fails closed without trimming counterevidence. No current provider accepts this context, and the appendix is assembled after the existing report. Retrieved documents are data and there is no execution interface.
+`reporting.knowledge.prepare_context` exposes the local E/H/K lookup. Its 12 KiB cap fails closed without trimming counterevidence. The optional `--rag` flow uses the same paragraph retrieval and builds its own bounded, typed choices directly from the verified evidence packet and pinned index. The original `--knowledge` appendix remains available.
 
-For 011C, combine that context with the existing de-identified observation packet under a new, previewable transfer contract. Require a model to cite a valid K for a proposed check and valid E references for observations, retain H counterevidence and phrase prospective outcomes conditionally. Resolve citations and render authoritative facts locally. Test fabricated citations, swapped E/K roles, injected instructions, scope mismatch, revocations and conflicting documents before a separately budgeted synthetic pilot. Compare operator usefulness and appropriate abstentions against both the deterministic baseline and lexical-only advice.
+The [diagnosis guide](rag-diagnosis.md) describes the transfer contract, prospective tests, local validation, offline comparison and blinded review.
 
 Consider local embeddings only when a broader held-out set demonstrates misses caused by paraphrases or cross-language vocabulary. Compare hybrid lexical/vector ranking to the same relevance and rejection benchmarks with explicit latency, memory and storage budgets. Consider pgvector only when corpus size, concurrent readers and revision updates justify a persistent index. Keep approval, scope, expiry, conflict and role validation independent of the ranking implementation.
