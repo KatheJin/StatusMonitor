@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from reporting.grounded import encoded, packet
 from reporting.locales import LANGUAGES, translator
 from reporting.retrieval import Index, LIBRARY, Query, SCOPES
+from reporting.signals import OUTCOMES
 
 VERSION = "retrieved-knowledge-v1"
 LOAD_ERRORS = (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, RecursionError)
@@ -26,6 +27,14 @@ def relation_queries(relation, facts):
     if event == "transport_error" and candidate in {"external_path","insufficient","target_failure"}:
         if anchor["category"] in {"timeout","connection"}:
             yield Query("path", (anchor["category"],), context)
+    if event=="transport_error" and candidate=="target_path":
+        phase=next((OUTCOMES[f["value"]] for f in support if f["metric"]=="target_probe_result"),None)
+        terms={"dns_failure":("dns_error","dns"),"tcp_failure":("tcp_error","tcp"),"tls_failure":("tls_error","tls")}
+        if phase in terms:
+            symptom,focus=terms[phase]
+            yield Query("path",(symptom,),context+(focus,))
+        elif phase=="request_timeout":
+            yield Query("path",("timeout",),context)
     if candidate == "host_contention":
         if "cpu" in metrics:
             yield Query("host", ("cpu_pressure",), context)

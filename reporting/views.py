@@ -2,6 +2,7 @@
 from reporting.grounded import ALTERNATIVES, MISSING, EVENT_ALTERNATIVES
 from reporting.investigation import OUTPUT_CONTRACT
 from reporting.locales import translator
+from reporting.signals import OUTCOMES
 from reporting import rag, rag_view
 
 def source_key(run):
@@ -14,6 +15,10 @@ def source_key(run):
 
 def observation(row, tr):
     metric, value = row["metric"], row["value"]
+    if metric.endswith("_probe_result"):
+        return f"{metric} · {OUTCOMES[value]} ({row['scope']})"
+    if metric=="unclean_boot":
+        return tr("path.boot")
     if metric == "control_reachable":
         return tr("control_up" if value else "control_down")
     if metric in {"slow_success", "http_error", "gap", "incident", "shadow_anomaly", "suspend", "resume", "transport_error"}:
@@ -117,6 +122,20 @@ def project(report, lang, state=None):
                 lines.append("- " + tr("peak" if "maximum" in measure else "no_measure", series=series,
                     ref=measure.get("maximum_evidence", measure["last_evidence"]), v=measure.get("maximum"), unit=measure["unit"]))
     lines = section("checks")
+    for path in corr.get("path_archives", []):
+        if path["status"]!="loaded":
+            lines.append(tr("path.unavailable"))
+            continue
+        for role, endpoint in path["endpoints"].items():
+            last=endpoint["latest"]
+            if last:
+                lines.append(f"{path['vantage']} / {endpoint['zone']} / {role} · {last['ended']} · "
+                             f"{last['outcome'] or tr('unknown')} [{last['evidence_id']}]")
+                lines.append(tr("path.timing",status=last["status"] or tr("unknown"),
+                                **{k:v if v is not None else tr("unknown") for k,v in last["timings"].items()}))
+        lines.append(tr("path.limit"))
+    for finding in corr.get("path_comparisons", []):
+        lines.append(tr("path."+finding["code"])+" ["+", ".join(finding["evidence"])+"]")
     codes = list(dict.fromkeys(r["code"] for r in relations))
     lines += ["- "+tr("check."+code) for code in codes] or ["- "+tr("review")]
     suggestions = {"http":"review_http", "latency":"review_latency", "gaps":"review_gaps", "shadow":"extra_checks"}

@@ -138,5 +138,15 @@ jobs:
           PY
       - name: Verify isolated shadow migration, inference, retries and Prometheus scrape
         run: python -m scripts.verify_shadow
+      - name: Measure path phases against disposable loopback fixtures without egress
+        run: |
+          docker build -f deploy/path-observer.Dockerfile -t sm-path-ci .
+          docker run --rm --network none --dns 127.0.0.1 --read-only --cap-drop ALL --security-opt no-new-privileges --memory 192m --cpus 0.5 --pids-limit 64 --tmpfs /tmp:rw,size=16m \
+            --mount "type=bind,source=$PWD/scripts/verify_network_observer.py,target=/opt/observer/verify_network_observer.py,readonly" \
+            --entrypoint python sm-path-ci /opt/observer/verify_network_observer.py
+          export SM_PATH_LAB_IMAGE=sm-path-ci
+          project="sm-path-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'docker compose -p "$project" -f deploy/path-lab.compose.yaml down' EXIT
+          docker compose -p "$project" -f deploy/path-lab.compose.yaml up --abort-on-container-exit --exit-code-from probe
       - name: Rehearse scoped production identity, permissions, outage and bounded replay
         run: python -m scripts.verify_shadow_readiness

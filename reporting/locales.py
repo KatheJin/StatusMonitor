@@ -5,6 +5,19 @@ LANGUAGES = ("zh-CN", "ja-JP", "en-US")
 
 # Groups follow report order. All placeholders refer to local observations or fixed codes.
 MESSAGES = {
+    "path.boot": ("Windows 记录了非正常重启，断电、崩溃或其他原因仍待区分。","Windows に予期しない再起動の記録があります。電源断かクラッシュかは不明です。","Windows recorded an unclean restart. Power loss and a crash remain possible."),
+    "path.timing": ("HEAD {status}；同次探测耗时（ms）：解析 {dns_ms}，TCP {tcp_ms}，TLS {tls_ms}，请求就绪至首字节 {first_byte_ms}，总计 {elapsed_ms}。","HEAD {status}。同一試行の時間（ms）：名前解決 {dns_ms}、TCP {tcp_ms}、TLS {tls_ms}、転送準備から最初のバイトまで {first_byte_ms}、合計 {elapsed_ms}。","HEAD {status}. Same-attempt timing in ms: lookup {dns_ms}, TCP {tcp_ms}, TLS {tls_ms}, transfer-ready to first byte {first_byte_ms}, total {elapsed_ms}."),
+    "rag.observer_lookup_failure": ("监控端也可能遇到解析失败","監視側でも名前解決に失敗した可能性","the monitoring worker may also have encountered a lookup failure"),
+    "rag.observer_connect_failure": ("监控端也可能无法建立 TCP 连接","監視側でも TCP 接続を確立できなかった可能性","the worker may also have failed to establish TCP"),
+    "rag.observer_tls_failure": ("监控端也可能在 TLS 阶段失败","監視側でも TLS の段階で失敗した可能性","the worker may also have failed during TLS"),
+    "signature.lookup_fails_at_worker": ("监控端的独立解析记录也显示失败","監視側の名前解決記録でも失敗を確認できる","resolver evidence from the worker's vantage also shows failure"),
+    "signature.connect_fails_at_worker": ("监控端确认解析成功但连接未建立","監視側で名前解決後に接続確立が失敗した","worker-side timing shows a completed lookup and failed connection"),
+    "signature.tls_fails_at_worker": ("监控端确认 TCP 建连后 TLS 验证或握手失败","監視側で TCP 接続後の TLS 検証またはハンドシェイクが失敗した","worker-side evidence shows TLS failed after a TCP connection"),
+    "path.unavailable": ("路径归档不可用或监控范围不匹配。","経路の記録を取得できないか対象範囲が一致しません。","Path archive unavailable or out of scope."),
+    "path.limit": ("各结果仅代表该探针位置和端点。未测量的路径仍未知。","結果はその観測地点と接続先に限られます。未観測の経路は不明です。","Each result applies to its probe vantage and endpoint. Unobserved paths remain unknown."),
+    "path.target_failed_control_ok": ("目标探测失败，同时段对照端点返回成功。","対象へのプローブは失敗しましたが、同じ時間帯の対照先は応答しました。","The target probe failed while the control endpoint responded successfully."),
+    "path.two_observed_paths_failed": ("两个端点的探测均失败，是否存在共同故障仍未知。","両方の接続先でプローブに失敗しました。共通の原因があるかは不明です。","Both endpoint probes failed. Whether they share a cause remains unknown."),
+    "path.local_ok_external_attempt_failed": ("本地端点返回成功，同时段该外部端点探测失败。","ローカル接続先は応答しましたが、同じ時間帯に当該外部接続先へのプローブは失敗しました。","A local endpoint responded while the observed external endpoint probe failed."),
     "rag.basis": ("使这项比较值得进行的现场观测", "この切り分けを行う理由となる観測", "Observations that warrant this comparison"),
     "rag.opposition": ("判断原候选原因时仍须解释的反向证据", "元の仮説を検討する際に残る反証", "Counterevidence the parent explanation must still account for"),
     "rag.signature": ("若该假设成立，预期能看到：{test}。", "この仮説を支持する所見として、{test}かを確認します。", "A finding that would support this hypothesis: {test}."),
@@ -97,6 +110,7 @@ MESSAGES = {
     "detector_running": ("在 {at} 观察到 Detector 运行中。[runtime]", "{at} 時点で Detector の稼働を確認しました。[runtime]", "Detector was observed running at {at}. [runtime]"),
     "causes": ("可能原因与证据", "考えられる要因と根拠", "Possible explanations and evidence"),
     "target_failure": ("可能存在目标服务侧故障", "対象サービス側の障害の可能性", "Possible target-side failure"),
+    "target_path": ("需排查目标端点的访问路径","対象への到達経路を要確認","Investigate the path to this endpoint"),
     "host_contention": ("可能存在宿主机资源竞争", "ホストのリソース競合の可能性", "Possible host resource contention"),
     "network_contention": ("可能存在网络带宽竞争", "ネットワーク帯域の競合の可能性", "Possible network contention"),
     "external_path": ("可能存在路径故障", "通信経路の障害の可能性", "Possible path failure"),
@@ -168,6 +182,7 @@ MESSAGES = {
 
 
 _CHECKS = {
+    "target_path": ("監視 Worker のネットワークから該当フェーズと対照先を確認してください。","Repeat the affected phase and control check from the monitoring worker's vantage."),
     "target_failure": ("対象とプロキシのログを調べ、独立した経路の結果と照合してください。", "Review target and proxy logs and compare an independent path."),
     "host_contention": ("処理時間とプロセス別の CPU・ディスク待ちを照合してください。", "Compare processing times with process CPU and disk queueing."),
     "external_path": ("同じ経路の独立した対照先、DNS、対象側のログを比較してください。", "Compare a same-path control, DNS and target logs."),

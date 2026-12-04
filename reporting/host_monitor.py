@@ -61,11 +61,11 @@ class Latest:
         yield current
 
 
-def packets(count, interval):
+def packets(count, interval, *options):
     script = Path(__file__).resolve().parents[1] / "scripts/windows-samples.ps1"
     shell = shutil.which("pwsh.exe") or "powershell.exe"
     with subprocess.Popen([shell, "-NoProfile", "-NonInteractive", "-File", str(script),
-                           "-Samples", str(count), "-Interval", str(interval), "-Stream"],
+                           "-Samples", str(count), "-Interval", str(interval), "-Stream", *options],
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
         try:
             for _ in range(count):
@@ -87,15 +87,19 @@ def packets(count, interval):
                 process.kill()
 
 
-def run(db, interval, samples, days, max_rows, latest):
+def run(db, interval, samples, days, max_rows, latest, *, options=()):
     saved = failures = 0
     previous = None
+    process_key = None
     while samples is None or saved < samples:
         count = min(60, samples-saved) if samples is not None else 60
         try:
-            with closing(packets(count, interval)) as stream:
+            with closing(packets(count, interval, *options)) as stream:
                 for packet in stream:
-                    records = convert(packet, interval, previous)
+                    first = packet["samples"][0]
+                    if process_key is None and "process_at" in first:
+                        process_key = (first.get("process") or {}).get("key","proc-unknown")
+                    records = convert(packet, interval, previous, process_key=process_key)
                     observed = moment(packet["observed"])
                     append(db, records, observed, interval, days, max_rows)
                     latest.sample = observed.timestamp(), tuple(records)
@@ -123,10 +127,15 @@ def main(argv=None):
     parser.add_argument("--retention-days", type=int, default=DEFAULT_DAYS)
     parser.add_argument("--max-rows", type=int, default=DEFAULT_ROWS)
     parser.add_argument("--metrics-port", type=int, help="Optional HTTP metrics on IPv4 loopback only")
+    parser.add_argument("--process-id", type=int, help="Track one process lifetime using numeric CPU and I/O counters")
+    parser.add_argument("--network-counters", action="store_true", help="Collect physical interface discard and error rates")
+    parser.add_argument("--boot-events", action="store_true", help="Include recorded unexpected restart markers")
+    parser.add_argument("--disk-counters", action="store_true", help="Include completed operations and current whole-disk queue")
     args = parser.parse_args(argv)
     if (sys.platform != "win32" or not args.history or (args.samples is not None and args.samples < 1)
             or not 1 <= args.retention_days <= 90 or not 32 <= args.max_rows <= 2_000_000 or
-            (args.metrics_port is not None and not 1 <= args.metrics_port <= 65535)):
+            (args.metrics_port is not None and not 1 <= args.metrics_port <= 65535) or
+            (args.process_id is not None and not 1 <= args.process_id <= 2147483647)):
         parser.error("This collector needs Windows and valid sampling, retention and port bounds.")
     latest = Latest(args.interval)
     server = None
@@ -136,7 +145,14 @@ def main(argv=None):
                 registry = CollectorRegistry()
                 registry.register(latest)
                 server, _ = start_http_server(args.metrics_port, addr="127.0.0.1", registry=registry)
-            saved = run(db,args.interval,args.samples,args.retention_days,args.max_rows,latest)
+            options = ["-NetworkCounters"] if args.network_counters else []
+            if args.boot_events:
+                options.append("-BootEvents")
+            if args.disk_counters:
+                options.append("-DiskCounters")
+            if args.process_id:
+                options.extend(["-ProcessId", str(args.process_id)])
+            saved = run(db,args.interval,args.samples,args.retention_days,args.max_rows,latest,options=options)
         print(f"Archived {saved} samples.")
     except KeyboardInterrupt:
         print("Collector stopped.")
