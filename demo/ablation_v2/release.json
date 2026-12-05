@@ -1,0 +1,7 @@
+{
+  "version": "paired-trace-diagnosis-v2",
+  "parent_sha256": "8a7086ecfcf6e3ae2ce356db2906460c00de34b6d0ea295e08f5b4b1c9f27f98",
+  "manifest_sha256": "a0276c6cb5d3dcf1c7f00c27d11daea893782ebee76a0efa43f2b41bb5486a98",
+  "engineering_event_groups": 1,
+  "primary_event_groups": 21
+}

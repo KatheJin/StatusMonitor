@@ -1,0 +1,11 @@
+# Diagnostic ablation v2: independent adjudication
+
+Keep the engineering retest and the 21 primary event groups in separate editions and analyses. An event is the paired unit regardless of arm, stage or evidence view. Both readers grade independently. Keep the allocation, answers and first-pass grades separate from the reader packets.
+
+For each R item inspect its event evidence and applicable library. Grade the claims actually available at that stage. Partial raw output can support a judgement on readable claims; label missing or uninterpretable material ungradable. A machine decision has no natural-language claims of its own unless it actually makes one. A fallback has its own published-stage grade. Never transfer its grade to the raw answer.
+
+Use integer counts for facts/observation errors, causal claims/unsupported causes, scope attributions/misattributions, available/retained contrary observations, and suggested/executable/discriminating checks. Count atomic claims; zero opportunities have an undefined rate. An executable check names a feasible observation. A discriminating one predicts opposing results for competing mechanisms. A hypothetical outcome is not a measured counterexample. Evaluate citation roles, not exact identity with a rule's preferred row. Establish independently whether the mechanism can be identified, whether the answer abstained, and whether that abstention was justified.
+
+Use yes/no in insufficient and abstained, yes/no in appropriate_abstention for an abstention and na otherwise. Grade novelty as useful, none, harmful or ungradable. In note explain the incremental insight, error, missing counterevidence or uncertainty. On each P item mark left, right, tie or ungradable, explain why and identify the actionable difference. Include regressions. A novel investigation can be useful even if it fails the automated vocabulary or conservative release gate.
+
+Report per-reader opportunity denominators, paired disagreements, novelty and preference agreement, and useful raw judgements among fallback reports. Abstention with incomplete observations is sometimes appropriate. Contract validation is not evidence of useful reasoning. The final rendered rule output is not a model observation. No scores are imputed for pending receipts, missing readers or absent text.
