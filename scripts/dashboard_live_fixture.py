@@ -60,7 +60,8 @@ if __name__=="__main__":
     if args.action=="failure":
         mark(root,"failed",now)
     else:
-        end=now-timedelta(minutes=20) if args.action=="old" else now
+        # Exercise a snapshot boundary that a JavaScript Date cannot represent exactly.
+        end=(now-timedelta(minutes=20)).replace(microsecond=123456) if args.action=="old" else now
         result=refresh(root,lambda output:create_fixture(output,end),now=end)
         if result!="published":
             raise RuntimeError("Expected a new synthetic generation.")

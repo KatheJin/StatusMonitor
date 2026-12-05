@@ -1,6 +1,8 @@
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+import os
 import sqlite3
+import subprocess
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +25,34 @@ def client(root):
 
 def seed(root, end=NOW):
     return refresh(root,lambda path:create_fixture(path,end),now=end)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="checks Windows file ACL inheritance")
+def test_publication_preserves_destination_acl(tmp_path):
+    def powershell(script):
+        subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",
+                        "$ErrorActionPreference='Stop'\n"+script],cwd=tmp_path,check=True,timeout=15)
+
+    powershell("""
+    $d=(Get-Location).Path
+    $acl=[Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetAccessRuleProtection($true,$false)
+    $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+        $sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+    [IO.Directory]::SetAccessControl($d,$acl)
+    """)
+    (tmp_path/"reference").touch()
+    verify = """
+    $reference=[IO.File]::GetAccessControl('reference').GetSecurityDescriptorSddlForm('Access')
+    foreach($name in 'production.db','refresh.json') {
+        $acl=[IO.File]::GetAccessControl($name)
+        if($acl.GetSecurityDescriptorSddlForm('Access') -ne $reference) { exit 1 }
+    }
+    """
+    for cutoff in (NOW-timedelta(minutes=3), NOW):
+        assert seed(tmp_path, cutoff) == "published"
+        powershell(verify)
 
 
 def params(end=NOW):
