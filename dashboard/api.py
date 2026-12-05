@@ -2,7 +2,8 @@
 from datetime import datetime
 from pathlib import Path
 import sqlite3
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
+from time import monotonic
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -18,13 +19,28 @@ BASE = "/api/dashboard/v1"
 
 
 def create_app(workspace, *, port=8765, dist=None):
+    from dashboard.live import Live
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+    live = isinstance(workspace, Live)
+    budget_lock = Lock()
+    tokens, updated = 30., monotonic()
+
+    def allow_read():
+        nonlocal tokens, updated
+        with budget_lock:
+            now = monotonic()
+            tokens = min(30., tokens+(now-updated)*2)
+            updated = now
+            if tokens<1:
+                return False
+            tokens -= 1
+            return True
     slots = BoundedSemaphore(3)
     origins = {f"http://{h}:{port}" for h in ("127.0.0.1","localhost")}
     allowed = {"workspace":set(),"knowledge":{"lang","q"},
-               "summary":{"monitor","revision","start","end"},
-               "timeline":{"monitor","revision","start","end","cursor","limit"},
-               "diagnosis":{"monitor","revision","start","end","lang","mode"}}
+               "summary":{"monitor","revision","start","end","as_of"},
+               "timeline":{"monitor","revision","start","end","cursor","limit","as_of"},
+               "diagnosis":{"monitor","revision","start","end","lang","mode","as_of"}}
 
     def error(code, reason):
         return JSONResponse({"version":VERSION,"error":reason},status_code=code)
@@ -50,7 +66,7 @@ def create_app(workspace, *, port=8765, dist=None):
             if (set(req.query_params)-allowed[name] or
                 len(req.query_params.multi_items())!=len(req.query_params)):
                 return error(400,"invalid_query")
-        if api and not slots.acquire(blocking=False):
+        if api and ((live and not allow_read()) or not slots.acquire(blocking=False)):
             return error(429,"busy")
         try:
             res = await call_next(req)
@@ -78,30 +94,59 @@ def create_app(workspace, *, port=8765, dist=None):
     async def absent(_,exc):
         return error(404,"scope_unavailable")
 
-    def envelope(payload):
-        return dict(version=VERSION,source=workspace.snapshot.source,as_of=workspace.snapshot.as_of.isoformat(),data=payload)
+    def current(as_of=None):
+        ws = workspace.current() if live else workspace
+        if as_of is not None and as_of != ws.snapshot.as_of.isoformat():
+            raise HTTPException(409,"snapshot_changed")
+        return ws
+
+    def envelope(ws,payload):
+        return dict(version=VERSION,source=ws.snapshot.source,as_of=ws.snapshot.as_of.isoformat(),data=payload)
 
     @app.get(BASE+"/workspace")
     def meta():
-        s = workspace.snapshot
-        return envelope(dict(monitors=s.monitors,start=s.start.isoformat(),end=s.end.isoformat(),
-                             host_enabled=workspace.host is not None,read_only=True))
+        try:
+            ws = current()
+        except (OSError,sqlite3.Error,ValueError):
+            if not live:
+                raise
+            return dict(version=VERSION,source="production",as_of=None,data=dict(monitors=[],start=None,end=None,
+                        host_enabled=False,read_only=True,bridge=workspace.freshness()))
+        s = ws.snapshot
+        return envelope(ws,dict(monitors=s.monitors,start=s.start.isoformat(),end=s.end.isoformat(),
+                             host_enabled=s.host_enabled or ws.host is not None,read_only=True,
+                             bridge=workspace.freshness(s) if live else None))
 
     @app.get(BASE+"/summary")
-    def series(monitor:int,revision:int,start:datetime,end:datetime):
-        return envelope(workspace.overview(Scope(monitor,revision,start,end)))
+    def series(monitor:int,revision:int,start:datetime,end:datetime,as_of:str|None=None):
+        ws = current(as_of)
+        return envelope(ws,ws.overview(Scope(monitor,revision,start,end)))
 
     @app.get(BASE+"/timeline")
-    def timeline(monitor:int,revision:int,start:datetime,end:datetime,cursor:str="",limit:int=15):
+    def timeline(monitor:int,revision:int,start:datetime,end:datetime,cursor:str="",limit:int=15,as_of:str|None=None):
         if not 1<=limit<=50:
             raise ValueError("Invalid page")
-        return envelope(workspace.timeline(Scope(monitor,revision,start,end),cursor,limit))
+        ws = current(as_of)
+        return envelope(ws,ws.timeline(Scope(monitor,revision,start,end),cursor,limit))
 
     @app.get(BASE+"/diagnosis")
     def diagnosis(monitor:int,revision:int,start:datetime,end:datetime,lang:LANG="zh-CN",
-                  mode:Literal["offline","mock"]="offline"):
+                  mode:Literal["offline","mock"]="offline",as_of:str|None=None):
         import asyncio
-        return envelope(asyncio.run(workspace.diagnosis(Scope(monitor,revision,start,end),lang,mode)))
+        ws = current(as_of)
+        result = asyncio.run(ws.diagnosis(Scope(monitor,revision,start,end),lang,mode))
+        if live:
+            from reporting.presentation import format_view
+            bridge = workspace.freshness(ws.snapshot)
+            result["report"]["dashboard_refresh"] = bridge
+            notes = {"zh-CN":("快照已过期。","最近一次刷新失败，报告使用上次完整快照。"),
+                     "ja-JP":("スナップショットは古くなっています。","直近の更新に失敗したため、前回の完全なスナップショットを使用しました。"),
+                     "en-US":("The snapshot is stale.","Publication failed. This report uses the last complete snapshot.")}
+            for warn,line in zip((bridge["freshness"]=="stale",bridge["refresh_result"]=="failed"),notes[lang]):
+                if warn:
+                    result["view"]["introduction"].append(line)
+            result["markdown"] = format_view(result["view"],True)
+        return envelope(ws,result)
 
     @app.get(BASE+"/knowledge")
     def knowledge(lang:LANG="zh-CN",q:str=""):
@@ -118,7 +163,7 @@ def create_app(workspace, *, port=8765, dist=None):
                 results.append(dict(id=s.citation,document=s.document,scope=s.scope,review="approved",
                                     guidance=s.guidance[lang],requirements=s.requirements[lang],
                                     limitations=s.limitations[lang],sources=s.sources))
-        return envelope(results)
+        return envelope(current(),results)
 
     if dist:
         app.mount("/",StaticFiles(directory=Path(dist),html=True),name="dashboard")

@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { numeric, pct, segments } from "./model";
+import { numeric, pct, segments, staleSnapshot } from "./model";
 import { languages, tr } from "./i18n";
 
 describe("observed values", () => {
+  it("expires a frozen snapshot even with browser refresh paused", () => {
+    const at = "2026-01-01T00:00:00Z",
+      now = Date.parse(at);
+    expect(staleSnapshot("fresh", at, now + 359999)).toBe(false);
+    expect(staleSnapshot("fresh", at, now + 360000)).toBe(true);
+    expect(staleSnapshot("stale", at, now)).toBe(true);
+    expect(staleSnapshot("unavailable", null, now)).toBe(false);
+  });
   it("distinguishes missing values from measured zero", () => {
     expect(pct(null)).toBe("—");
     expect(pct(0)).toBe("0%");

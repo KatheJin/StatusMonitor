@@ -7,15 +7,21 @@ export type Monitor = {
 };
 export type Meta = {
   monitors: Monitor[];
-  start: string;
-  end: string;
+  start: string | null;
+  end: string | null;
   host_enabled: boolean;
   read_only: boolean;
+  bridge?: {
+    freshness: "fresh" | "stale" | "unavailable";
+    refresh_result: string;
+    interval_seconds: number;
+    attempted_at: string | null;
+  };
 };
 export type Box<T> = {
   version: "dashboard-v1";
-  source: "demo" | "lab";
-  as_of: string;
+  source: "demo" | "lab" | "production";
+  as_of: string | null;
   data: T;
 };
 export type Check = {
@@ -169,6 +175,15 @@ export function numeric(value: number | null | undefined, digits = 1) {
 export const pct = (n: number | null) =>
   n == null ? "—" : numeric(n * 100, 1) + "%";
 export const clock = (t: string) => t.slice(11, 19);
+export function staleSnapshot(
+  freshness: string | undefined,
+  asOf: string | null | undefined,
+  now: number,
+) {
+  if (!asOf) return false;
+  const age = now - Date.parse(asOf);
+  return freshness === "stale" || !Number.isFinite(age) || age >= 360000;
+}
 export function segments(points: Point[], maxGap: number) {
   const groups: Point[][] = [];
   let group: Point[] = [];

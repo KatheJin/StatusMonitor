@@ -1036,3 +1036,30 @@ summary {
     max-width: 87px;
   }
 }
+.live-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  margin: 0 0 18px;
+  background: #eef6f4;
+  border: 1px solid #c8dcd7;
+  border-radius: 8px;
+}
+.live-banner div {
+  display: grid;
+  gap: 4px;
+}
+.live-banner time,
+.live-banner label {
+  font-size: 12px;
+}
+.live-banner span {
+  color: #884d12;
+}
+.live-banner[data-warning="true"] {
+  background: #fff8e9;
+  border-color: #dfc899;
+}

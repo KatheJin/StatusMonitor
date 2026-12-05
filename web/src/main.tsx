@@ -27,7 +27,7 @@ import "@fontsource/inter/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import { languages, tr, type Lang } from "./i18n";
-import { type EventRow, type Meta, type Summary } from "./model";
+import { staleSnapshot, type EventRow, type Meta, type Summary } from "./model";
 import { Notice, Overview, useData } from "./widgets";
 import {
   Diagnostics,
@@ -92,12 +92,28 @@ function App() {
   const meta = useData<Meta>("workspace", tick),
     env = meta.box,
     ws = env?.data;
+  const [lastSource, setLastSource] = useState(env?.source);
+  useEffect(() => {
+    if (env) setLastSource(env.source);
+  }, [env?.source]);
+  const production = (env?.source ?? lastSource) === "production";
+  const [auto, setAuto] = useState(true);
+  const [clockNow, setClockNow] = useState(Date.now);
+  useEffect(() => {
+    if (!production) return;
+    const timer = window.setInterval(() => {
+      setClockNow(Date.now());
+      if (auto && !document.hidden) setTick((v) => v + 1);
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [production, auto]);
+  const stale = staleSnapshot(ws?.bridge?.freshness, env?.as_of, clockNow);
   const monitor = ws?.monitors.find((m) => m.id === id) || ws?.monitors[0];
   const revision = monitor?.revisions.includes(ver)
     ? ver
     : monitor?.revisions[0];
-  const end = ws ? Date.parse(ws.end) : 0,
-    floor = ws ? Date.parse(ws.start) : 0;
+  const end = ws?.end ? Date.parse(ws.end) : 0,
+    floor = ws?.start ? Date.parse(ws.start) : 0;
   const dates =
     interval === "custom" && custom
       ? custom
@@ -121,10 +137,11 @@ function App() {
     revision: String(revision),
     start: dates[0],
     end: dates[1],
+    ...(production && env?.as_of ? { as_of: env.as_of } : {}),
   }).toString();
   const scoped = !["knowledge", "settings"].includes(page);
   const result = useData<Summary>(
-    env && scoped ? "summary?" + query : null,
+    env && scoped && monitor ? "summary?" + query : null,
     tick,
   );
   const s = result.box?.data;
@@ -241,7 +258,9 @@ function App() {
           <div className="top-right">
             <span className="source-badge">
               <i />
-              {env ? t(env.source === "demo" ? "demo" : "lab") : t("loading")}
+              {env || lastSource
+                ? t((env?.source ?? lastSource)!)
+                : t("loading")}
             </span>
             <span className="top-sep" />
             <label className="lang">
@@ -271,7 +290,40 @@ function App() {
               {t("refresh")}
             </button>
           </div>
-          {!ws || !monitor ? (
+          {production && env && (
+            <div
+              className="live-banner"
+              role="status"
+              data-warning={
+                !env.as_of || stale || ws?.bridge?.refresh_result === "failed"
+              }
+            >
+              <div>
+                <b>
+                  {t(
+                    !env.as_of ? "noSnapshot" : stale ? "snapshotOld" : "fresh",
+                  )}
+                </b>
+                {env.as_of && (
+                  <time>
+                    {t("asof")} · {env.as_of.slice(0, 19).replace("T", " ")} UTC
+                  </time>
+                )}
+                {ws?.bridge?.refresh_result === "failed" && env.as_of && (
+                  <span>{t("failedRefresh")}</span>
+                )}
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={auto}
+                  onChange={(e) => setAuto(e.target.checked)}
+                />{" "}
+                {t("autoRefresh")}
+              </label>
+            </div>
+          )}
+          {production && env && !monitor ? null : !ws || !monitor ? (
             <Notice
               lang={lang}
               error={meta.error}
@@ -335,6 +387,8 @@ function App() {
                     </div>
                     <span className="range-text mono">
                       {dates[0].slice(0, 10)} · {dates[0].slice(11, 16)}–
+                      {dates[0].slice(0, 10) !== dates[1].slice(0, 10) &&
+                        dates[1].slice(0, 10) + " "}
                       {dates[1].slice(11, 16)} UTC
                     </span>
                   </div>
@@ -427,6 +481,7 @@ function App() {
               ) : (
                 <Diagnostics
                   key={query}
+                  production={production}
                   lang={lang}
                   query={query}
                   tick={tick}
@@ -438,7 +493,7 @@ function App() {
                 <span>·</span>
                 {t("asof")}{" "}
                 <time className="mono">
-                  {env!.as_of.slice(0, 19).replace("T", " ")} UTC
+                  {env!.as_of?.slice(0, 19).replace("T", " ")} UTC
                 </time>
               </div>
             </>

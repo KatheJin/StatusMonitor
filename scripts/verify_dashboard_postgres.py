@@ -85,6 +85,8 @@ def main():
             assert s["series"][1]["score"]==1 and s["series"][1]["threshold"]==1
         print("PostgreSQL 16 bridge verified before and after isolated shadow migration. "
               "12 automatic checks, 1 DOWN, 1 slow success, 1 gap. With authorization: 2/7 scored, prior score hidden.")
+        from scripts.verify_dashboard_live import verify
+        verify(port,admin)
     finally:
         subprocess.run(["docker","stop","--time","3",container],check=True,timeout=20,stdout=subprocess.DEVNULL)
 

@@ -47,7 +47,7 @@ class Snapshot:
             self.source = meta["source"]
             self.start, self.end, self.as_of = (moment(meta[k]) for k in ("start","end","as_of"))
             self.shadow_present = bool(meta["shadow_present"])
-            if self.source not in {"demo", "lab"} or self.end>self.as_of or not timedelta(0) < self.end-self.start <= timedelta(days=7):
+            if self.source not in {"demo", "lab","production"} or self.end>self.as_of or not timedelta(0) < self.end-self.start <= timedelta(days=7):
                 raise ValueError("Unsupported snapshot scope")
             self.monitors = []
             for m in db.execute("SELECT * FROM monitors ORDER BY id LIMIT 33"):
@@ -58,6 +58,14 @@ class Snapshot:
                                           active=bool(m["active"]), revisions=versions))
             if not 0 < len(self.monitors) <= 32:
                 raise ValueError("Unsupported monitor count")
+            self.host_enabled = False
+            if self.source=="production":
+                if (self.end!=self.as_of or self.end-self.start!=timedelta(days=1)
+                        or len(self.monitors)!=1 or self.monitors[0]["id"]!=9
+                        or self.monitors[0]["current_revision"]!=1 or self.monitors[0]["revisions"]!=[1]):
+                    raise ValueError("Invalid production scope.")
+                configured, = db.execute("SELECT enabled FROM host_config LIMIT 2").fetchall()
+                self.host_enabled = bool(configured[0])
 
     def file_identity(self):
         stat = self.path.stat()
@@ -79,6 +87,8 @@ class Snapshot:
         return db
 
     def read(self, scope):
+        if self.source=="production" and (scope.monitor,scope.revision)!=(9,1):
+            raise LookupError("Unknown scope")
         if not self.start <= scope.start < scope.end <= self.end:
             raise ValueError("Range outside snapshot")
         key = scope.monitor, scope.revision

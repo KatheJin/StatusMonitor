@@ -29,9 +29,12 @@ import { type Lang, tr } from "./i18n";
 
 export function useData<T>(path: string | null, tick = 0) {
   const key = path + "@" + tick;
-  const [state, set] = useState<{ key: string; box?: Box<T>; error?: boolean }>(
-    { key: "" },
-  );
+  const [state, set] = useState<{
+    key: string;
+    path?: string;
+    box?: Box<T>;
+    error?: boolean;
+  }>({ key: "" });
   useEffect(() => {
     if (!path) return;
     const ctrl = new AbortController();
@@ -39,7 +42,7 @@ export function useData<T>(path: string | null, tick = 0) {
     let active = true;
     read<T>(path, ctrl.signal)
       .then((box) => {
-        if (active) set({ key, box });
+        if (active) set({ key, path, box });
       })
       .catch(() => {
         if (active) set({ key, error: true });
@@ -50,7 +53,10 @@ export function useData<T>(path: string | null, tick = 0) {
       ctrl.abort();
     };
   }, [path, key]);
-  return state.key === key ? state : { key };
+  // Retain the same immutable generation during a refresh. A scope change or a failed read clears it.
+  return state.key === key || (path === state.path && state.box)
+    ? state
+    : { key };
 }
 export function Notice({
   lang,
