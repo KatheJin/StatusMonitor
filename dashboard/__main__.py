@@ -1,5 +1,6 @@
 """Start the loopback dashboard. The default workspace contains only disposable synthetic observations."""
 import argparse
+import os
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,12 +17,23 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--diagnostics-dir",type=Path,help="Initialized private approval journal (optional)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--lab-snapshot",type=Path)
     modes.add_argument("--production-dir",type=Path,help="Private directory published by the approved bridge")
     parser.add_argument("--host-archive",type=Path,help="Frozen host archive for the isolated workspace")
     parser.add_argument("--path-archive",nargs=3,action="append",metavar=("MONITOR","REVISION","FILE"),default=[])
     args = parser.parse_args()
+    if args.production_dir and "OPENAI_API_KEY" in os.environ:
+        parser.error("Use a credential-free shell for the production dashboard.")
+    journal = None
+    if args.diagnostics_dir:
+        from dashboard.diagnostic_journal import Journal
+        if not args.production_dir:
+            parser.error("Use a credential-free production dashboard for approval.")
+        if args.diagnostics_dir.resolve() == args.production_dir.resolve():
+            parser.error("Use separate snapshot and journal directories.")
+        journal = Journal(args.diagnostics_dir)
     if not 1024<=args.port<=65535 or not (ROOT/"web/dist/index.html").is_file():
         parser.error("Build web/ first and select an unprivileged port.")
     with ExitStack() as cleanup:
@@ -51,7 +63,7 @@ def main():
             path,host,paths = populate(directory)
             snap = Snapshot(path)
             workspace = Workspace(snap,host,paths)
-        app = create_app(workspace,port=args.port,dist=ROOT/"web/dist")
+        app = create_app(workspace,port=args.port,dist=ROOT/"web/dist",journal=journal)
         uvicorn.run(app,host="127.0.0.1",port=args.port,proxy_headers=False,access_log=False,
                     limit_concurrency=16,timeout_keep_alive=3)
 

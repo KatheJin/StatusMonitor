@@ -140,28 +140,14 @@ def parse_response(data):
     return Reply(content,*billed) if len(content)<=OUTPUT_LIMIT else failed("output_limit")
 
 
-class OpenAIProvider:
-    def __init__(self, *, source, approved_digest, max_requests=1, transport=None, with_rag=False):
-        if max_requests not in (1,2) or not re.fullmatch("[a-f0-9]{64}",approved_digest or ""):
-            raise ValueError("Preview and approve the exact request first.")
-        self.source=source
-        self.approved_digest=approved_digest
-        self.max_requests=max_requests
-        self.transport=transport
-        self.with_rag=with_rag
-        self.requests=0
+class _ResponsesHTTP:
+    """Fixed-origin transport shared by two separately authorized callers."""
 
-    async def complete(self,request,config):
-        if self.with_rag:
-            try:
-                rag.verify_synthetic(json.loads(request),self.source)
-            except (TypeError,KeyError,ValueError,IndexError):
-                raise ProviderFailure("synthetic_only") from None
-        body=body_for(request,config.model,with_rag=self.with_rag)
-        if not hmac.compare_digest(approval(body,self.source,self.max_requests),self.approved_digest):
-            raise ProviderFailure("transfer_not_approved")
-        if self.requests>=self.max_requests:
-            raise ProviderFailure("request_budget")
+    def __init__(self, transport=None):
+        self.transport = transport
+        self.requests = 0
+
+    async def _send(self, body, model, timeout):
         simulated=isinstance(self.transport,httpx.MockTransport)
         if not simulated and ("CI" in os.environ or "GITHUB_ACTIONS" in os.environ):
             raise ProviderFailure("disabled_in_ci")
@@ -170,8 +156,8 @@ class OpenAIProvider:
             raise ProviderFailure("key_unavailable")
         headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept-Encoding":"identity"}
         try:
-            async with asyncio.timeout(config.timeout), httpx.AsyncClient(
-                    transport=self.transport,timeout=httpx.Timeout(min(15,config.timeout),connect=3,pool=2,write=3),
+            async with asyncio.timeout(timeout), httpx.AsyncClient(
+                    transport=self.transport,timeout=httpx.Timeout(min(15,timeout),connect=3,pool=2,write=3),
                     trust_env=False,follow_redirects=False) as client:
                 self.requests+=1
                 async with client.stream("POST",URL,content=body,headers=headers) as response:
@@ -191,8 +177,8 @@ class OpenAIProvider:
                     if not response.is_success:
                         raise http_failure(response,data)
                     reply=parse_response(data)
-                    if (reply.model and reply.model!=config.model and not re.fullmatch(
-                            re.escape(config.model)+r"-\d{4}-\d{2}-\d{2}",reply.model)):
+                    if (reply.model and reply.model!=model and not re.fullmatch(
+                            re.escape(model)+r"-\d{4}-\d{2}-\d{2}",reply.model)):
                         return Reply(b"",reply.input_tokens,reply.output_tokens,reply.cost_usd,
                                      reply.model,error="unexpected_model")
                     return reply
@@ -202,3 +188,27 @@ class OpenAIProvider:
             raise ProviderFailure("timeout") from None
         except httpx.HTTPError:
             raise ProviderFailure("transport_error") from None
+
+
+class OpenAIProvider(_ResponsesHTTP):
+    def __init__(self, *, source, approved_digest, max_requests=1, transport=None, with_rag=False):
+        if max_requests not in (1,2) or not re.fullmatch("[a-f0-9]{64}",approved_digest or ""):
+            raise ValueError("Preview and approve the exact request first.")
+        self.source=source
+        self.approved_digest=approved_digest
+        self.max_requests=max_requests
+        super().__init__(transport)
+        self.with_rag=with_rag
+
+    async def complete(self,request,config):
+        if self.with_rag:
+            try:
+                rag.verify_synthetic(json.loads(request),self.source)
+            except (TypeError,KeyError,ValueError,IndexError):
+                raise ProviderFailure("synthetic_only") from None
+        body=body_for(request,config.model,with_rag=self.with_rag)
+        if not hmac.compare_digest(approval(body,self.source,self.max_requests),self.approved_digest):
+            raise ProviderFailure("transfer_not_approved")
+        if self.requests>=self.max_requests:
+            raise ProviderFailure("request_budget")
+        return await self._send(body, config.model, config.timeout)

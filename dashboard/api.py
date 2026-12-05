@@ -1,4 +1,4 @@
-"""Same-origin, read-only HTTP boundary for a local dashboard."""
+"""Loopback snapshot reads and optional, single-request entries in a private approval journal."""
 from datetime import datetime
 from pathlib import Path
 import sqlite3
@@ -18,10 +18,13 @@ LANG = Literal["zh-CN","ja-JP","en-US"]
 BASE = "/api/dashboard/v1"
 
 
-def create_app(workspace, *, port=8765, dist=None):
+def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None):
     from dashboard.live import Live
+    from dashboard.diagnostic_evidence import Changed, MODEL, Selection, prepare
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
     live = isinstance(workspace, Live)
+    if journal is not None and not live:
+        raise ValueError("Only the production snapshot supports a diagnostic journal.")
     budget_lock = Lock()
     tokens, updated = 30., monotonic()
 
@@ -41,6 +44,10 @@ def create_app(workspace, *, port=8765, dist=None):
                "summary":{"monitor","revision","start","end","as_of"},
                "timeline":{"monitor","revision","start","end","cursor","limit","as_of"},
                "diagnosis":{"monitor","revision","start","end","lang","mode","as_of"}}
+    selection_keys = {"monitor","revision","start","end","as_of","event"}
+    if live:
+        allowed.update({"ai-preview":selection_keys, "ai-approve":selection_keys | {"ticket"},
+                        "ai-history":set(), "ai-result":{"ticket","lang"}})
 
     def error(code, reason):
         return JSONResponse({"version":VERSION,"error":reason},status_code=code)
@@ -52,7 +59,11 @@ def create_app(workspace, *, port=8765, dist=None):
             origin not in origins or req.headers.get("origin") not in {None,origin}
             or req.headers.get("sec-fetch-site")=="cross-site"):
             return error(403,"local_only")
-        if req.method not in {"GET","HEAD"}:
+        approve = req.method=="POST" and req.url.path==BASE+"/ai-approve" and live and journal is not None
+        if approve and (req.headers.get("origin")!=origin or req.headers.get("x-dashboard-approval")!="one-request"
+                        or req.headers.get("content-length")!="0" or "transfer-encoding" in req.headers):
+            return error(403,"confirmation_required")
+        if req.method not in {"GET","HEAD"} and not approve:
             return error(405,"read_only")
         if len(req.scope["query_string"])>1024:
             return error(400,"invalid_query")
@@ -90,6 +101,10 @@ def create_app(workspace, *, port=8765, dist=None):
     async def bad_scope(_,exc):
         return error(422,"invalid_scope")
 
+    @app.exception_handler(Changed)
+    async def changed(_,exc):
+        return error(409,"preview_changed")
+
     @app.exception_handler(LookupError)
     async def absent(_,exc):
         return error(404,"scope_unavailable")
@@ -115,7 +130,37 @@ def create_app(workspace, *, port=8765, dist=None):
         s = ws.snapshot
         return envelope(ws,dict(monitors=s.monitors,start=s.start.isoformat(),end=s.end.isoformat(),
                              host_enabled=s.host_enabled or ws.host is not None,read_only=True,
-                             bridge=workspace.freshness(s) if live else None))
+                             bridge=workspace.freshness(s) if live else None, diagnostic_journal=journal is not None))
+
+    def selected(monitor:int,revision:int,start:str,end:str,as_of:str,event:str):
+        return prepare(workspace,Selection(monitor,revision,start,end,as_of,event),diagnostic_model or MODEL).preview
+
+    if live:
+        app.get(BASE+"/ai-preview")(selected)
+
+        @app.post(BASE+"/ai-approve")
+        def approve_preview(monitor:int,revision:int,start:str,end:str,as_of:str,event:str,ticket:str):
+            if journal is None:
+                raise HTTPException(403,"disabled")
+            preview = selected(monitor,revision,start,end,as_of,event)
+            if not preview["max_requests"] or ticket != preview["ticket"]:
+                raise Changed("Approval differs from preview.")
+            row = journal.approve(preview)
+            return dict(ticket=ticket,status=row["status"])
+
+        @app.get(BASE+"/ai-history")
+        def history():
+            return journal.recent() if journal is not None else []
+
+        @app.get(BASE+"/ai-result")
+        def saved(ticket:str,lang:LANG="zh-CN"):
+            if journal is None:
+                raise HTTPException(403,"disabled")
+            row = journal.get(ticket)
+            result = row["result"]
+            if result and "views" in result:
+                result = {**{k:v for k,v in result.items() if k!="views"}, **result["views"][lang]}
+            return dict(ticket=ticket,status=row["status"],selection=row["preview"]["selection"],result=result)
 
     @app.get(BASE+"/summary")
     def series(monitor:int,revision:int,start:datetime,end:datetime,as_of:str|None=None):

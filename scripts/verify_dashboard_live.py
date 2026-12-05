@@ -128,3 +128,20 @@ def verify(port, admin):
             refresh_and_12_writes_ms=round(elapsed,2),baseline_commit_p50_ms=round(median(baseline),2),
             concurrent_commit_p50_ms=round(median(concurrent),2),baseline_max_ms=round(max(baseline),2),
             concurrent_max_ms=round(max(concurrent),2))))
+        # Only this disposable database and synthetic HTTP history participate.
+        import asyncio
+        from dashboard.diagnostic_evidence import MODEL, Selection, prepare
+        from dashboard.diagnostic_journal import Journal
+        from dashboard.invoker import invoke
+        from scripts.dashboard_live_fixture import mock_responses
+        live=Live(root)
+        event=next(e for e in ws.collect(scope)[0]["correlation"]["timeline"] if e["kind"]=="http_error")
+        choice=Selection(9,1,scope.start.isoformat(),scope.end.isoformat(),ws.snapshot.as_of.isoformat(),event["anchor"])
+        preview=prepare(live,choice,MODEL).preview
+        journal=Journal(root/"diagnostic-journal",create=True)
+        assert preview["max_requests"]==1 and "example.invalid" not in preview["body_utf8"]
+        key=journal.approve(preview)["ticket"]
+        assert asyncio.run(invoke(live,journal,key,MODEL,transport=mock_responses()))=="simulated"
+        result=journal.get(key)["result"]
+        assert result["requests"]==0 and result["diagnosis"]["differential"]["rows"]
+        print("PostgreSQL-backed 503: exact production projection, approval, MockTransport and saved report verified.")

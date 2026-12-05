@@ -1063,3 +1063,9 @@ summary {
   background: #fff8e9;
   border-color: #dfc899;
 }
+.ai-preview { margin: 1rem 0; padding: 1rem; border: 1px solid #cad9dd; border-radius: .6rem; }
+.ai-preview .mono, .ai-history + section .mono { overflow-wrap: anywhere; }
+.ai-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+.ai-preview label { display: block; margin: 1rem 0 .6rem; }
+.ai-history select { max-width: 100%; }
+.ai-preview button:disabled { opacity: .55; }

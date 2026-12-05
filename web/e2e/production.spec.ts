@@ -85,7 +85,9 @@ test("isolated production reader: initial outage, stale, publish, investigation 
       "Last actual observation",
     );
     await page.getByRole("link", { name: "AI diagnostics" }).click();
-    await expect(page.locator(".diagnose-controls option")).toHaveCount(1);
+    const localMode = page.locator("select").filter({ has: page.locator("option[value='offline']") });
+    await expect(localMode.locator("option")).toHaveCount(1);
+    await expect(page.locator(".ai-history")).toHaveCount(0);
     await page.getByRole("button", { name: "Generate report" }).click();
     await expect(page.locator(".report-text")).toContainText(
       "Production monitoring snapshot",
