@@ -1,0 +1,128 @@
+{
+  "version": "fault-study-v1",
+  "cadence_seconds": 1,
+  "quota_cores": 0.5,
+  "baseline_seconds": 4,
+  "recovery_seconds": 5,
+  "short_seconds": 8,
+  "long_seconds": 132,
+  "maximum_minutes": 14,
+  "scenarios": [
+    {
+      "label": "A",
+      "observer": "pause",
+      "target": "off",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "cycle_interruption"
+      ]
+    },
+    {
+      "label": "B",
+      "observer": "hold",
+      "target": "off",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "persistence_delay"
+      ]
+    },
+    {
+      "label": "C",
+      "observer": "off",
+      "target": "slow",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "slow_http"
+      ]
+    },
+    {
+      "label": "D",
+      "observer": "off",
+      "target": "503",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "http_503"
+      ]
+    },
+    {
+      "label": "E",
+      "observer": "off",
+      "target": "off",
+      "cut": true,
+      "missing": [],
+      "expect": [
+        "isolated_path"
+      ]
+    },
+    {
+      "label": "F",
+      "observer": "off",
+      "target": "cpu",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "target_pressure"
+      ]
+    },
+    {
+      "label": "G",
+      "observer": "cpu",
+      "target": "off",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "observer_pressure"
+      ]
+    },
+    {
+      "label": "H",
+      "observer": "off",
+      "target": "cpu",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "target_pressure",
+        "healthy_under_load"
+      ]
+    },
+    {
+      "label": "I",
+      "observer": "cpu",
+      "target": "slow_cpu",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "slow_http",
+        "observer_pressure",
+        "target_pressure"
+      ]
+    },
+    {
+      "label": "J",
+      "observer": "pause",
+      "target": "off",
+      "cut": false,
+      "missing": [
+        "observer",
+        "writer"
+      ],
+      "expect": [
+        "insufficient"
+      ]
+    },
+    {
+      "label": "T",
+      "observer": "off",
+      "target": "timeout",
+      "cut": false,
+      "missing": [],
+      "expect": [
+        "timeout"
+      ]
+    }
+  ]
+}

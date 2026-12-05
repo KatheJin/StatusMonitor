@@ -1,0 +1,71 @@
+x-node: &node
+  image: ${LAB_IMAGE:?}
+  command: ["python", "-m", "demo.faultlab.node", "serve"]
+  init: true
+  restart: "no"
+  read_only: true
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=12m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  cpus: 0.5
+  mem_limit: 176m
+  pids_limit: 64
+x-db-client: &db-client
+  POSTGRES_HOST: db
+  POSTGRES_DB: sm_fault_lab
+  POSTGRES_USER: lab
+  POSTGRES_PASSWORD: ${LAB_PASSWORD:?}
+  POSTGRES_PORT: "5432"
+services:
+  db:
+    image: postgres:16
+    environment: *db-client
+    networks: [store]
+    volumes: ["history:/var/lib/postgresql/data"]
+    cpus: 0.5
+    mem_limit: 224m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-d","sm_fault_lab","-U","lab"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  target:
+    <<: *node
+    build:
+      context: ../..
+      dockerfile: demo/faultlab/Dockerfile
+    environment: {LAB_ROLE: target}
+    networks: [probe, control]
+  observer:
+    <<: *node
+    environment:
+      <<: *db-client
+      LAB_ROLE: observer
+    depends_on:
+      db: {condition: service_healthy}
+      target: {condition: service_started}
+    networks: [probe, store]
+  witness:
+    <<: *node
+    environment:
+      <<: *db-client
+      LAB_ROLE: witness
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [control, store]
+networks:
+  probe:
+    internal: true
+    ipam:
+      config: [{subnet: "${LAB_PROBE_SUBNET:?}"}]
+  control:
+    internal: true
+    ipam:
+      config: [{subnet: "${LAB_CONTROL_SUBNET:?}"}]
+  store:
+    internal: true
+    ipam:
+      config: [{subnet: "${LAB_STORE_SUBNET:?}"}]
+volumes:
+  history: {}

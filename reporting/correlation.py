@@ -37,20 +37,21 @@ def anchors(scope, rows, authorization, incidents):
     events = []
     counts = Counter()
 
-    def emit(kind, source, start, end, key, value, unit):
+    def emit(kind, source, start, end, key, value, unit, boundary=None):
         counts[kind] += 1
         if len(events) < MAX_EVENTS:
             events.append(dict(id=f"{kind}-{key}", source=source, scope=f"monitor-{scope.monitor}-r{scope.revision}",
                                event_at=start.isoformat(), end_at=end.isoformat(), metric=kind,
                                value=value, unit=unit, interval_s=(end-start).total_seconds(),
-                               quality="ok", reason=None))
+                               quality="ok", reason=None, **({"boundary":boundary} if boundary else {})))
 
     prev = scope.start
+    saw_check = False
     for row in rows:
         at, key = row["checked_at"], row["id"]
         gap = (at-prev).total_seconds()
         if gap > GAP_SECONDS:
-            emit("gap", "checks", prev, at, key, gap, "s")
+            emit("gap", "checks", prev, at, key, gap, "s", None if saw_check else "left")
         ms = row["response_time_ms"]
         if not row["is_up"]:
             code = row["status_code"]
@@ -64,10 +65,11 @@ def anchors(scope, rows, authorization, incidents):
                 and (authorization["last_id"] is None or key <= authorization["last_id"])
                 and row["prediction"] == "anomaly"):
             emit("shadow_anomaly", "shadow", at, at, key, 1, "decision")
+        saw_check = True
         prev = at
     gap = (scope.end-prev).total_seconds()
     if gap > GAP_SECONDS:
-        emit("gap", "checks", prev, scope.end, "end", gap, "s")
+        emit("gap", "checks", prev, scope.end, "end", gap, "s", "right" if saw_check else "both")
     for item in incidents:
         at = max(scope.start, item["opened_at"])
         end = min(scope.end, item["ended"] or scope.end)
@@ -241,7 +243,8 @@ def correlate(evidence, signals, route="unknown", adapter=None, capture_status="
         if not candidates:
             candidate("insufficient", missing=["缺少能区分候选原因的独立观测。"])
         timeline.append(dict(anchor=eid, at=event["event_at"], kind=kind, aligned=aligned,
-                             age_seconds=offsets, excluded=excluded, candidates=candidates))
+                             age_seconds=offsets, excluded=excluded, candidates=candidates,
+                             **({"boundary":event["boundary"]} if event.get("boundary") else {})))
     # Join predictions to their exact check even for identical timestamps. Incidents use overlap only.
     for event in timeline:
         e = refs[event["anchor"]]

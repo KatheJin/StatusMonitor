@@ -17,10 +17,10 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Chart } from "./Chart";
-import { EventDiagnosis } from "./EventDiagnosis";
 import { tr, type Lang, languages } from "./i18n";
 import {
   clock,
+  displaySections,
   numeric,
   saveFile,
   type Book,
@@ -300,7 +300,7 @@ export function Events({
                 >
                   <Clock3 size={16} />
                   <b>{t(e.kind)}</b>
-                  <code>{e.anchor}</code>
+                  <code>{e.anchor}</code>{e.boundary && <small>{t("gapClipped")}</small>}
                   <time>{clock(e.at)}</time>
                   <ChevronRight size={14} />
                 </button>
@@ -400,13 +400,11 @@ export function Diagnostics({
   query,
   tick,
   production,
-  journal,
 }: {
   lang: Lang;
   query: string;
   tick: number;
   production: boolean;
-  journal: boolean;
 }) {
   const t = (k: string) => tr(lang, k),
     [mode, setMode] = useState("offline"),
@@ -443,7 +441,6 @@ export function Diagnostics({
           </button>
         </div>
       </Panel>
-      {production && <EventDiagnosis query={query} lang={lang} journal={journal}/>}
       {run === 0 ? (
         <Panel title={t("notRun")}>
           <p className="empty">{t("noReport")}</p>
@@ -493,10 +490,10 @@ export function Diagnostics({
             {value.view.introduction.map((v, i) => (
               <p key={i}>{v}</p>
             ))}
-            {value.view.sections.map((sec) => (
+            {displaySections(value.view).map((sec) => (
               <details
                 key={sec.key}
-                open={["overall", "causes", "checks", "knowledge"].includes(
+                open={["overall", "causes", "checks"].includes(
                   sec.key,
                 )}
               >

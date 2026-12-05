@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 
 from dashboard.data import create
-from dashboard.live import WINDOW, copy_host, mark, refresh
+from dashboard.live import PERIOD, WINDOW, copy_host, mark, refresh
 from reporting.host_history import append, open_writer, stamp
 from reporting.signals import signal
 
@@ -85,8 +85,8 @@ if __name__=="__main__":
         if args.action=="serve-ai":
             from dashboard.diagnostic_journal import Journal
             journal = Journal(root/"journal",create=True)
-            now = datetime.now(timezone.utc)
-            refresh(root,lambda path:create_fixture(path,now,overlap=True))
+            now = datetime.now(timezone.utc)-timedelta(seconds=PERIOD+1)
+            refresh(root,lambda path:create_fixture(path,now,overlap=True),now=now)
             port = 18767
         app=create_app(Live(root),port=port,dist=Path(__file__).resolve().parents[1]/"web/dist",journal=journal)
         server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",port=port,access_log=False,proxy_headers=False))

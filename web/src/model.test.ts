@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { numeric, pct, segments, staleSnapshot } from "./model";
+import { displaySections, numeric, pct, segments, staleSnapshot } from "./model";
 import { languages, tr } from "./i18n";
 
 describe("observed values", () => {
@@ -52,4 +52,15 @@ describe("observed values", () => {
       expect(new Set(languages.map((l) => tr(l, key))).size).toBe(3);
     }
   });
+});
+
+it("shows instructions once while preserving citations, counterevidence and archived text",()=>{
+  const citation="K-RUNTIME@1#worker";
+  const view={title:"r",origin:"test",introduction:[],sections:[
+    {key:"checks",title:"Checks",lines:["Compare cycles ["+citation+"]","Counterevidence · E4","Source · manual"]},
+    {key:"knowledge",title:"Knowledge",lines:["Counterevidence · E4","["+citation+"] Compare cycles","Source · manual"]}]};
+  const result=displaySections(view);
+  expect(result[0].lines).toEqual(["Compare cycles ["+citation+"]","Counterevidence · E4"]);
+  expect(result[1].lines).toEqual(["Counterevidence · E4",citation,"Source · manual"]);
+  expect(view.sections[0].lines).toHaveLength(3);
 });

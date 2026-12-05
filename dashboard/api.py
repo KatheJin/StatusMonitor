@@ -126,7 +126,7 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
             if not live:
                 raise
             return dict(version=VERSION,source="production",as_of=None,data=dict(monitors=[],start=None,end=None,
-                        host_enabled=False,read_only=True,bridge=workspace.freshness()))
+                        host_enabled=False,read_only=True,bridge=workspace.freshness(),diagnostic_journal=journal is not None))
         s = ws.snapshot
         return envelope(ws,dict(monitors=s.monitors,start=s.start.isoformat(),end=s.end.isoformat(),
                              host_enabled=s.host_enabled or ws.host is not None,read_only=True,

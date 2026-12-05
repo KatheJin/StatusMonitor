@@ -16,6 +16,7 @@ test("selected production-shaped event requires exact consent; saved mock report
     const origin="http://127.0.0.1:18767";
     await expect.poll(async()=>{try{return (await page.request.get(origin)).status()}catch{return 0}}).toBe(200);
     await page.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    await page.clock.install();
     await page.goto(origin+"/#diagnostics");
     await page.locator(".lang select").selectOption("en-US");
     const choice=page.getByLabel("Observed event",{exact:true});
@@ -53,6 +54,34 @@ test("selected production-shaped event requires exact consent; saved mock report
     expect(report.result.requests).toBe(0);
     expect(report.result.run.real_llm_report).toBe(false);
     expect(report.result.diagnosis.differential.rows[0].first.status).toBe("untested");
+    const handbook=result.locator("details").filter({has:page.locator("summary",{hasText:/runbook|knowledge/i})});
+    await expect(handbook.first()).not.toHaveAttribute("open","");
+    // Rotate the real synthetic snapshot, then trigger the same refresh used by the minute timer.
+    await choice.selectOption("http_error-4");
+    await page.getByRole("button",{name:"Preview transfer"}).click();
+    await expect(box.getByRole("checkbox")).toBeVisible();
+    const rotate=spawn(python,[...args,"fresh"],{cwd,stdio:"ignore",windowsHide:true});
+    expect(await new Promise(resolve=>rotate.once("exit",resolve))).toBe(0);
+    await page.clock.fastForward(61000);
+    await expect(page.getByText("Snapshot or knowledge changed.",{exact:false})).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await expect(result).toContainText(digest);
+    // The independent journal also remains readable when the current generation is unavailable.
+    await page.route("**/workspace",route=>route.fulfill({json:{version:"dashboard-v1",source:"production",
+      as_of:null,data:{monitors:[],start:null,end:null,diagnostic_journal:true,bridge:{freshness:"unavailable"}}}}));
+    await page.locator(".heading button.refresh").click();
+    await expect(result).toContainText("Simulated transport");
+    await expect(page.locator(".ai-history select")).toHaveValue(digest);
+    // A simulated expired local receipt requires a fresh preview and cannot trigger dispatch.
+    await page.route("**/ai-result?*",async route=>{
+      const stored=await (await route.fetch()).json();
+      await route.fulfill({json:{...stored,status:"expired",result:null}});
+    });
+    await page.locator(".ai-history button").click();
+    await expect(result.getByRole("alert")).toContainText("review a fresh preview");
+    await page.unroute("**/ai-result?*");
+    await page.locator(".ai-history button").click();
+    await expect(result.locator(".report-text")).toBeVisible();
     if(process.env.DIAGNOSTIC_SCREENSHOT==="1"){
       await page.setViewportSize({width:1440,height:1080});
       await result.locator(".report-text").evaluate(el=>el.scrollIntoView({block:"start"}));

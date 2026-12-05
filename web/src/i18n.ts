@@ -21,6 +21,8 @@ const labels = {
   "aiTokens": ["输入 / 输出 Token","入力 / 出力トークン","Input / output tokens"],
   "aiCost": ["估算费用（账单未知）","推定料金（請求額は未確認）","Estimated cost (invoice unknown)"],
   "aiRequests": ["外部请求","外部リクエスト","External requests"],
+  "gapClipped": ["查询边界截断，完整时长未知","照会期間の境界で切れています。全長は不明です","Clipped by the query boundary; full duration unknown"],
+  "aiExpiredHelp": ["重新选择当前快照中的事件，预览后再审批。","現在のスナップショットでイベントを選び直し、プレビュー後に承認してください。","Select the event in the current snapshot and review a fresh preview before approving."],
   "aiChanged": ["快照或知识版本已变更，请刷新并重新预览。","スナップショットまたは知識の版が変わりました。更新して再確認してください。","Snapshot or knowledge changed. Refresh and preview again."],
   "aiError": ["暂时无法完成操作。请查看状态后再继续。","処理できませんでした。状態を確認してから続行してください。","Operation unavailable. Check the recorded status before proceeding."],
   "ai.preview": ["未调用","未実行","Not invoked"],

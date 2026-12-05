@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!app/
+!app/**
+!alembic/
+!alembic/**
+!alembic.ini
+!demo/
+!demo/incidents/
+!demo/incidents/fixture.py
+!demo/faultlab/
+!demo/faultlab/node.py
+**/__pycache__/
+**/*.pyc

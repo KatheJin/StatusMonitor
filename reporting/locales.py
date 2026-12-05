@@ -5,6 +5,8 @@ LANGUAGES = ("zh-CN", "ja-JP", "en-US")
 
 # Groups follow report order. All placeholders refer to local observations or fixed codes.
 MESSAGES = {
+    "host.vantage": ("宿主机指标仅描述采集器所在环境。确认目标资源竞争还需要目标侧观测。","ホスト指標は収集元の環境を示します。対象側の競合を判断するには対象側の観測が必要です。","Host counters describe the collector environment. Assessing contention at the target requires target-side observations."),
+    "gap.clipped": ("该空档在查询边界处截断，完整持续时间未知。","この欠測は照会期間の境界で切れています。全体の長さは不明です。","The query boundary clips this gap. Its full duration is unknown."),
     "path.boot": ("Windows 记录了非正常重启，断电、崩溃或其他原因仍待区分。","Windows に予期しない再起動の記録があります。電源断かクラッシュかは不明です。","Windows recorded an unclean restart. Power loss and a crash remain possible."),
     "path.timing": ("HEAD {status}；同次探测耗时（ms）：解析 {dns_ms}，TCP {tcp_ms}，TLS {tls_ms}，请求就绪至首字节 {first_byte_ms}，总计 {elapsed_ms}。","HEAD {status}。同一試行の時間（ms）：名前解決 {dns_ms}、TCP {tcp_ms}、TLS {tls_ms}、転送準備から最初のバイトまで {first_byte_ms}、合計 {elapsed_ms}。","HEAD {status}. Same-attempt timing in ms: lookup {dns_ms}, TCP {tcp_ms}, TLS {tls_ms}, transfer-ready to first byte {first_byte_ms}, total {elapsed_ms}."),
     "rag.observer_lookup_failure": ("监控端也可能遇到解析失败","監視側でも名前解決に失敗した可能性","the monitoring worker may also have encountered a lookup failure"),

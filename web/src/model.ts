@@ -56,6 +56,7 @@ export type HostSeries = {
 export type EventRow = {
   at: string;
   anchor: string;
+  boundary?: "left" | "right" | "both";
   kind: string;
   candidates: { code: string; supporting: string[]; contradictory: string[] }[];
 };
@@ -219,4 +220,29 @@ export function saveFile(name: string, content: string, mime: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Display-only projection. Journal reports and downloads retain the signed evidence and source text.
+export function displaySections(view: View): View["sections"] {
+  const handbook = view.sections.find(s=>s.key==="knowledge");
+  const checks = view.sections.find(s=>s.key==="checks");
+  if (!handbook || !checks) return view.sections;
+  const descriptions = new Map<string,string>();
+  const duplicateDetails = new Set<string>();
+  let inCard = false;
+  for (const line of handbook.lines) {
+    const card = line.match(/^\[(K-[^\]]+)\] (.+)$/);
+    if (card) {
+      inCard = true;
+      if (checks.lines.includes(card[2]+" ["+card[1]+"]")) descriptions.set(line,card[1]);
+    } else if (inCard && line.includes(" · ")) {
+      duplicateDetails.add(line);
+      duplicateDetails.add(line.slice(line.indexOf(" · ")+3));
+    }
+  }
+  return view.sections.map(section=>{
+    if (section.key==="checks") return {...section,lines:section.lines.filter(line=>!duplicateDetails.has(line))};
+    if (section.key==="knowledge") return {...section,lines:section.lines.map(line=>descriptions.get(line) ?? line)};
+    return section;
+  });
 }
