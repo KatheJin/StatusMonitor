@@ -1,5 +1,7 @@
 # Production dashboard snapshot bridge
 
+For an event-specific, offline transfer preview and the separately authorized one-shot invoker, see [On-demand diagnosis](on-demand-diagnosis.md).
+
 **Activation requires separate operator approval.** The standard dashboard command still starts the synthetic demo. A production-mode UI reads a private published file. An operator starts the database/host exporter separately. Neither component joins the monitoring Compose project.
 
 ## What is published

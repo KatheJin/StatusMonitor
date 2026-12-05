@@ -472,6 +472,7 @@ function App() {
                 <Diagnostics
                   key={query}
                   production={production}
+                  journal={!!ws?.diagnostic_journal}
                   lang={lang}
                   query={query}
                   tick={tick}

@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Chart } from "./Chart";
+import { EventDiagnosis } from "./EventDiagnosis";
 import { tr, type Lang, languages } from "./i18n";
 import {
   clock,
@@ -399,11 +400,13 @@ export function Diagnostics({
   query,
   tick,
   production,
+  journal,
 }: {
   lang: Lang;
   query: string;
   tick: number;
   production: boolean;
+  journal: boolean;
 }) {
   const t = (k: string) => tr(lang, k),
     [mode, setMode] = useState("offline"),
@@ -417,7 +420,7 @@ export function Diagnostics({
     <>
       <Panel
         title={t("reports")}
-        sub={t("noExternal")}
+        sub={t(production ? "localOnlyReport" : "noExternal")}
         action={<FileText size={20} />}
       >
         <div className="diagnose-controls">
@@ -440,6 +443,7 @@ export function Diagnostics({
           </button>
         </div>
       </Panel>
+      {production && <EventDiagnosis query={query} lang={lang} journal={journal}/>}
       {run === 0 ? (
         <Panel title={t("notRun")}>
           <p className="empty">{t("noReport")}</p>

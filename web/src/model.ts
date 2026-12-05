@@ -12,6 +12,7 @@ export type Monitor = {
   revisions: number[];
 };
 export type Meta = {
+  diagnostic_journal?: boolean;
   monitors: Monitor[];
   start: string | null;
   end: string | null;
