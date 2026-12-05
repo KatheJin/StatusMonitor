@@ -1,13 +1,13 @@
 """Local publication and reading of a single scoped production snapshot."""
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
 import sqlite3
-from tempfile import TemporaryDirectory
 from threading import Lock
 from time import monotonic, sleep
+from uuid import uuid4
 
 from dashboard.data import Snapshot
 from dashboard.service import Workspace
@@ -92,9 +92,23 @@ def read_state(root):
         return "unknown", None
 
 
+@contextmanager
+def staging_file(root, name):
+    # On Windows, mkdir(0700) substitutes a DACL granting Administrators access.
+    # A normal directory instead inherits the operator-approved destination DACL.
+    folder = root / (".stage-" + uuid4().hex)
+    folder.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+    path = folder / name
+    try:
+        yield path
+    finally:
+        for suffix in ("", "-journal", "-shm", "-wal"):
+            (folder / (name + suffix)).unlink(missing_ok=True)
+        folder.rmdir()
+
+
 def mark(root, result, at):
-    with TemporaryDirectory(dir=root) as tmp:
-        path = Path(tmp)/"state"
+    with staging_file(root, "state") as path:
         path.write_text(json.dumps({"result":result,"attempt":stamp(at)}),encoding="utf-8")
         os.replace(path,root/"refresh.json")
 
@@ -110,8 +124,7 @@ def refresh(root, build, now=None):
             return "rate_limited"
         mark(root,"refreshing",at)
         try:
-            with TemporaryDirectory(dir=root) as tmp:
-                path = Path(tmp)/"complete.db"
+            with staging_file(root, "complete.db") as path:
                 build(path)
                 snap = Snapshot(path)
                 if snap.source != "production":

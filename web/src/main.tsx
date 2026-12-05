@@ -27,7 +27,7 @@ import "@fontsource/inter/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import { languages, tr, type Lang } from "./i18n";
-import { staleSnapshot, type EventRow, type Meta, type Summary } from "./model";
+import { shiftUtc, staleSnapshot, type EventRow, type Meta, type Summary } from "./model";
 import { Notice, Overview, useData } from "./widgets";
 import {
   Diagnostics,
@@ -114,23 +114,13 @@ function App() {
     : monitor?.revisions[0];
   const end = ws?.end ? Date.parse(ws.end) : 0,
     floor = ws?.start ? Date.parse(ws.start) : 0;
+  const width = interval === "h1" ? 3600000 : interval === "h3" ? 10800000 : Infinity;
   const dates =
     interval === "custom" && custom
       ? custom
       : [
-          utc(
-            Math.max(
-              floor,
-              end -
-                (interval === "h1"
-                  ? 3600
-                  : interval === "h3"
-                    ? 10800
-                    : 7 * 86400) *
-                  1000,
-            ),
-          ),
-          utc(end),
+          ws?.end && end - width > floor ? shiftUtc(ws.end, -width) : ws?.start ?? utc(0),
+          ws?.end ?? utc(0),
         ];
   const query = new URLSearchParams({
     monitor: String(monitor?.id),
@@ -151,8 +141,8 @@ function App() {
   }
   function inspect(e: EventRow) {
     setCustom([
-      utc(Math.max(floor, Date.parse(e.at) - 60000)),
-      utc(Math.min(end, Date.parse(e.at) + 60000)),
+      Date.parse(e.at) - 60000 <= floor ? ws!.start! : shiftUtc(e.at, -60000),
+      Date.parse(e.at) + 60000 >= end ? ws!.end! : shiftUtc(e.at, 60000),
     ]);
     setInterval("custom");
     setEditing(false);
@@ -408,7 +398,7 @@ function App() {
                           setBad(true);
                           return;
                         }
-                        setCustom([utc(a), utc(b)]);
+                        setCustom([a === floor ? ws.start! : utc(a), utc(b)]);
                         setInterval("custom");
                         setEditing(false);
                         setBad(false);

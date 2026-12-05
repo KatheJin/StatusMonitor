@@ -47,6 +47,22 @@ test("isolated production reader: initial outage, stale, publish, investigation 
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(page.locator(".live-banner")).toContainText("Stale snapshot");
     await expect(page.locator(".kpis")).toContainText("4 / 5");
+    const full = page.waitForResponse((res) => res.url().includes("/summary?"));
+    await page.getByLabel("Time range").selectOption("all");
+    const fullResponse = await full;
+    expect(fullResponse.status()).toBe(200);
+    const fullSummary = (await fullResponse.json()).data;
+    expect(fullSummary.scope.start).toMatch(/\.123456\+00:00$/);
+    expect(fullSummary.scope.end).toBe(fullSummary.scope.snapshot_at);
+    expect(fullSummary.sampling.expected_slots).toBe(1440);
+    const rolling = page.waitForResponse((res) => res.url().includes("/summary?"));
+    await page.getByLabel("Time range").selectOption("h3");
+    const rollingResponse = await rolling;
+    expect(rollingResponse.status()).toBe(200);
+    const rollingSummary = (await rollingResponse.json()).data;
+    expect(rollingSummary.scope.start).toMatch(/\.123456\+00:00$/);
+    expect(rollingSummary.scope.end).toBe(fullSummary.scope.end);
+    expect(rollingSummary.sampling.expected_slots).toBe(180);
     publish("fresh");
     await page.clock.fastForward(61000);
     await expect(page.locator(".live-banner")).toContainText(

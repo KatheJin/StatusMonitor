@@ -1,3 +1,9 @@
+// Date arithmetic is millisecond-based, but the API's UTC bounds can carry microseconds.
+export function shiftUtc(value: string, milliseconds: number): string {
+  const tail = value.match(/\.\d{3}(\d+)(?:Z|[+-])/i)?.[1] ?? "";
+  return new Date(Date.parse(value) + milliseconds).toISOString().replace(/Z$/, tail + "Z");
+}
+
 export type Monitor = {
   id: number;
   name: string;
