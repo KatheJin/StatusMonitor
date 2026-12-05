@@ -65,3 +65,5 @@ Only the local account and its trusted administrators should control the release
 Run `python -m pytest`, `python -m scripts.verify_dashboard_postgres`, and the dashboard's frontend build, unit tests and Playwright suite. The database exercise creates an isolated PostgreSQL projection and sends its 503 event through an in-memory MockTransport. The browser exercise uses a disposable production-shaped snapshot and journal. Both run without provider credentials. Public screenshots show synthetic evidence only.
 
 For remote or AWS use, first design authenticated operator approval, TLS, a private snapshot channel, separate invocation identity with egress restrictions, secrets management, durable idempotency across replicas, audit retention and provider spending alerts. The local OS account and process lock currently define the trust boundary. Host metrics can use Node Exporter and Prometheus; deployment does not require a new Linux collector.
+
+For the worker runbook experiment, Dashboard history behavior and the proposed short-lived evidence pin, see the [controlled fault study](controlled-fault-evaluation.md).

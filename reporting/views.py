@@ -75,6 +75,8 @@ def project(report, lang, state=None):
     for event in corr["timeline"]:
         ref = event["anchor"]
         lines.append(f"- {event['at']} · {observation(refs[ref], tr)} [{ref}]")
+        if event.get("boundary"):
+            lines.append(tr("gap.clipped"))
         for key, ids in (("related", event["related"]), ("excluded", [x["evidence"] for x in event["excluded"]])):
             if ids:
                 lines.append(f"  {tr(key)} · " + ", ".join(ids))
@@ -172,6 +174,8 @@ def project(report, lang, state=None):
     for key, phrase in MISSING.items():
         if key != "target_logs" and (key in plan.get("missing", []) or (not plan and phrase in diagnosis.get("missing", []))):
             lines.append(tr("missing."+key))
+    if resources["host"]:
+        lines.append(tr("host.vantage"))
     if not resources["host"] or not resources["network"]:
         lines.append(tr("resources_missing"))
     archive = corr.get("host_archive", {})

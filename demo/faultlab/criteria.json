@@ -1,0 +1,7 @@
+{
+  "guard_seconds": 1.25,
+  "slow_ms": 500,
+  "delayed_commit_ms": 2500,
+  "hot_cores": 0.32,
+  "version": "fault-impact-v1"
+}

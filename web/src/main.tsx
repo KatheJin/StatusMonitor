@@ -26,6 +26,7 @@ import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
+import { EventDiagnosis, SavedDiagnoses } from "./EventDiagnosis";
 import { languages, tr, type Lang } from "./i18n";
 import { shiftUtc, staleSnapshot, type EventRow, type Meta, type Summary } from "./model";
 import { Notice, Overview, useData } from "./widgets";
@@ -97,6 +98,10 @@ function App() {
     if (env) setLastSource(env.source);
   }, [env?.source]);
   const production = (env?.source ?? lastSource) === "production";
+  const [selectedTicket,setTicket] = useState("");
+  const [previewScope,setPreviewScope] = useState("");
+  const [journalKnown,setJournalKnown] = useState(false);
+  useEffect(()=>{ if(ws) setJournalKnown(!!ws.diagnostic_journal); },[ws]);
   const [auto, setAuto] = useState(true);
   const [clockNow, setClockNow] = useState(Date.now);
   useEffect(() => {
@@ -472,7 +477,6 @@ function App() {
                 <Diagnostics
                   key={query}
                   production={production}
-                  journal={!!ws?.diagnostic_journal}
                   lang={lang}
                   query={query}
                   tick={tick}
@@ -489,6 +493,13 @@ function App() {
               </div>
             </>
           )}
+          {production && page==="diagnostics" && <>
+            {previewScope && previewScope!==query && <p role="status">{t("aiChanged")}</p>}
+            {monitor && ws && <EventDiagnosis key={query} query={query} lang={lang} journal={!!ws.diagnostic_journal}
+              onApproved={setTicket} onPreview={setPreviewScope}/>}
+            {(ws?.diagnostic_journal ?? journalKnown) && <SavedDiagnoses lang={lang} tick={tick}
+              ticket={selectedTicket} setTicket={setTicket}/>}
+          </>}
         </div>
       </main>
     </div>
