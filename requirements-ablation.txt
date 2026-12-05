@@ -1,0 +1,2 @@
+# Offline cost estimation for the frozen diagnostic study (Python 3.12).
+tiktoken==0.12.0

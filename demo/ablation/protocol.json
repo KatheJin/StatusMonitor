@@ -1,0 +1,60 @@
+{
+  "version": "diagnostic-ablation-v1",
+  "scope": "new isolated full runs only",
+  "orders": [
+    "FATEICJDBHG",
+    "GHBDJCIETAF"
+  ],
+  "timing": {
+    "baseline_seconds": 6,
+    "short_seconds": 14,
+    "long_seconds": 132,
+    "recovery_seconds": 8
+  },
+  "units": "one independent group per physical intervention; all views, arms, and stages stay paired; same host, repeated mechanisms",
+  "inclusion": "retain every scheduled episode, failed impact, missing evidence, abstention, and recovery failure; stop on unsafe runtime, never replace an episode after seeing results",
+  "evidence": "Full Task 014 blinded bundle, local aliases, grouped lossless measurement tables, seconds relative to observation window. All four arms receive identical facts. No oracle, operator times, scenario code, round/order, global IDs or manual labels.",
+  "retrieval": "One common collection of reviewed runbook cards retrieved only from visible measurements, matched as of collection. Give identical cards to both RAG arms.",
+  "relations": "Generate eligible observable patterns using fault-differential-v1 reference and audit; expose optional conditional comparisons with citations, never the injection ledger or the adjudicator key.",
+  "arms": [
+    "deterministic",
+    "vanilla",
+    "rag",
+    "constrained",
+    "constrained_rag"
+  ],
+  "additional_control": "First eligible comparison in fixed lexical check-code order; same menu as constrained RAG. Offline and independent of grader.",
+  "early_abstention": "No pre-dispatch abstention for any complete episode, including missing evidence. Give every arm an opportunity to abstain. Missing or corrupt artifacts block dispatch.",
+  "stages": [
+    "raw",
+    "semantic",
+    "published"
+  ],
+  "rubric": {
+    "unit": "One explicit observable claim, causal assertion, attribution, counterevidence opportunity or proposed check. Split compound claims. Exclude mere restatements from novel utility.",
+    "fact_error": "Unsupported/contradicted observation divided by observational claims.",
+    "causal_error": "Unjustified affirmative causal claims divided by causal claims.",
+    "scope_error": "Vantage or target misattributions divided by scoped claims.",
+    "counterevidence": "Material counterevidence preserved divided by relevant opportunities from blinded adjudication independent of the model.",
+    "actionable": "Checks naming the component, observation and feasible read-only comparison divided by suggested checks.",
+    "discriminating": "Executable checks that state opposing expected outcomes and would separate live competing explanations divided by suggested checks.",
+    "abstention": "For abstentions report appropriate / graded abstentions; additionally justified abstentions / episodes judged insufficient. No denominator yields unknown.",
+    "validity": "Record transport, parse, semantic validity, independently reviewable content, nonempty contribution, fallback and uncertain rows separately. Include all allocated episodes in intention-to-evaluate totals.",
+    "value": "Two independent readers grade raw, semantic and published outputs separately, mark supported novel actionable insights vs baseline and fixed knowledge plan, improvements, ties and regressions; never credit a raw answer for its fallback."
+  },
+  "model": "gpt-5.4-mini-2026-03-17",
+  "effort": "low",
+  "max_output_tokens": 1536,
+  "timeout_seconds": 25,
+  "retries": 0,
+  "max_wire_bytes": 100000,
+  "per_request_context_ceiling": 400000,
+  "pricing_usd_per_million": {
+    "input": 0.75,
+    "cached": 0.075,
+    "output": 4.5
+  },
+  "call_budget": 88,
+  "knowledge_date_policy": "UTC date of acquisition",
+  "before_after": "Select prespecified mechanism pairs A/B, E/T, F/G/H, I and J; publish improved, unchanged and degraded cases when present; none observed reported as such."
+}

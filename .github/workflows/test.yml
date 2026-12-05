@@ -85,7 +85,13 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: "requirements*.txt"
-      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt -r requirements-ablation.txt
+      - name: Verify the pinned public tokenizer with a synthetic request
+        env:
+          TIKTOKEN_CACHE_DIR: ${{ runner.temp }}/study-tokenizer
+        run: |
+          python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
+          python -c "from demo.ablation.prepare import tokenizer; assert tokenizer()('fixture')"
       - run: python -m pytest -q
       - name: Score frozen synthetic diagnostic cases offline
         run: python -m reporting.evaluation
