@@ -1,6 +1,38 @@
 export const languages = ["zh-CN", "ja-JP", "en-US"] as const;
 export type Lang = (typeof languages)[number];
 const labels = {
+  production: ["正式监控数据", "本番監視データ", "Production data"],
+  productionInfo: [
+    "Monitor 9 · revision 1 · 最近 24 小时的只读快照",
+    "Monitor 9・リビジョン 1・直近24時間の読み取り専用スナップショット",
+    "Read-only snapshot of Monitor 9, revision 1, over the last 24 hours",
+  ],
+  autoRefresh: [
+    "每分钟刷新界面",
+    "毎分表示を更新",
+    "Refresh view every minute",
+  ],
+  fresh: ["快照有效", "最新のスナップショット", "Current snapshot"],
+  snapshotOld: [
+    "快照已过期，请核对更新时间",
+    "スナップショットが古くなっています。更新時刻を確認してください",
+    "Stale snapshot. Check the publication time.",
+  ],
+  noSnapshot: [
+    "正式快照不可用，等待桥接程序发布",
+    "本番スナップショットを利用できません。公開を待っています",
+    "Production snapshot unavailable. Waiting for publication.",
+  ],
+  failedRefresh: [
+    "最近一次发布失败，显示上次完整快照",
+    "直近の公開に失敗したため、前回の完全なスナップショットを表示中",
+    "Publication failed. Showing the last complete snapshot.",
+  ],
+  compactHost: [
+    "每分钟保留每个指标最后一次实际观测",
+    "各指標について毎分最後に観測された値を表示します",
+    "Last actual observation per series and UTC minute",
+  ],
   neighborhoods: [
     "资源图仅显示事件附近的观测。",
     "資源グラフは事象付近の測定のみです。",

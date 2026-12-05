@@ -36,7 +36,10 @@ class Workspace:
         samples = []
         host = dict(status="not_enabled")
         deadline = monotonic() + 4
-        if self.host:
+        if self.snapshot.source=="production":
+            from dashboard.live import read_host
+            samples, host = read_host(self.snapshot,scope)
+        elif self.host:
             try:
                 samples, host = read_history(self.host, evidence, deadline=deadline)
             except (OSError, sqlite3.Error, ValueError, OverflowError):
@@ -105,13 +108,16 @@ class Workspace:
                     next=cursor_for(page[-1]) if len(events)>limit else None,omitted=corr["timeline_omitted"])
 
     async def diagnosis(self, scope, lang, mode):
+        if self.snapshot.source=="production" and mode!="offline":
+            raise ValueError("Production reports require local deterministic diagnostics.")
         report = self.collect(scope)[0]
         if mode=="mock":
             report = await diagnostic(report,"mock","local-mock",["monitor",scope.monitor,scope.revision],with_rag=True)
         appendix = enrich(report)
         view = project(report,lang)
         origins = {"demo":{"zh-CN":"合成演示数据","ja-JP":"合成デモデータ","en-US":"Synthetic demo data"},
-                   "lab":{"zh-CN":"隔离 PostgreSQL 快照","ja-JP":"分離 PostgreSQL スナップショット","en-US":"Isolated PostgreSQL snapshot"}}
+                   "lab":{"zh-CN":"隔离 PostgreSQL 快照","ja-JP":"分離 PostgreSQL スナップショット","en-US":"Isolated PostgreSQL snapshot"},
+                   "production":{"zh-CN":"正式监控快照","ja-JP":"本番監視スナップショット","en-US":"Production monitoring snapshot"}}
         view["introduction"].insert(0, origins[self.snapshot.source][lang]+" · "+self.snapshot.as_of.isoformat())
         view["sections"].append(knowledge_section(appendix,lang))
         return dict(report={**report,"dashboard_source":self.snapshot.source,"knowledge":appendix,"presentation":view},

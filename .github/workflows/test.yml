@@ -34,7 +34,7 @@ jobs:
         working-directory: web
       - run: npm run e2e
         working-directory: web
-      - name: Verify the scoped PostgreSQL bridge on a disposable container
+      - name: Verify lab and production dashboard projections on disposable PostgreSQL
         run: python -m scripts.verify_dashboard_postgres
 
   regression:

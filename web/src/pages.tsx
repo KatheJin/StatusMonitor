@@ -179,6 +179,7 @@ export function Hosts({
         />
         <div className="chart-note">
           {t("gapNote")}{" "}
+          {s.host_archive.status === "minute_samples" && t("compactHost")}
           {s.host_archive.status === "archive_event_neighborhoods" &&
             t("neighborhoods")}
         </div>
@@ -380,6 +381,14 @@ export function Events({
         )}
       </Panel>
       <Panel title={"Shadow · fixed:v1"} sub={t("fixedNote")}>
+        <Chart
+          points={s.series.map((r) => ({ at: r.at, value: r.score }))}
+          label={t("score")}
+          lang={lang}
+          unit={t("score")}
+          start={s.scope.start}
+          end={s.scope.end}
+        />
         <HistoryTable rows={s.series} lang={lang} scores />
       </Panel>
     </>
@@ -389,10 +398,12 @@ export function Diagnostics({
   lang,
   query,
   tick,
+  production,
 }: {
   lang: Lang;
   query: string;
   tick: number;
+  production: boolean;
 }) {
   const t = (k: string) => tr(lang, k),
     [mode, setMode] = useState("offline"),
@@ -420,7 +431,7 @@ export function Diagnostics({
               }}
             >
               <option value="offline">{t("localReport")}</option>
-              <option value="mock">{t("mock")}</option>
+              {!production && <option value="mock">{t("mock")}</option>}
             </select>
           </label>
           <button className="accent" onClick={() => setRun(run + 1)}>
@@ -595,7 +606,7 @@ export function Settings({
       </Panel>
       <Panel title={t("configured")}>
         {[
-          [Database, "source", t(source === "demo" ? "demoInfo" : "labInfo")],
+          [Database, "source", t(source + "Info")],
           [
             MonitorIcon,
             "host",

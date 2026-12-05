@@ -80,7 +80,7 @@ The PostgreSQL 16 rehearsal creates and removes one RAM-backed disposable contai
 
 ## Next authorization decisions
 
-1. **Production snapshots.** Approve the precise database and cluster, read-only role and column grants, Shadow read policy, Monitor/revision, retention, refresh frequency and protected destination. Rehearse authorized and unauthorized rows, export cost and freshness on an isolated copy first. Switch atomically to a newly verified snapshot. Keep audit records outside the web root.
+1. **Production snapshots.** The [production bridge and approval runbook](production-dashboard.md) covers the isolated rehearsal, the 9/1 scope, atomic publication, UI freshness and least-privilege provisioning. Production activation requires separate authorization.
 2. **Network visibility.** Approve each target and independent control, vantage, cadence, time budget and rollback procedure. Preserve the current host writer until a scheduled handover, then validate timestamps and resource cost. A healthy internal service cannot establish WAN reachability.
 3. **AWS.** Start with a private snapshot reader and protected storage. Require identity, TLS, scope authorization, rate limits, audit and cost controls before any shared deployment. A separately approved, narrowly scoped collector can push minimized host snapshots. Keep Windows files and database credentials out of the web tier.
 4. **Future mutations.** Require per-action authorization and an explicit confirmation including the target, revision and effect, plus CSRF protection, audit and independent acceptance before enabling monitor changes or manual probes.
