@@ -14,6 +14,7 @@ from reporting.active_network import VERSION, now, perform
 from reporting.host_monitor import writer_lock
 from reporting.local_network import local_file
 from reporting.network_path import vantage
+from reporting import proxy_paths
 
 STAGES = ("resources", "route", "icmp", "dns", "target", "control", "summary")
 FILES = {"network.db", "network.db-journal", "network.writer.lock"}
@@ -25,8 +26,9 @@ class Busy(RuntimeError):
 
 
 class Runs:
-    def __init__(self, path, profile, execute):
+    def __init__(self, path, profile, execute, policy):
         self.path, self.profile, self.execute = path, profile, execute
+        self.policy = policy
         self.lock = Lock()
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.spent = False
@@ -48,7 +50,8 @@ class Runs:
                 raise ValueError("Unexpected archive")
             db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
 
-    def start(self):
+    def start(self, path="standard"):
+        plan = self.policy.plan(path)
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             latest = db.execute("SELECT state,epoch FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
@@ -56,28 +59,33 @@ class Runs:
             if self.spent or latest and (latest["state"] == "running" or epoch-latest["epoch"] < 60):
                 raise Busy()
             key = uuid4().hex
-            db.execute("INSERT INTO runs VALUES (?,?,?,?,?,'running','{}')", (key, self.profile, vantage(), now(), epoch))
+            db.execute("INSERT INTO runs VALUES (?,?,?,?,?,'running','{}')", (key, plan, vantage(), now(), epoch))
             db.execute("DELETE FROM runs WHERE rowid NOT IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT 20)")
             db.commit()
-            if self.profile == "internet-once":
+            if self.profile in {"internet-once","path-once"}:
                 self.spent = True
             try:
-                self.pool.submit(self._run, key)
+                self.pool.submit(self._run, key, plan)
             except RuntimeError:
                 db.execute("UPDATE runs SET state='interrupted' WHERE id=?", (key,))
                 db.commit()
                 raise
             return key
 
-    def _run(self, key):
+    def _run(self, key, plan):
         results = {}
         def save(stage, data):
             results[stage] = {**data, "evidence_id": f"{key}/{stage}"}
             with self.db() as db:
                 db.execute("UPDATE runs SET evidence=? WHERE id=?", (json.dumps(results, allow_nan=False), key))
         try:
-            self.execute(self.profile, save)
-            state = "completed" if tuple(results) == STAGES else "incomplete"
+            if "/" in plan:
+                proxy_paths.perform(self.policy, plan, save)
+                expected = proxy_paths.stages(plan)
+            else:
+                self.execute(self.profile, save)
+                expected = STAGES
+            state = "completed" if tuple(results) == expected else "incomplete"
         except Exception:
             # No automatic replay. Earlier completed stages remain available.
             state = "incomplete"
@@ -88,7 +96,8 @@ class Runs:
         with self.db() as db:
             rows = [dict(row) for row in db.execute("SELECT id,profile,started,state FROM runs ORDER BY rowid DESC LIMIT 20")]
             remaining = db.execute("SELECT max(epoch) FROM runs").fetchone()[0]
-        return dict(version=VERSION, profile=self.profile, stages=STAGES, items=rows,
+        return dict(version=VERSION, profile=self.profile, stages=STAGES, items=rows, choices=self.policy.choices(),
+                    endpoints=list(self.policy.endpoints),
                     available_after=(remaining + 60 if remaining is not None else 0), spent=self.spent)
 
     def report(self, key):
@@ -97,18 +106,20 @@ class Runs:
         if not row:
             raise LookupError()
         return dict(version=VERSION, id=key, profile=row["profile"], started=row["started"], state=row["state"],
+                    stages=proxy_paths.stages(row["profile"]) if "/" in row["profile"] else STAGES,
                     vantage=row["observer"], evidence=json.loads(row["evidence"]))
 
 
 @contextmanager
-def sessions(directory, profile, *, execute=perform):
-    if profile not in {"lab", "gateway", "internet-once"}:
+def sessions(directory, profile, *, execute=perform, endpoints=(), allow_system=False):
+    if profile not in {"lab", "gateway", "internet-once", "path-once"}:
         raise ValueError("Unknown profile")
+    policy = proxy_paths.Policy(profile, tuple(endpoints), allow_system)
     root = Path(directory)
     local_file(root / "network.db")
     root = private_root(root, create=not root.exists(), allowed_files=FILES)
     with writer_lock(root / "network"):
-        runs = Runs(root / "network.db", profile, execute)
+        runs = Runs(root / "network.db", profile, execute, policy)
         try:
             runs.setup()
             yield runs

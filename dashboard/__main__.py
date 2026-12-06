@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port",type=int,default=8765)
-    parser.add_argument("--network-mode", choices=("lab", "gateway", "internet-once"), help="Enable active diagnostics only in a separate development instance.")
+    parser.add_argument("--network-mode", choices=("lab", "gateway", "internet-once", "path-once"), help="Enable active diagnostics only in a separate development instance.")
+    parser.add_argument("--network-proxy", action="append", default=[], help="Approved local http:// or socks5h://127.0.0.1:PORT, without credentials")
+    parser.add_argument("--allow-system-path", action="store_true", help="Explicitly allow a proxy-free path through OS routing in path-once mode")
     parser.add_argument("--network-state", type=Path, help="Private local directory for active run history")
     parser.add_argument("--dev-assets", action="store_true", help="Use the separate development build for demo browser tests")
     parser.add_argument("--diagnostics-dir",type=Path,help="Initialized private approval journal (optional)")
@@ -27,6 +29,12 @@ def main():
     parser.add_argument("--host-archive",type=Path,help="Frozen host archive for the isolated workspace")
     parser.add_argument("--path-archive",nargs=3,action="append",metavar=("MONITOR","REVISION","FILE"),default=[])
     args = parser.parse_args()
+    if args.network_proxy or args.allow_system_path or args.network_mode == "path-once":
+        from reporting.proxy_paths import Policy
+        try:
+            Policy(args.network_mode, tuple(args.network_proxy), args.allow_system_path)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.dev_assets and args.production_dir:
         parser.error("Development assets require a separate development workspace.")
     dist = ROOT / "web" / ("dist-network" if args.network_mode or args.dev_assets else "dist")
@@ -79,7 +87,8 @@ def main():
             from dashboard.network_runs import sessions
             parent = Path(os.environ.get("LOCALAPPDATA") or Path.home())
             directory = args.network_state or parent / "StatusMonitor-network-diagnostics"
-            network = cleanup.enter_context(sessions(directory, args.network_mode))
+            network = cleanup.enter_context(sessions(directory, args.network_mode, endpoints=args.network_proxy,
+                                                    allow_system=args.allow_system_path))
         app = create_app(workspace, port=args.port, dist=dist, journal=journal, network=network)
         uvicorn.run(app,host="127.0.0.1",port=args.port,proxy_headers=False,access_log=False,
                     limit_concurrency=16,timeout_keep_alive=3)

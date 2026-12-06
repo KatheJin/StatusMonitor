@@ -22,6 +22,32 @@ Only the operator starting the process can choose a profile. Opening a historic 
 | `lab` | 127.0.0.1 on Windows | Two separately bound ephemeral HTTP services owned by this run. One HEAD to each numeric loopback address. OS DNS and TLS are unmeasured. |
 | `gateway` | The unique active RFC 1918 IPv4 default next hop on Windows | Same two loopback HTTP services. This profile lets the operator check the local gateway without testing public endpoints. |
 | `internet-once` | Same private gateway rule | One IPv4 OS resolver operation each for `one.one.one.one.` and `dns.google.`. For each eligible answer, send one HTTPS HEAD to `/` on port 443, using the first public unicast IPv4 answer, certificate verification and the original TLS/HTTP hostname. One run per explicit launch. |
+| `path-once` | None | One HEAD per fixed public hostname per selected path. Only paths explicitly enabled at startup appear in the browser. One submission per launch. |
+
+### Choose a path on 8770
+
+In **Test path**, choose **Inspect settings only** to read connection metadata without sending probes. **OS route**, **HTTP proxy tunnel** and **SOCKS5** in lab mode address the same disposable service. **Compare approved paths** runs the selected comparison in a fixed order (OS route first if enabled). Each path has its own outcome. A failed proxy attempt cannot trigger a direct connection. Standard staged tests and saved reports from earlier versions remain available.
+
+**What can be established.** Windows reports the current user's manual proxy, PAC and auto-detect flags, WinHTTP default configuration, the current preferred IPv4 default route, connected native VPN profile count and candidate tunnel interface indices/link states. The collector never follows a PAC URL, inspects subscriptions, enumerates credentials or probes discovered listeners. A missing API/provider result stays unknown. Third-party policy, browser extensions, PAC decisions, split tunnels and destination-specific routes can differ. A profile, interface or listener alone cannot identify an application's path. [Windows per-user settings](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpgetieproxyconfigforcurrentuser) · [WinHTTP default configuration](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpgetdefaultproxyconfiguration)
+
+| Path | Target resolution | What the measurements establish |
+| --- | --- | --- |
+| OS route | Numeric loopback in the lab. For public targets, one OS IPv4 lookup per name followed by a pinned eligible IPv4 connection. | curl uses no application proxy or PAC. OS routing and VPN policy still apply. |
+| HTTP proxy | HTTP CONNECT carries the target name to the approved loopback proxy. | On a successful transfer, the connected peer address **and port** matched the approved endpoint and CONNECT succeeded. |
+| SOCKS5 | SOCKS5 hostname mode (`socks5h`) sends the name to the approved proxy. | A successful transfer matched the specified TCP peer. The proxy's resolver, upstream IP, egress and internal timings remain unknown. |
+
+The isolated proxies accept a single connection for one owned target. Both map the lab name `fixture.invalid` to its ephemeral local service. For proxied measurements the report publishes total duration; target DNS/TCP/TLS phase durations are unknown. A refused local port, rejected HTTP tunnel, unsuccessful SOCKS negotiation, timeout, TLS error and missing tool/peer evidence have distinct meanings. A timeout does not locate the failing hop. Certificate verification remains enabled. [curl proxy and resolver options](https://curl.se/docs/manpage.html)
+
+**Proposed first public trial, requiring separate authorization.** Confirm one numeric unauthenticated loopback proxy endpoint and its protocol with the operator. For example, in a dedicated development launch after approval:
+
+```powershell
+$proxyPort = Read-Host 'Approved local HTTP CONNECT port'
+python -m dashboard --port 8770 --network-mode path-once --network-proxy "http://127.0.0.1:$proxyPort"
+```
+
+For SOCKS5 use `socks5h://127.0.0.1:PORT`. Select the single approved path and press **Start test** once. Budget: zero Echo, zero local target lookups, up to two proxy connections and two HTTPS HEAD requests (one each to `one.one.one.one:443/` and `dns.google:443/`), 3 s connection timeout and 5 s transfer limit per target. No automatic retry, redirect or response-body download. The proxy receives the requested hostname and port, determines the upstream address and can see connection metadata. Each target can observe the proxy's egress IP and ordinary HTTPS HEAD request. Proxy-side wire queries, certificate infrastructure and upstream policy are outside the observer's control. Requiring verified public IPv4 pinning is incompatible with delegated DNS; in that case leave this trial disabled.
+
+Proxy-only startup denies direct mode, arbitrary browser addresses and a second start. A direct comparison requires separate operator authorization and the additional `--allow-system-path` startup switch. Enabling two paths makes the explicit comparison budget four HEAD attempts; three paths makes it six. Restore `--network-mode lab` after a public trial.
 
 For a live trial, obtain separate authorization for the exact profile, host, destinations and one run before launching `--network-mode internet-once`. A missing or out-of-scope resolver answer skips that HTTPS request. Targets, ports, DNS servers, proxies and command arguments cannot be supplied in browser requests. The diagnostic client does not follow redirects, send cookies, upload content, download a test file or change network settings. DNS operators can observe the names, and HTTPS endpoints can observe the source public IP, handshake, hostname, method, path and ordinary curl headers. The configured OS resolver can use caches or perform implementation-dependent wire transactions; OS certificate validation can involve its own trust infrastructure.
 
@@ -49,4 +75,6 @@ The browser suite exercises real loopback HEAD requests, progress, persisted his
 
 The [example screen](images/dashboard/active-network-synthetic.png) uses a synthetic DNS failure and healthy control. To test while the production Dashboard uses an older build, build `web/dist-network` and set `DASHBOARD_TEST_DEV_ASSETS=1` before running the Playwright suite.
 
-A later AWS observer can publish the same versioned stage records with its own authenticated observer ID, approved target IDs, path type, clock quality and independent request budget. Compare two vantages for the same target and overlapping UTC interval, keeping each one's missing evidence. VPN, proxy or VPS routing requires explicit path identity and authorization before collecting or comparing it. This release has no remote executor, inbound agent or AWS infrastructure.
+**Remote observer contract.** Path runs identify `observer-path-v1` in the environment stage. The run supplies the observation location and run ID. Each path stage has a stable evidence ID; each target observation carries target alias, scope, path, HEAD method, UTC start/end, DNS responsibility and result, HTTP status, measurement quality, millisecond timings and (where measured) proxy-peer verification. Null timings remain unknown. The summary compares outcomes for each target separately. Equivalent responses cannot establish equal performance or identical egress. Comparisons are sequential, so conditions can change between observations.
+
+A future EC2 adapter can produce this shape, with an authenticated observer identity, approved alias mapping, clock uncertainty and its own request budget. Join by target alias and overlapping UTC interval, retain each vantage and distinguish cloud egress from the Windows path. No AWS account access or remote executor is needed for local measurements.
