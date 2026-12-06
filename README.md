@@ -633,6 +633,8 @@ Use the [continuous evidence guide](docs/continuous-evidence.md) to retain Windo
 correlate historical HTTP events and run the resumable, budgeted synthetic evaluation suite.
 The [network and host observability guide](docs/network-host-observability.md) covers independent path probes,
 process and interface counters, isolated acceptance and the read contract for a future dashboard.
+Run `python -m reporting.local_network --minutes 5` to inspect recent physical interface readings
+and optionally compare archived target and control probes from the same observation point.
 Add `--knowledge` to a local report to show cited runbook checks alongside its evidence.
 The [runbook guide](docs/local-runbooks.md) covers scope, citations and offline retrieval evaluation.
 Use `python -m reporting --synthetic-case overlap --provider mock --rag --lang en-US`

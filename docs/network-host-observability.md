@@ -16,6 +16,28 @@ The monitoring Worker records the result of its own HTTP request. An optional ob
 
 Counter decreases invalidate the derived rate for that interval. Long intervals, wall-clock discontinuities, inaccessible processes and PID reuse yield explicit quality states. Each counter preserves its measurement time. The archive reader restricts evidence to the report snapshot and never fills a missing interval. The Windows providers are documented in [Win32_Process](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process), [Get-NetAdapterStatistics](https://learn.microsoft.com/en-us/powershell/module/netadapter/get-netadapterstatistics) and [Find-NetRoute](https://learn.microsoft.com/en-us/powershell/module/nettcpip/find-netroute).
 
+## Diagnose a local network symptom from archived observations
+
+From the checkout with the project Python environment active, run this command near the time of the symptom:
+
+```powershell
+python -m reporting.local_network --minutes 5
+```
+
+The command reads the existing Windows host archive used by `reporting.host_monitor`. It takes one snapshot per source, prints the UTC window and exits. It requires no database login, API service or probe configuration. Use `--lang ja-JP` or `--lang en-US` for Japanese or English text, and `--format json` for the language-independent `local-network-diagnostics-v1` contract. Keep exported reports private.
+
+For a past symptom, supply an ISO 8601 end time with an explicit offset. To inspect an existing authorized observer archive, supply its configured Monitor and revision as well. Example for the disposable lab:
+
+```powershell
+python -m reporting.local_network --at 2026-12-04T10:15:00Z --minutes 5 --path-history .\lab-path.db --monitor 1 --revision 1 --format json
+```
+
+* The window includes its start and excludes its end. Only measurements observed by the end can enter the report. Choose 1–15 minutes. Each reader has a three-second query deadline and a two-second SQLite lock timeout. If the host archive exceeds the bounded reader's record limit, shorten the window.
+* Each physical interface has its own pseudonym, latest reading per counter, source time, quality and evidence ID. A recent measured zero, a counter reset, a stale measurement and an uncollected counter have different meanings. An omitted counter has no observation in the window. The host archive's sample/gap metadata describes the collector's CPU heartbeat.
+* Traffic share uses the same interface, direction and timestamp: bytes per second × 8 / nominal bits per second. The report flags 80% or higher when the link is up. Establishing a service impact also requires latency or queue evidence from the relevant path. A disconnected secondary adapter can coexist with a working primary adapter.
+* Host readings remain current for 30 seconds relative to the requested end. A path attempt remains current for 120 seconds. Each role retains its outcome counts for the entire selected window. Comparisons additionally require the two latest qualifying results to be within ten seconds of each other. The report shows the vantage, zone and same-attempt DNS, TCP, TLS, first-byte wait and elapsed time when available. An archive containing a Docker-local success only establishes the result for that path. A missing independent control leaves the wider network state unknown.
+* A missing default archive or an empty period produces an explicit no-evidence result. An explicitly requested unreadable file, scope mismatch or oversized period exits with code 2 and preserves usable evidence from the other source. Normal reports exit 0 even when a measured path failed. Inputs are trusted local archives. The CLI accepts no probe destinations and starts no collector.
+
 ## Run an isolated observer
 
 Create a private plan outside the checkout for a disposable service you control. Use the Monitor/revision whose symptoms you intend to compare. The example expects an existing local service that handles HEAD.
