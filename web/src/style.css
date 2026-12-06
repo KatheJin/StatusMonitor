@@ -9,6 +9,25 @@
   --line: #dce4e7;
   --teal: #087c70;
 }
+.net-console { max-width: 1080px; }
+.net-launch, .net-history label, .net-verdict h3 { display:flex; align-items:center; gap:12px; }
+.net-launch { background:#e9f4f1; border:1px solid #bedad2; border-radius:12px; padding:22px; justify-content:space-between; }
+.net-launch svg, .net-verdict svg, .net-stages > li > svg { color:var(--teal); vertical-align:middle; }
+.net-launch strong { margin-left:10px; font-size:17px; }
+.net-launch p, .net-verdict p { line-height:1.65; margin:8px 0 0; max-width:68ch; }
+.net-launch .net-primary { background:#116c60; color:white; flex-shrink:0; border-color:#116c60; }
+.net-primary svg { color:white; }
+.net-history { margin:20px 0; }
+.net-console h2 { font-size:18px; }
+.net-console h2 small { font-size:12px; color:var(--muted); margin-left:8px; }
+.net-stages { padding:0; list-style:none; background:white; border:1px solid var(--line); border-radius:10px; }
+.net-stages li { display:flex; gap:12px; padding:14px 18px; }
+.net-stages li + li { border-top:1px solid var(--line); }
+.net-stages h3 { margin:0 0 6px; font-size:14px; }
+.net-values { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); font-size:13px; }
+.net-console pre { max-height:320px; overflow:auto; font-size:12px; }
+.net-verdict { margin-top:20px; border-left:3px solid var(--teal); padding:0 14px; }
+@media (max-width:650px) { .net-launch { align-items:flex-start; flex-direction:column; } .net-history label { flex-wrap:wrap; } }
 * {
   box-sizing: border-box;
 }

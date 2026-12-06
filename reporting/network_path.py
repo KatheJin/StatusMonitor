@@ -132,23 +132,35 @@ def interpret(url, rc, raw):
     return outcome, status or None, known, items[-2:]
 
 
-def measure(endpoint, map_route=False):
+def measure(endpoint, map_route=False, *, resolved_ipv4=None):
     started = datetime.now(timezone.utc)
     empty = dict(outcome=None,status=None,timings=dict.fromkeys(STAGES),adapter=None,reason="unavailable")
     try:
         tool = shutil.which("curl.exe" if sys.platform=="win32" else "curl")
         if tool is None:
             raise OSError()
+        pin = []
+        if resolved_ipv4 is not None:
+            ip = ipaddress.IPv4Address(resolved_ipv4)
+            url = urlsplit(endpoint["url"])
+            if (endpoint.get("zone") != "external" or url.scheme != "https" or not ip.is_global
+                    or ip.is_multicast or ip.is_reserved):
+                raise ValueError("Invalid external path")
+            pin = ["--resolve", f"{url.hostname}:{url.port or 443}:{ip}"]
         result = subprocess.run([tool,"--disable","--silent","--globoff","--noproxy","*","--proto","=http,https",
                                  "--http1.1","--head","--connect-timeout","3","--max-time","5","--output",os.devnull,
-                                 "--write-out","|".join("%{"+k+"}" for k in FIELDS),"--url",endpoint["url"]],
+                                 "--write-out","|".join("%{"+k+"}" for k in FIELDS),*pin,"--url",endpoint["url"]],
                                 timeout=7,capture_output=True,
                                 env={k:os.environ[k] for k in ("PATH","SystemRoot","WINDIR","TMP","TEMP","LANG") if k in os.environ})
         end = datetime.now(timezone.utc)
         outcome, status, timings, (local,remote) = interpret(endpoint["url"],result.returncode,result.stdout)
+        if pin:
+            # Host lookup was measured separately. The curl cache lookup is not DNS latency.
+            timings["dns_ms"] = None
         # A split DNS name can resolve locally. Do not publish that connection
         # as evidence of an external path even if its HTTP response succeeded.
-        if remote and endpoint.get("zone") == "external" and not ipaddress.ip_address(remote).is_global:
+        wrong_pin = pin and ((not remote and status is not None) or remote and ipaddress.ip_address(remote) != ip)
+        if wrong_pin or (remote and endpoint.get("zone") == "external" and not ipaddress.ip_address(remote).is_global):
             sample = {**empty, "reason": "scope_mismatch"}
         else:
             adapter = physical_route(local,remote) if map_route else None

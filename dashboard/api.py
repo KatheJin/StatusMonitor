@@ -18,11 +18,13 @@ LANG = Literal["zh-CN","ja-JP","en-US"]
 BASE = "/api/dashboard/v1"
 
 
-def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None):
+def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None, network=None):
     from dashboard.live import Live
     from dashboard.diagnostic_evidence import Changed, MODEL, Selection, prepare
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
     live = isinstance(workspace, Live)
+    if network is not None and (live or journal is not None):
+        raise ValueError("Active probes require a separate development dashboard.")
     if journal is not None and not live:
         raise ValueError("Only the production snapshot supports a diagnostic journal.")
     budget_lock = Lock()
@@ -45,6 +47,8 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                "timeline":{"monitor","revision","start","end","cursor","limit","as_of"},
                "diagnosis":{"monitor","revision","start","end","lang","mode","as_of"}}
     selection_keys = {"monitor","revision","start","end","as_of","event"}
+    if network is not None:
+        allowed.update({"network-start": set(), "network-history": set(), "network-run": {"id"}})
     if live:
         allowed.update({"ai-preview":selection_keys, "ai-approve":selection_keys | {"ticket"},
                         "ai-history":set(), "ai-result":{"ticket","lang"}})
@@ -63,7 +67,11 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         if approve and (req.headers.get("origin")!=origin or req.headers.get("x-dashboard-approval")!="one-request"
                         or req.headers.get("content-length")!="0" or "transfer-encoding" in req.headers):
             return error(403,"confirmation_required")
-        if req.method not in {"GET","HEAD"} and not approve:
+        start = network is not None and req.method == "POST" and req.url.path == BASE+"/network-start"
+        if start and (req.headers.get("origin") != origin or req.headers.get("x-network-action") != "start-once"
+                      or req.headers.get("content-length") != "0" or "transfer-encoding" in req.headers):
+            return error(403,"confirmation_required")
+        if req.method not in {"GET","HEAD"} and not (approve or start):
             return error(405,"read_only")
         if len(req.scope["query_string"])>1024:
             return error(400,"invalid_query")
@@ -77,7 +85,7 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
             if (set(req.query_params)-allowed[name] or
                 len(req.query_params.multi_items())!=len(req.query_params)):
                 return error(400,"invalid_query")
-        if api and ((live and not allow_read()) or not slots.acquire(blocking=False)):
+        if api and (((live or network is not None) and not allow_read()) or not slots.acquire(blocking=False)):
             return error(429,"busy")
         try:
             res = await call_next(req)
@@ -129,11 +137,29 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                         host_enabled=False,read_only=True,bridge=workspace.freshness(),diagnostic_journal=journal is not None))
         s = ws.snapshot
         return envelope(ws,dict(monitors=s.monitors,start=s.start.isoformat(),end=s.end.isoformat(),
-                             host_enabled=s.host_enabled or ws.host is not None,read_only=True,
+                             host_enabled=s.host_enabled or ws.host is not None,read_only=True,active_network=network is not None,
                              bridge=workspace.freshness(s) if live else None, diagnostic_journal=journal is not None))
 
     def selected(monitor:int,revision:int,start:str,end:str,as_of:str,event:str):
         return prepare(workspace,Selection(monitor,revision,start,end,as_of,event),diagnostic_model or MODEL).preview
+
+    if network is not None:
+        from dashboard.network_runs import Busy
+
+        @app.post(BASE+"/network-start", status_code=202)
+        def network_start():
+            try:
+                return {"id": network.start()}
+            except Busy:
+                raise HTTPException(429, "run_limit") from None
+
+        app.get(BASE+"/network-history")(network.history)
+
+        @app.get(BASE+"/network-run")
+        def network_report(id: str):
+            if len(id) != 32 or any(c not in "0123456789abcdef" for c in id):
+                raise ValueError("Invalid run identity")
+            return network.report(id)
 
     if live:
         app.get(BASE+"/ai-preview")(selected)

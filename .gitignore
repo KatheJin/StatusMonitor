@@ -20,5 +20,6 @@ checks.jsonl
 /model-artifacts/
 /web/node_modules/
 /web/dist/
+/web/dist-network/
 /web/test-results/
 /web/playwright-report/

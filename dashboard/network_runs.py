@@ -1,0 +1,116 @@
+"""Single-writer private history for explicit diagnostic runs, independent of dashboard snapshots."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+import json
+from pathlib import Path
+import sqlite3
+from threading import Lock
+import time
+from uuid import uuid4
+
+from dashboard.diagnostic_journal import private_root
+from reporting.active_network import VERSION, now, perform
+from reporting.host_monitor import writer_lock
+from reporting.local_network import local_file
+from reporting.network_path import vantage
+
+STAGES = ("resources", "route", "icmp", "dns", "target", "control", "summary")
+FILES = {"network.db", "network.db-journal", "network.writer.lock"}
+APP_ID = 0x534D4E44
+
+
+class Busy(RuntimeError):
+    pass
+
+
+class Runs:
+    def __init__(self, path, profile, execute):
+        self.path, self.profile, self.execute = path, profile, execute
+        self.lock = Lock()
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.spent = False
+
+    @contextmanager
+    def db(self):
+        with closing(sqlite3.connect(self.path, timeout=1)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA trusted_schema=OFF")
+            yield db
+
+    def setup(self):
+        with self.db() as db:
+            if db.execute("PRAGMA application_id").fetchone()[0] == 0 and not db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+                db.execute(f"PRAGMA application_id={APP_ID}")
+                db.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, profile TEXT, observer TEXT, started TEXT, epoch REAL, "
+                           "state TEXT, evidence TEXT)")
+            if db.execute("PRAGMA application_id").fetchone()[0] != APP_ID:
+                raise ValueError("Unexpected archive")
+            db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
+
+    def start(self):
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            latest = db.execute("SELECT state,epoch FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
+            epoch = time.time()
+            if self.spent or latest and (latest["state"] == "running" or epoch-latest["epoch"] < 60):
+                raise Busy()
+            key = uuid4().hex
+            db.execute("INSERT INTO runs VALUES (?,?,?,?,?,'running','{}')", (key, self.profile, vantage(), now(), epoch))
+            db.execute("DELETE FROM runs WHERE rowid NOT IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT 20)")
+            db.commit()
+            if self.profile == "internet-once":
+                self.spent = True
+            try:
+                self.pool.submit(self._run, key)
+            except RuntimeError:
+                db.execute("UPDATE runs SET state='interrupted' WHERE id=?", (key,))
+                db.commit()
+                raise
+            return key
+
+    def _run(self, key):
+        results = {}
+        def save(stage, data):
+            results[stage] = {**data, "evidence_id": f"{key}/{stage}"}
+            with self.db() as db:
+                db.execute("UPDATE runs SET evidence=? WHERE id=?", (json.dumps(results, allow_nan=False), key))
+        try:
+            self.execute(self.profile, save)
+            state = "completed" if tuple(results) == STAGES else "incomplete"
+        except Exception:
+            # No automatic replay. Earlier completed stages remain available.
+            state = "incomplete"
+        with self.db() as db:
+            db.execute("UPDATE runs SET state=? WHERE id=?", (state, key))
+
+    def history(self):
+        with self.db() as db:
+            rows = [dict(row) for row in db.execute("SELECT id,profile,started,state FROM runs ORDER BY rowid DESC LIMIT 20")]
+            remaining = db.execute("SELECT max(epoch) FROM runs").fetchone()[0]
+        return dict(version=VERSION, profile=self.profile, stages=STAGES, items=rows,
+                    available_after=(remaining + 60 if remaining is not None else 0), spent=self.spent)
+
+    def report(self, key):
+        with self.db() as db:
+            row = db.execute("SELECT id,profile,observer,started,state,evidence FROM runs WHERE id=?", (key,)).fetchone()
+        if not row:
+            raise LookupError()
+        return dict(version=VERSION, id=key, profile=row["profile"], started=row["started"], state=row["state"],
+                    vantage=row["observer"], evidence=json.loads(row["evidence"]))
+
+
+@contextmanager
+def sessions(directory, profile, *, execute=perform):
+    if profile not in {"lab", "gateway", "internet-once"}:
+        raise ValueError("Unknown profile")
+    root = Path(directory)
+    local_file(root / "network.db")
+    root = private_root(root, create=not root.exists(), allowed_files=FILES)
+    with writer_lock(root / "network"):
+        runs = Runs(root / "network.db", profile, execute)
+        try:
+            runs.setup()
+            yield runs
+        finally:
+            runs.pool.shutdown(wait=True)

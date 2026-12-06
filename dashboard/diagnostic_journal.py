@@ -14,7 +14,7 @@ TTL = 120
 LIMIT = 256
 
 
-def private_root(path, create=False):
+def private_root(path, create=False, *, allowed_files=frozenset({"runs.db", "runs.db-journal", "invoker.writer.lock"})):
     path = Path(path).absolute()
     if (path.resolve() != path or any((p/".git").exists() for p in (path, *path.parents))
             or any(p.is_symlink() or (os.name == "nt" and p.is_junction()) for p in (path,*path.parents))):
@@ -51,7 +51,7 @@ foreach($acl in @($d)+@([IO.Directory]::GetFiles($p) | ForEach-Object {[IO.File]
     elif path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
         raise ValueError("Journal needs owner-only permissions.")
     for f in path.iterdir():
-        if (f.name not in {"runs.db","runs.db-journal","invoker.writer.lock"} or not f.is_file()
+        if (f.name not in allowed_files or not f.is_file()
                 or f.is_symlink() or f.stat().st_nlink != 1):
             raise ValueError("Unexpected journal file.")
     return path

@@ -1,7 +1,7 @@
 """Short, no-egress acceptance inside the disposable path-observer container."""
-from contextlib import closing, contextmanager
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import math
 import os
@@ -17,33 +17,9 @@ import time
 
 from reporting import network_path as path
 from reporting.local_network import diagnose
+from reporting.network_fixture import Fixture, service
+from reporting.active_network import resolve_a
 from reporting.path_history import comparisons, read_paths
-
-
-class Fixture(BaseHTTPRequestHandler):
-    def do_HEAD(self):
-        time.sleep({"/slow":0.55,"/timeout":5.3}.get(self.path,0))
-        self.send_response(503 if self.path=="/down" else 200)
-        self.end_headers()
-
-    do_GET = do_HEAD
-
-    def log_message(self, *args):
-        pass
-
-
-@contextmanager
-def service(context=None):
-    with ThreadingHTTPServer(("127.0.0.1",0),Fixture) as srv:
-        if context:
-            srv.socket=context.wrap_socket(srv.socket,server_side=True)
-        thread=threading.Thread(target=srv.serve_forever,daemon=True)
-        thread.start()
-        try:
-            yield f"{'https' if context else 'http'}://127.0.0.1:{srv.server_port}"
-        finally:
-            srv.shutdown()
-            thread.join()
 
 
 def checker_benchmark(url):
@@ -83,7 +59,8 @@ def main():
     if (path.vantage()!="docker" or len(Path("/proc/net/dev").read_text().splitlines())!=3
             or "nameserver 127.0.0.1" not in Path("/etc/resolv.conf").read_text()):
         raise RuntimeError("Requires an isolated --network none container and loopback resolver.")
-    with tempfile.TemporaryDirectory() as tmp, service() as url:
+    assert resolve_a("no-record.invalid.")["outcome"] in {"name_not_found", "resolver_failure", "resolver_timeout"}
+    with tempfile.TemporaryDirectory() as tmp, service(concurrent=True) as url:
         root=Path(tmp)
         key,cert=root/"key.pem",root/"cert.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=fixture",

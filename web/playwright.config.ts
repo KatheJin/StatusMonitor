@@ -12,7 +12,8 @@ export default defineConfig({
     channel: process.platform === "win32" ? "msedge" : undefined,
   },
   webServer: {
-    command: '"' + executable + '" -m dashboard --port ' + port,
+    command: '"' + executable + '" -m dashboard --port ' + port +
+      (process.env.DASHBOARD_TEST_DEV_ASSETS === "1" ? " --dev-assets" : ""),
     cwd: "..",
     url: "http://127.0.0.1:" + port,
     reuseExistingServer: false,

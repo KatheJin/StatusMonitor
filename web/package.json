@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "build:network": "tsc --noEmit && vite build --outDir dist-network",
     "typecheck": "tsc --noEmit",
     "test": "vitest run src",
     "e2e": "playwright test"

@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--network-mode", choices=("lab", "gateway", "internet-once"), help="Enable active diagnostics only in a separate development instance.")
+    parser.add_argument("--network-state", type=Path, help="Private local directory for active run history")
+    parser.add_argument("--dev-assets", action="store_true", help="Use the separate development build for demo browser tests")
     parser.add_argument("--diagnostics-dir",type=Path,help="Initialized private approval journal (optional)")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--lab-snapshot",type=Path)
@@ -24,6 +27,14 @@ def main():
     parser.add_argument("--host-archive",type=Path,help="Frozen host archive for the isolated workspace")
     parser.add_argument("--path-archive",nargs=3,action="append",metavar=("MONITOR","REVISION","FILE"),default=[])
     args = parser.parse_args()
+    if args.dev_assets and args.production_dir:
+        parser.error("Development assets require a separate development workspace.")
+    dist = ROOT / "web" / ("dist-network" if args.network_mode or args.dev_assets else "dist")
+    if args.network_mode and (args.production_dir or args.lab_snapshot or args.diagnostics_dir or
+                              args.host_archive or args.path_archive or args.port in {8765, 8766, 8767}):
+        parser.error("Use a dedicated development port and workspace for active diagnostics.")
+    if args.network_state and not args.network_mode:
+        parser.error("Network history requires an explicit network mode.")
     if args.production_dir and "OPENAI_API_KEY" in os.environ:
         parser.error("Use a credential-free shell for the production dashboard.")
     journal = None
@@ -34,7 +45,7 @@ def main():
         if args.diagnostics_dir.resolve() == args.production_dir.resolve():
             parser.error("Use separate snapshot and journal directories.")
         journal = Journal(args.diagnostics_dir)
-    if not 1024<=args.port<=65535 or not (ROOT/"web/dist/index.html").is_file():
+    if not 1024<=args.port<=65535 or not (dist/"index.html").is_file():
         parser.error("Build web/ first and select an unprivileged port.")
     with ExitStack() as cleanup:
         if args.production_dir:
@@ -63,7 +74,13 @@ def main():
             path,host,paths = populate(directory)
             snap = Snapshot(path)
             workspace = Workspace(snap,host,paths)
-        app = create_app(workspace,port=args.port,dist=ROOT/"web/dist",journal=journal)
+        network = None
+        if args.network_mode:
+            from dashboard.network_runs import sessions
+            parent = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+            directory = args.network_state or parent / "StatusMonitor-network-diagnostics"
+            network = cleanup.enter_context(sessions(directory, args.network_mode))
+        app = create_app(workspace, port=args.port, dist=dist, journal=journal, network=network)
         uvicorn.run(app,host="127.0.0.1",port=args.port,proxy_headers=False,access_log=False,
                     limit_concurrency=16,timeout_keep_alive=3)
 
