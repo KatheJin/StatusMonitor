@@ -1,6 +1,21 @@
 # Only the active IPv4 default route. Tied routes remain ambiguous.
-param([ValidateSet('route','echo')][string]$Mode, [string]$Address)
+param([ValidateSet('route','echo','vpn')][string]$Mode, [string]$Address)
 $ErrorActionPreference = 'Stop'
+if ($Mode -eq 'vpn') {
+    $row = @{ adapters=$null; connected_profiles=$null }
+    try {
+        # Interface names are used only for local classification. Export indices and state.
+        $row.adapters = @(Get-NetAdapter | Where-Object {
+            ($_.Name + ' ' + $_.InterfaceDescription) -match 'VPN|Wintun|WireGuard|TAP-Windows|Tailscale|Tunnel|AnyConnect'
+        } | Select-Object -First 16 | ForEach-Object { @{ index=[int]$_.ifIndex; up=($_.Status -eq 'Up') } })
+    } catch {}
+    try {
+        $profiles = @(Get-VpnConnection) + @(Get-VpnConnection -AllUserConnection)
+        $row.connected_profiles = @($profiles | Where-Object ConnectionStatus -eq 'Connected').Count
+    } catch {}
+    $row | ConvertTo-Json -Depth 4 -Compress
+    return
+}
 if ($Mode -eq 'echo') {
     $ip = [ipaddress]::Parse($Address)
     $ping = [Net.NetworkInformation.Ping]::new()

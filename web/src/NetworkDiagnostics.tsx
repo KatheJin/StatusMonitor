@@ -12,8 +12,10 @@ import {
 } from "lucide-react";
 import { languages, tr, type Lang } from "./i18n";
 import { numeric } from "./model";
+import { PathDetails, pathWords, type PathEvidence } from "./NetworkPaths";
 
 const words: Record<string, [string, string, string]> = {
+  ...pathWords,
   lab: ["回环实验", "ループバック試験", "Loopback lab"],
   public: ["单次公网检测", "外部への単発診断", "Single internet test"],
   gatewayScope: [
@@ -149,11 +151,13 @@ type HistoryData = {
   profile: string;
   items: Row[];
   stages: string[];
+  choices?: string[];
+  endpoints?: string[];
   available_after: number;
   spent: boolean;
 };
 type Metric = { value: number | null; unit: string; quality: string };
-type Sample = {
+type Sample = PathEvidence & {
   quality?: string;
   scope?: string;
   readings?: Record<string, Metric>;
@@ -173,10 +177,17 @@ type Sample = {
   code?: string;
   observed_utc: string;
 };
-type Run = Row & { vantage: string; evidence: Record<string, Sample> };
+type Run = Row & {
+  vantage: string;
+  evidence: Record<string, Sample>;
+  stages?: string[];
+};
 
 function stageIcon(key: string, r?: Sample) {
   if (!r) return Clock3;
+  if (r.samples?.some((s) => s.quality !== "observed")) return CircleHelp;
+  if (r.samples?.some((s) => !["http_ok", "http_redirect"].includes(s.outcome)))
+    return TriangleAlert;
   if (
     (r.outcome &&
       [
@@ -230,6 +241,13 @@ export function NetworkDiagnostics({
     [error, setError] = useState(false),
     [clock, setClock] = useState(Date.now);
   const sending = useRef(false);
+  const [choice, setChoice] = useState("");
+  const choices = history?.choices ?? ["standard"];
+  const path = choices.includes(choice)
+    ? choice
+    : choices.includes("standard")
+      ? "standard"
+      : "";
   const t = (key: string) =>
     words[key]?.[languages.indexOf(lang)] ?? tr(lang, key);
   useEffect(() => {
@@ -273,7 +291,11 @@ export function NetworkDiagnostics({
     setBusy(true);
     setError(false);
     try {
-      const result = await request<{ id: string }>("start", "POST");
+      const result = await request<{ id: string }>(
+        "start" +
+          (path === "standard" ? "" : "?path=" + encodeURIComponent(path)),
+        "POST",
+      );
       setSelected(result.id);
       setRefresh((v) => v + 1);
     } catch {
@@ -284,15 +306,39 @@ export function NetworkDiagnostics({
     }
   }
   const mode =
-    history?.profile === "internet-once"
-      ? "public"
-      : history?.profile === "gateway"
-        ? "gateway"
-        : "lab";
+    history?.profile === "path-once"
+      ? "pathLive"
+      : history?.profile === "internet-once"
+        ? "public"
+        : history?.profile === "gateway"
+          ? "gateway"
+          : "lab";
   const active = history?.items[0]?.state === "running";
   const wait = !!history && history.available_after * 1000 > clock;
   const e = run?.evidence ?? {},
     code = e.summary?.code ?? "insufficient";
+  const stages = run?.stages ?? history?.stages ?? [];
+  const pathRun = run?.profile.includes("/");
+  const savedPath = pathRun ? run?.profile.split("/")[1].split("+") : [];
+  const gw = e.icmp;
+  const headline =
+    run?.profile === "gateway"
+      ? gw?.quality !== "ok" || !gw.attempts || gw.replies == null
+        ? "gateway_unknown"
+        : gw.replies === gw.attempts
+          ? "gateway_all"
+          : gw.replies
+            ? "gateway_some"
+            : gw.unreachable
+              ? "gateway_unreachable"
+              : "no_echo"
+      : code === "both_responded" && run?.profile !== "internet-once"
+        ? "both_local"
+        : code;
+  const selectedKinds =
+    path === "compare"
+      ? choices.filter((k) => ["system", "http", "socks5h"].includes(k))
+      : [path];
   const advice = Object.values(e.dns?.targets ?? {}).some((r) =>
     ["name_not_found", "resolver_failure", "resolver_timeout"].includes(
       r.outcome,
@@ -312,6 +358,8 @@ export function NetworkDiagnostics({
     return numeric(m.value) + " " + m.unit;
   };
   function detail(key: string, r: Sample) {
+    if (key === "environment" || r.samples)
+      return <PathDetails stage={key} r={r} t={t} />;
     if (key === "resources")
       return (
         <>
@@ -394,11 +442,55 @@ export function NetworkDiagnostics({
         <div>
           <Route size={21} />
           <strong>{history ? t(mode) : t("loading")}</strong>
-          {history && <p>{t(mode + "Scope")}</p>}
+          {history &&
+            choices.length > 0 &&
+            (choices.length > 1 || !choices.includes("standard")) && (
+              <label className="net-path-choice">
+                {t("choose_path")}{" "}
+                <select
+                  value={path}
+                  onChange={(ev) => setChoice(ev.target.value)}
+                >
+                  {!choices.includes("standard") && <option value="">—</option>}
+                  {choices.map((k) => (
+                    <option key={k} value={k}>
+                      {t(k)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          {history && (
+            <p>
+              {path === "inspect"
+                ? t("env_limit")
+                : t(
+                    mode === "lab" && path !== "standard"
+                      ? "pathLab"
+                      : mode + "Scope",
+                  )}
+            </p>
+          )}
+          {path !== "standard" && path !== "inspect" && (
+            <>
+              {selectedKinds.includes("system") && <p>{t("system_hint")}</p>}
+              {selectedKinds.some((k) => k === "http" || k === "socks5h") && (
+                <p>{t("proxy_hint")}</p>
+              )}
+              {path === "compare" && <p>{selectedKinds.map(t).join(" · ")}</p>}
+              {history?.endpoints
+                ?.filter((p) => selectedKinds.includes(p.split(":")[0]))
+                .map((p) => (
+                  <code key={p}>{p} </code>
+                ))}
+            </>
+          )}
         </div>
         <button
           className="net-primary"
-          disabled={!history || busy || active || wait || history.spent}
+          disabled={
+            !history || !path || busy || active || wait || history.spent
+          }
           onClick={start}
         >
           <Play size={16} />
@@ -438,12 +530,22 @@ export function NetworkDiagnostics({
           <h2>
             {t("progress")}{" "}
             <small>
-              {Object.keys(e).length} / {history?.stages.length} ·{" "}
-              {t(run.state)}
+              {Object.keys(e).length} / {stages.length} · {t(run.state)}
             </small>
           </h2>
+          <p>
+            {t("recorded_path")} ·{" "}
+            {t(
+              run.profile.startsWith("path-once/")
+                ? "pathLive"
+                : run.profile === "internet-once"
+                  ? "public"
+                  : run.profile.split("/")[0],
+            )}{" "}
+            {savedPath?.map(t).join(" · ")}
+          </p>
           <ol className="net-stages">
-            {history?.stages
+            {stages
               .filter((k) => k !== "summary")
               .map((k) => {
                 const Icon = stageIcon(k, e[k]);
@@ -472,18 +574,22 @@ export function NetworkDiagnostics({
                 <CircleDot size={16} />
                 {t("next")}
               </h3>
-              <p>{t(advice)}</p>
+              <p>
+                {t(
+                  pathRun
+                    ? code === "env_limit"
+                      ? "env_limit"
+                      : code === "path_responded"
+                        ? "advice_ok"
+                        : "advice_path"
+                    : advice,
+                )}
+              </p>
               <h3>
                 <ShieldCheck size={16} />
                 {t("headline")}
               </h3>
-              <p>
-                {t(
-                  code === "both_responded" && run.profile !== "internet-once"
-                    ? "both_local"
-                    : code,
-                )}
-              </p>
+              <p>{t(headline)}</p>
             </div>
           )}
         </>

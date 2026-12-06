@@ -14,11 +14,15 @@ import sys
 import tempfile
 import threading
 import time
+from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from reporting import network_path as path
 from reporting.local_network import diagnose
 from reporting.network_fixture import Fixture, service
 from reporting.active_network import resolve_a
+from reporting.proxy_fixture import proxy_service
+from reporting.proxy_paths import probe
 from reporting.path_history import comparisons, read_paths
 
 
@@ -64,7 +68,7 @@ def main():
         root=Path(tmp)
         key,cert=root/"key.pem",root/"cert.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=fixture",
-                        "-addext","subjectAltName=IP:127.0.0.1","-keyout",str(key),"-out",str(cert)],
+                        "-addext","subjectAltName=IP:127.0.0.1,DNS:fixture.invalid","-keyout",str(key),"-out",str(cert)],
                        check=True,capture_output=True,timeout=10)
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cert,key)
@@ -83,6 +87,18 @@ def main():
                 "--url",secure],capture_output=True,check=True,timeout=7)
             outcome,_,positive,_=path.interpret(secure,proc.returncode,proc.stdout)
             assert outcome=="http_ok" and positive["tls_ms"] is not None
+            # Verify the identical proxy path with the default trust store, then a fixture-only CA.
+            target = f"https://fixture.invalid:{urlsplit(secure).port}/"
+            real_run = subprocess.run
+            def fixture_ca(args, **kwargs):
+                return real_run([*args[:2], "--cacert", str(cert), *args[2:]], **kwargs)
+            for scheme in ("http", "socks5h"):
+                with proxy_service(scheme, secure) as proxy:
+                    denied = probe("fixture", target, "loopback", scheme, proxy)
+                    assert denied["outcome"] == "tls_failure" and denied["status"] is None
+                with proxy_service(scheme, secure) as proxy, patch.object(subprocess, "run", fixture_ca):
+                    ok = probe("fixture", target, "loopback", scheme, proxy)
+                    assert ok["outcome"] == "http_ok" and ok["proxy_peer"] and ok["status"] == 200
         plan=dict(version=path.VERSION,monitor=1,revision=1,vantage="docker",endpoints={"target":{"zone":"loopback","url":url}})
         config=root/"plan.json"
         config.write_text(json.dumps(plan))

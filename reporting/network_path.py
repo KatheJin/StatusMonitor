@@ -132,7 +132,7 @@ def interpret(url, rc, raw):
     return outcome, status or None, known, items[-2:]
 
 
-def measure(endpoint, map_route=False, *, resolved_ipv4=None):
+def measure(endpoint, map_route=False, *, resolved_ipv4=None, proxy=None):
     started = datetime.now(timezone.utc)
     empty = dict(outcome=None,status=None,timings=dict.fromkeys(STAGES),adapter=None,reason="unavailable")
     try:
@@ -147,20 +147,53 @@ def measure(endpoint, map_route=False, *, resolved_ipv4=None):
                     or ip.is_multicast or ip.is_reserved):
                 raise ValueError("Invalid external path")
             pin = ["--resolve", f"{url.hostname}:{url.port or 443}:{ip}"]
-        result = subprocess.run([tool,"--disable","--silent","--globoff","--noproxy","*","--proto","=http,https",
+        proxy_args = ["--noproxy", "*"]
+        fields = FIELDS
+        if proxy is not None:
+            from reporting.proxy_paths import proxy_endpoint
+            scheme, port = proxy_endpoint(proxy)
+            if pin:
+                raise ValueError("Proxy owns target resolution")
+            proxy_args = ["--noproxy", "", "--proxy", proxy]
+            if scheme == "http":
+                proxy_args.append("--proxytunnel")
+            fields = (*FIELDS, "remote_port", "http_connect")
+        result = subprocess.run([tool,"--disable","--silent","--globoff",*proxy_args,"--proto","=http,https",
                                  "--http1.1","--head","--connect-timeout","3","--max-time","5","--output",os.devnull,
-                                 "--write-out","|".join("%{"+k+"}" for k in FIELDS),*pin,"--url",endpoint["url"]],
+                                 "--write-out","|".join("%{"+k+"}" for k in fields),*pin,"--url",endpoint["url"]],
                                 timeout=7,capture_output=True,
                                 env={k:os.environ[k] for k in ("PATH","SystemRoot","WINDIR","TMP","TEMP","LANG") if k in os.environ})
         end = datetime.now(timezone.utc)
-        outcome, status, timings, (local,remote) = interpret(endpoint["url"],result.returncode,result.stdout)
+        raw = result.stdout
+        if proxy is not None:
+            raw, remote_port, connect_code = raw.rsplit(b"|", 2)
+        outcome, status, timings, (local,remote) = interpret(endpoint["url"],result.returncode,raw)
         if pin:
             # Host lookup was measured separately. The curl cache lookup is not DNS latency.
             timings["dns_ms"] = None
         # A split DNS name can resolve locally. Do not publish that connection
         # as evidence of an external path even if its HTTP response succeeded.
         wrong_pin = pin and ((not remote and status is not None) or remote and ipaddress.ip_address(remote) != ip)
-        if wrong_pin or (remote and endpoint.get("zone") == "external" and not ipaddress.ip_address(remote).is_global):
+        if proxy is not None:
+            peer = remote == "127.0.0.1" and int(remote_port) == port
+            rc = result.returncode
+            # Only the local transport peer and total time can be attributed here.
+            timings = {k: timings[k] if k == "elapsed_ms" else None for k in STAGES}
+            if (remote and not peer) or (rc == 0 and not peer):
+                sample = {**empty, "reason": "peer_unverified"}
+            else:
+                if scheme == "http" and int(connect_code) >= 300:
+                    outcome = "proxy_rejected"
+                elif rc == 7:
+                    outcome = "proxy_connect_failed"
+                elif rc in {5, 97}:
+                    outcome = "proxy_negotiation_failed"
+                elif rc == 0 and scheme == "http" and not 200 <= int(connect_code) < 300:
+                    outcome = None
+                origin_status = status if rc == 0 and outcome in {"http_ok", "http_redirect", "http_status_error"} else None
+                sample = dict(outcome=outcome, status=origin_status,
+                              timings=timings, adapter=None, proxy_peer=peer, reason=None if outcome else "unavailable")
+        elif wrong_pin or (remote and endpoint.get("zone") == "external" and not ipaddress.ip_address(remote).is_global):
             sample = {**empty, "reason": "scope_mismatch"}
         else:
             adapter = physical_route(local,remote) if map_route else None

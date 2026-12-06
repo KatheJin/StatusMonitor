@@ -48,7 +48,7 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                "diagnosis":{"monitor","revision","start","end","lang","mode","as_of"}}
     selection_keys = {"monitor","revision","start","end","as_of","event"}
     if network is not None:
-        allowed.update({"network-start": set(), "network-history": set(), "network-run": {"id"}})
+        allowed.update({"network-start": {"path"}, "network-history": set(), "network-run": {"id"}})
     if live:
         allowed.update({"ai-preview":selection_keys, "ai-approve":selection_keys | {"ticket"},
                         "ai-history":set(), "ai-result":{"ticket","lang"}})
@@ -147,9 +147,9 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         from dashboard.network_runs import Busy
 
         @app.post(BASE+"/network-start", status_code=202)
-        def network_start():
+        def network_start(path: str = "standard"):
             try:
-                return {"id": network.start()}
+                return {"id": network.start(path)}
             except Busy:
                 raise HTTPException(429, "run_limit") from None
 
