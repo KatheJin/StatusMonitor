@@ -16,6 +16,7 @@ import threading
 import time
 
 from reporting import network_path as path
+from reporting.local_network import diagnose
 from reporting.path_history import comparisons, read_paths
 
 
@@ -159,6 +160,10 @@ def pair():
             pair = {r: e["latest"]["outcome"] for r, e in view["endpoints"].items()}
             assert pair == {"target": expected, "control": "http_ok"}
             assert [f["code"] for f in comparisons([view])] == ["target_failed_control_ok"]
+            report = diagnose(end=now, minutes=1, path=p, monitor=1, revision=1)
+            assert report["next_check"]["code"] == expected
+            assert report["comparisons"] == comparisons([view])
+            assert report["host"]["status"] == "not_supplied"
             print(json.dumps(pair), flush=True)
 
 
