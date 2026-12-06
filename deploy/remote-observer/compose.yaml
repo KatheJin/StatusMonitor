@@ -1,0 +1,44 @@
+x-node: &node
+  image: ${SM_PATH_LAB_IMAGE:-sm-path-observer:task012}
+  pull_policy: never
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  mem_limit: 160m
+  cpus: 0.5
+  pids_limit: 40
+  tmpfs: ["/tmp:size=8m,mode=1777"]
+  volumes:
+    - ../../reporting:/opt/observer/reporting:ro
+    - ../../app:/opt/observer/app:ro
+    - ./lab-policy.json:/opt/observer/policy.json:ro
+  entrypoint: [sleep, "300"]
+
+services:
+  fixture:
+    <<: *node
+    volumes:
+      - ../../reporting:/opt/observer/reporting:ro
+      - ../../scripts/verify_network_observer.py:/opt/observer/fixture.py:ro
+      - ../../app:/opt/observer/app:ro
+    entrypoint: [python, /opt/observer/fixture.py, --serve-fixture]
+    networks:
+      default: {aliases: [path-fixture]}
+      remote_path: {aliases: [path-fixture, path-split]}
+    healthcheck:
+      test: [CMD, curl, --disable, --fail, --silent, --noproxy, "*", --head, --max-time, "1", "http://127.0.0.1:8080/ok"]
+      interval: 2s
+      timeout: 2s
+      retries: 8
+  local:
+    <<: *node
+    networks: [default]
+    extra_hosts: ["path-split:127.0.0.1"]
+  remote:
+    <<: *node
+    networks: [remote_path]
+
+networks:
+  default: {internal: true}
+  remote_path: {internal: true}
