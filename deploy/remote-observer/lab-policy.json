@@ -1,0 +1,12 @@
+{
+  "version": "remote-observer-v1",
+  "scope": "lab",
+  "clock_error_ms": 0,
+  "targets": {
+    "healthy": "http://path-fixture:8080/ok",
+    "slow": "http://path-fixture:8080/slow",
+    "unavailable": "http://path-fixture:8080/down",
+    "timeout": "http://path-fixture:8080/timeout",
+    "split": "http://path-split:8080/ok"
+  }
+}

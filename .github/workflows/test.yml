@@ -200,5 +200,9 @@ jobs:
           project="sm-path-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           trap 'docker compose -p "$project" -f deploy/path-lab.compose.yaml down' EXIT
           docker compose -p "$project" -f deploy/path-lab.compose.yaml up --abort-on-container-exit --exit-code-from probe
+      - name: Verify paired remote observer receipts without public egress
+        env:
+          SM_PATH_LAB_IMAGE: sm-path-ci
+        run: python -m scripts.verify_remote_observer
       - name: Rehearse scoped production identity, permissions, outage and bounded replay
         run: python -m scripts.verify_shadow_readiness
