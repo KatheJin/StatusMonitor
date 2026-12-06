@@ -40,6 +40,8 @@ python -m reporting.local_network --at 2026-12-04T10:15:00Z --minutes 5 --path-h
 
 ## Run an isolated observer
 
+For a one-click local run and browsable history, see the [active diagnostics Dashboard](active-network-diagnostics.md).
+
 Create a private plan outside the checkout for a disposable service you control. Use the Monitor/revision whose symptoms you intend to compare. The example expects an existing local service that handles HEAD.
 
 ```json

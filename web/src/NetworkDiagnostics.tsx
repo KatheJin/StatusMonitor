@@ -1,0 +1,493 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  CircleDot,
+  CircleHelp,
+  Clock3,
+  History,
+  Play,
+  Route,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
+import { languages, tr, type Lang } from "./i18n";
+import { numeric } from "./model";
+
+const words: Record<string, [string, string, string]> = {
+  lab: ["回环实验", "ループバック試験", "Loopback lab"],
+  public: ["单次公网检测", "外部への単発診断", "Single internet test"],
+  gatewayScope: [
+    "向当前唯一的私网默认网关发最多 3 个 Echo；两个 HTTP 测试服务都位于本机。",
+    "現在の一意なプライベートゲートウェイに最大3回 Echo を送り、HTTP は端末内の2つの試験先を使用します。",
+    "Up to three echoes to the unique private default gateway. Both HTTP fixtures run on this device.",
+  ],
+  labScope: [
+    "读取本机资源和默认路由，仅向回环地址发送 ICMP 和两次 HTTP HEAD。网关、系统 DNS 和公网 TLS 留待授权检测。",
+    "端末の資源と既定経路を読み、ループバックのみで ICMP と2回の HTTP HEAD を試します。ゲートウェイ、システム DNS、外部 TLS は別途承認が必要です。",
+    "Reads host counters and the default route. ICMP and two HTTP HEAD requests stay on loopback. Gateway, system DNS and public TLS require a separately approved run.",
+  ],
+  publicScope: [
+    "向已识别的私网网关发最多 3 个 Echo，通过系统解析器分别查询 one.one.one.one 和 dns.google，各发一次 HTTPS HEAD /。此进程仅限一轮。",
+    "特定したプライベートゲートウェイへ最大3回の Echo を送ります。システムで one.one.one.one と dns.google を名前解決し、各1回 HTTPS HEAD / を送信します。この起動につき1回限りです。",
+    "Up to three echoes to the identified private gateway. Resolve one.one.one.one and dns.google through the OS, then one HTTPS HEAD / each. One run per launch.",
+  ],
+  run: ["开始检测", "診断を開始", "Start test"],
+  running: ["检测中", "実行中", "Running"],
+  wait: ["稍后可再次检测", "再実行までお待ちください", "Cooldown"],
+  spent: ["本次授权已使用", "今回の許可は使用済み", "Run budget used"],
+  history: ["检测历史", "診断履歴", "Test history"],
+  empty: [
+    "还没有检测记录。",
+    "診断履歴はまだありません。",
+    "No tests recorded yet.",
+  ],
+  progress: ["检测进度", "診断の進捗", "Test progress"],
+  resources: ["设备资源", "端末の資源", "Device resources"],
+  route: ["默认路由", "既定経路", "Default route"],
+  icmp: ["Echo 应答", "Echo 応答", "Echo replies"],
+  dns: ["名称解析", "名前解決", "Name resolution"],
+  summary: ["结论", "まとめ", "Conclusion"],
+  completed: ["已完成", "完了", "Completed"],
+  interrupted: ["检测中断", "診断中断", "Interrupted"],
+  incomplete: ["检测未完成", "一部未完了", "Incomplete"],
+  pending: ["待检测", "待機中", "Pending"],
+  details: ["测量值与证据", "測定値と観測記録", "Measurements and evidence"],
+  next: ["建议核查", "次の確認", "Next check"],
+  headline: ["一句话结论", "ひと言でまとめると", "In one sentence"],
+  both_local: [
+    "两个本机测试端点都已响应，公网状态仍未知。",
+    "ローカルの試験先は両方とも応答しました。インターネットの状態は不明です。",
+    "Both local fixtures responded. Internet reachability is still unknown.",
+  ],
+  both_responded: [
+    "本次两个端点都返回了成功或重定向状态。",
+    "今回の両接続先は成功またはリダイレクトを返しました。",
+    "Both endpoints returned success or a redirect in this test.",
+  ],
+  different_results: [
+    "一个端点已响应，另一个未取得成功结果，影响范围有待核实。",
+    "一方は応答しましたが、他方の成功は確認できず、影響範囲は未確定です。",
+    "One endpoint responded. The other lacks a successful result, so the affected scope remains open.",
+  ],
+  check_paths: [
+    "检测记录了失败，请按端点和失败阶段排查。",
+    "失敗を観測しました。接続先と失敗段階ごとに確認してください。",
+    "A path failed in this test. Inspect the endpoint and stage involved.",
+  ],
+  insufficient: [
+    "现有证据不足以确定网络状态。",
+    "観測が足りず、ネットワーク状態を判断できません。",
+    "There is insufficient evidence to determine network state.",
+  ],
+  advice_ok: [
+    "若问题仍在，请比较故障发生时同一应用、位置和路径的记录。",
+    "症状が続く場合は、発生時の同じアプリ・地点・経路の記録を照合してください。",
+    "If symptoms persist, compare the affected application's path at the time of the symptom.",
+  ],
+  advice_dns: [
+    "先核对该名称在同一观测位置的解析记录，再解释后续连接结果。",
+    "後続の接続を判断する前に、同じ地点での名前解決記録を確認してください。",
+    "Check resolver records for that name from the same vantage before interpreting downstream stages.",
+  ],
+  advice_path: [
+    "对照两个端点的 TCP、TLS 和 HTTP 结果，并核对同时间的目标或代理日志。",
+    "両接続先の TCP・TLS・HTTP を比較し、同時刻の接続先やプロキシの記録を確認してください。",
+    "Compare TCP, TLS and HTTP for each endpoint with target or proxy records from the same time.",
+  ],
+  advice_missing: [
+    "核对所选范围以及未测或缺失的阶段，再决定是否需要另行授权。",
+    "試験範囲と未計測の段階を確認し、追加の許可が必要か判断してください。",
+    "Review the test scope and missing stages before authorizing another observation.",
+  ],
+  error: [
+    "无法完成操作，请刷新核对历史后再试。",
+    "操作を完了できません。更新して履歴を確認してください。",
+    "Operation unavailable. Refresh and check history before trying again.",
+  ],
+  not_tested: ["本模式未测试", "このモードは未計測", "Not tested in this mode"],
+  unavailable: ["缺少证据", "観測なし", "Evidence unavailable"],
+  interface: ["接口索引", "インターフェイス番号", "Interface index"],
+  gateway: ["网关", "ゲートウェイ", "Gateway"],
+  loopback: ["本机回环", "ループバック", "Loopback"],
+  replies: ["应答 / 尝试", "応答 / 試行", "Replies / attempts"],
+  loss: ["未获 Echo 应答", "Echo 応答なし", "Echo non-reply"],
+  rtt: ["往返中位数", "往復時間の中央値", "Median RTT"],
+  no_echo: [
+    "未收到 Echo 应答。ICMP 可能被过滤，单凭此项无法判断断网。",
+    "Echo の応答はありません。ICMP が制限される場合もあり、回線断とは断定できません。",
+    "No echo reply. ICMP may be filtered; connectivity remains uncertain.",
+  ],
+  icmp_unreachable: [
+    "收到明确的不可达状态。",
+    "到達不能の状態が返りました。",
+    "An explicit unreachable status was returned.",
+  ],
+  ambiguous: [
+    "存在多条同优先级路由",
+    "同じ優先度の経路が複数あります",
+    "Multiple equally preferred routes",
+  ],
+  out_of_scope: ["超出测试范围", "試験範囲外", "Outside test scope"],
+  resolved: ["已解析", "解決済み", "Resolved"],
+  name_not_found: ["名称未找到", "名前が見つかりません", "Name not found"],
+  resolver_failure: [
+    "解析器未能完成查询",
+    "リゾルバーの応答を確認できません",
+    "Resolver failed",
+  ],
+  resolver_timeout: ["解析超时", "名前解決がタイムアウト", "Resolver timeout"],
+  scope_mismatch: [
+    "解析地址不在授权范围",
+    "解決先が許可範囲外",
+    "Resolved address outside approved scope",
+  ],
+  physical: ["物理接口", "物理インターフェイス", "Physical interface"],
+};
+
+type Row = { id: string; profile: string; started: string; state: string };
+type HistoryData = {
+  profile: string;
+  items: Row[];
+  stages: string[];
+  available_after: number;
+  spent: boolean;
+};
+type Metric = { value: number | null; unit: string; quality: string };
+type Sample = {
+  quality?: string;
+  scope?: string;
+  readings?: Record<string, Metric>;
+  interfaces?: Record<string, { measurements: Record<string, Metric> }>;
+  interface_index?: number;
+  gateway?: string;
+  replies?: number;
+  attempts?: number;
+  echo_loss_pct?: number | null;
+  median_rtt_ms?: number | null;
+  unreachable?: number;
+  targets?: Record<string, { outcome: string; elapsed_ms: number | null }>;
+  outcome?: string;
+  target?: string;
+  status?: number | null;
+  timings?: Record<string, number | null>;
+  code?: string;
+  observed_utc: string;
+};
+type Run = Row & { vantage: string; evidence: Record<string, Sample> };
+
+function stageIcon(key: string, r?: Sample) {
+  if (!r) return Clock3;
+  if (
+    (r.outcome &&
+      [
+        "tcp_failure",
+        "tls_failure",
+        "http_status_error",
+        "request_timeout",
+        "dns_failure",
+        "protocol_error",
+      ].includes(r.outcome)) ||
+    (key === "icmp" &&
+      (r.unreachable || (r.replies === 0 && r.quality === "ok")))
+  )
+    return TriangleAlert;
+  if (
+    (r.quality && !["ok", "observed"].includes(r.quality)) ||
+    (key === "dns" &&
+      Object.values(r.targets ?? {}).some((v) => v.outcome !== "resolved"))
+  )
+    return CircleHelp;
+  return Check;
+}
+
+async function request<T>(path: string, method = "GET"): Promise<T> {
+  const headers: Record<string, string> = {
+    "X-Dashboard-Client": "dashboard-v1",
+  };
+  if (method === "POST") headers["X-Network-Action"] = "start-once";
+  const res = await fetch("/api/dashboard/v1/network-" + path, {
+    method,
+    headers,
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error("request");
+  return res.json();
+}
+
+export function NetworkDiagnostics({
+  lang,
+  tick,
+}: {
+  lang: Lang;
+  tick: number;
+}) {
+  const [history, setHistory] = useState<HistoryData>(),
+    [run, setRun] = useState<Run>();
+  const [selected, setSelected] = useState(""),
+    [refresh, setRefresh] = useState(0);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(false),
+    [clock, setClock] = useState(Date.now);
+  const sending = useRef(false);
+  const t = (key: string) =>
+    words[key]?.[languages.indexOf(lang)] ?? tr(lang, key);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const h = await request<HistoryData>("history");
+        const id = selected || h.items[0]?.id;
+        const result = id
+          ? await request<Run>("run?id=" + encodeURIComponent(id))
+          : undefined;
+        if (!alive) return;
+        setHistory(h);
+        setRun(result);
+        setClock(Date.now());
+        setError(false);
+        if (
+          h.items[0]?.state === "running" ||
+          (!h.spent && h.available_after * 1000 > Date.now())
+        )
+          timer = setTimeout(
+            load,
+            h.items[0]?.state === "running"
+              ? 1500
+              : Math.min(60000, h.available_after * 1000 - Date.now() + 100),
+          );
+      } catch {
+        if (alive) setError(true);
+      }
+    }
+    void load();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [selected, refresh, tick]);
+  async function start() {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError(false);
+    try {
+      const result = await request<{ id: string }>("start", "POST");
+      setSelected(result.id);
+      setRefresh((v) => v + 1);
+    } catch {
+      setError(true);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  const mode =
+    history?.profile === "internet-once"
+      ? "public"
+      : history?.profile === "gateway"
+        ? "gateway"
+        : "lab";
+  const active = history?.items[0]?.state === "running";
+  const wait = !!history && history.available_after * 1000 > clock;
+  const e = run?.evidence ?? {},
+    code = e.summary?.code ?? "insufficient";
+  const advice = Object.values(e.dns?.targets ?? {}).some((r) =>
+    ["name_not_found", "resolver_failure", "resolver_timeout"].includes(
+      r.outcome,
+    ),
+  )
+    ? "advice_dns"
+    : code === "both_responded"
+      ? "advice_ok"
+      : code === "insufficient"
+        ? "advice_missing"
+        : "advice_path";
+  const metric = (m: Metric) => {
+    if (m.value == null) return t(m.quality);
+    if (m.unit === "B") return numeric(m.value / 2 ** 30, 2) + " GiB";
+    if (m.unit === "B/s" && m.value >= 1024)
+      return numeric(m.value / 1024, 1) + " KiB/s";
+    return numeric(m.value) + " " + m.unit;
+  };
+  function detail(key: string, r: Sample) {
+    if (key === "resources")
+      return (
+        <>
+          {!Object.keys(r.readings ?? {}).length && t(r.quality ?? "missing")}
+          {Object.entries(r.readings ?? {}).map(([k, m]) => (
+            <span key={k}>
+              {t(k)} <b>{metric(m)}</b>
+            </span>
+          ))}
+          {Object.entries(r.interfaces ?? {}).map(([nic, i]) => (
+            <span key={nic}>
+              {t("physical")} <code>{nic}</code> ·{" "}
+              {["rx", "tx"]
+                .map(
+                  (k) =>
+                    t(k) +
+                    " " +
+                    (i.measurements[k] ? metric(i.measurements[k]) : "—"),
+                )
+                .join(" / ")}
+            </span>
+          ))}
+        </>
+      );
+    if (key === "route")
+      return r.gateway ? (
+        <span>
+          {t("interface")} {r.interface_index} · {t("gateway")}{" "}
+          <b>{r.gateway}</b>
+        </span>
+      ) : (
+        t(r.quality ?? "missing")
+      );
+    if (key === "icmp")
+      return (
+        <>
+          <span>
+            {t(r.scope ?? "gateway")} · {t("replies")}{" "}
+            <b>
+              {r.replies ?? "—"} / {r.attempts ?? "—"}
+            </b>
+          </span>
+          <span>
+            {t("loss")} {numeric(r.echo_loss_pct)} % · {t("rtt")}{" "}
+            {numeric(r.median_rtt_ms)} ms
+          </span>
+          {r.unreachable
+            ? t("icmp_unreachable")
+            : r.replies === 0
+              ? t("no_echo")
+              : t(r.quality ?? "missing")}
+        </>
+      );
+    if (key === "dns")
+      return Object.entries(r.targets ?? {}).map(([id, v]) => (
+        <span key={id}>
+          {t(id)} · {t(v.outcome)}{" "}
+          {v.elapsed_ms != null && numeric(v.elapsed_ms) + " ms"}
+        </span>
+      ));
+    return (
+      <>
+        <span>
+          {t(r.target ?? key)} ·{" "}
+          <b>
+            {t(r.outcome ?? "missing")} {r.status ?? ""}
+          </b>
+        </span>
+        {Object.entries(r.timings ?? {}).map(([k, v]) => (
+          <span key={k}>
+            {t(k)} <b>{numeric(v)} ms</b>
+          </span>
+        ))}
+      </>
+    );
+  }
+  return (
+    <section className="net-console">
+      <div className="net-launch">
+        <div>
+          <Route size={21} />
+          <strong>{history ? t(mode) : t("loading")}</strong>
+          {history && <p>{t(mode + "Scope")}</p>}
+        </div>
+        <button
+          className="net-primary"
+          disabled={!history || busy || active || wait || history.spent}
+          onClick={start}
+        >
+          <Play size={16} />
+          {t(
+            active || busy
+              ? "running"
+              : history?.spent
+                ? "spent"
+                : wait
+                  ? "wait"
+                  : "run",
+          )}
+        </button>
+      </div>
+      {error && <p role="alert">{t("error")}</p>}
+      <div className="net-history">
+        <label>
+          <History size={16} />
+          {t("history")}{" "}
+          <select
+            value={run?.id ?? ""}
+            onChange={(ev) => setSelected(ev.target.value)}
+          >
+            {!history?.items.length && <option value="">—</option>}
+            {history?.items.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.started.slice(0, 19).replace("T", " ")} UTC · {t(r.state)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!run ? (
+        <p>{t(history ? "empty" : "loading")}</p>
+      ) : (
+        <>
+          <h2>
+            {t("progress")}{" "}
+            <small>
+              {Object.keys(e).length} / {history?.stages.length} ·{" "}
+              {t(run.state)}
+            </small>
+          </h2>
+          <ol className="net-stages">
+            {history?.stages
+              .filter((k) => k !== "summary")
+              .map((k) => {
+                const Icon = stageIcon(k, e[k]);
+                return (
+                  <li key={k}>
+                    <Icon size={16} />
+                    <div>
+                      <h3>{t(k)}</h3>
+                      <div className="net-values">
+                        {e[k]
+                          ? detail(k, e[k])
+                          : t(run.state === "running" ? "pending" : "missing")}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+          </ol>
+          <details>
+            <summary>{t("details")}</summary>
+            <pre>{JSON.stringify(run, null, 2)}</pre>
+          </details>
+          {run.state !== "running" && (
+            <div className="net-verdict">
+              <h3>
+                <CircleDot size={16} />
+                {t("next")}
+              </h3>
+              <p>{t(advice)}</p>
+              <h3>
+                <ShieldCheck size={16} />
+                {t("headline")}
+              </h3>
+              <p>
+                {t(
+                  code === "both_responded" && run.profile !== "internet-once"
+                    ? "both_local"
+                    : code,
+                )}
+              </p>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

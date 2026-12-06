@@ -1,5 +1,6 @@
 """Synthetic production-mode browser fixture in a private, test-owned temporary directory."""
 import argparse
+import os
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -88,7 +89,8 @@ if __name__=="__main__":
             now = datetime.now(timezone.utc)-timedelta(seconds=PERIOD+1)
             refresh(root,lambda path:create_fixture(path,now,overlap=True),now=now)
             port = 18767
-        app=create_app(Live(root),port=port,dist=Path(__file__).resolve().parents[1]/"web/dist",journal=journal)
+        assets = "dist-network" if os.environ.get("DASHBOARD_TEST_DEV_ASSETS") == "1" else "dist"
+        app=create_app(Live(root),port=port,dist=Path(__file__).resolve().parents[1]/"web"/assets,journal=journal)
         server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",port=port,access_log=False,proxy_headers=False))
         def stop():
             while not (root/"stop").exists():

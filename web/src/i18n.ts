@@ -1,6 +1,11 @@
 export const languages = ["zh-CN", "ja-JP", "en-US"] as const;
 export type Lang = (typeof languages)[number];
 const labels = {
+  netRun: ["网络检测", "ネットワーク診断", "Network diagnostics"],
+  localRuns: ["本机按需检测", "ローカルで手動実行", "On-demand local tests"],
+  netRunSub: ["从此设备测试连接，查看各阶段的实际观测。", "この端末から接続を試し、各段階の観測を確認します。", "Test a connection from this device and inspect each observation."],
+  activeObserver: ["本机实测", "ローカル実測", "Local measurements"],
+  netDisabled: ["仅独立开发版开启主动检测。", "能動診断は専用の開発環境で利用できます。", "Active tests are available in the dedicated development dashboard."],
   localOnlyReport: ["在本机根据快照生成确定性报告。","スナップショットからローカルで決定論的なレポートを生成します。","Generate a deterministic report locally from the snapshot."],
   outputLimit: ["输出 Token 上限","出力トークン上限","Output token limit"],
   "aiRag": ["AI + RAG 诊断","AI + RAG 診断","AI + RAG diagnosis"],

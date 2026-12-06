@@ -27,6 +27,7 @@ import "@fontsource/inter/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "./style.css";
 import { EventDiagnosis, SavedDiagnoses } from "./EventDiagnosis";
+import { NetworkDiagnostics } from "./NetworkDiagnostics";
 import { languages, tr, type Lang } from "./i18n";
 import { shiftUtc, staleSnapshot, type EventRow, type Meta, type Summary } from "./model";
 import { Notice, Overview, useData } from "./widgets";
@@ -43,6 +44,7 @@ const menu = {
   overview: LayoutDashboard,
   monitors: Radio,
   host: Network,
+  netRun: Activity,
   anomalies: TriangleAlert,
   diagnostics: Sparkles,
   knowledge: BookOpen,
@@ -134,7 +136,7 @@ function App() {
     end: dates[1],
     ...(production && env?.as_of ? { as_of: env.as_of } : {}),
   }).toString();
-  const scoped = !["knowledge", "settings"].includes(page);
+  const scoped = !["knowledge", "settings", "netRun"].includes(page);
   const result = useData<Summary>(
     env && scoped && monitor ? "summary?" + query : null,
     tick,
@@ -167,6 +169,7 @@ function App() {
     overview: "overviewSub",
     monitors: "monitorsSub",
     host: "hostSub",
+    netRun: "netRunSub",
     anomalies: "anomaliesSub",
     diagnostics: "diagnosticsSub",
     knowledge: "knowledgeSub",
@@ -202,7 +205,7 @@ function App() {
           {(
             [
               ["observe", ["overview", "monitors", "host", "anomalies"]],
-              ["investigate", ["diagnostics", "knowledge"]],
+              ["investigate", [...(ws?.active_network ? ["netRun"] : []), "diagnostics", "knowledge"]],
               ["preferences", ["settings"]],
             ] as [string, Page[]][]
           ).map(([section, list]) => (
@@ -231,7 +234,7 @@ function App() {
             <LockKeyhole size={15} />
           </div>
           <div>
-            <b>{t("boundary")}</b>
+            <b>{t(page === "netRun" && ws?.active_network ? "localRuns" : "boundary")}</b>
             <small>dashboard-v1</small>
           </div>
         </footer>
@@ -254,7 +257,7 @@ function App() {
             <span className="source-badge">
               <i />
               {env || lastSource
-                ? t((env?.source ?? lastSource)!)
+                ? t(page === "netRun" && ws?.active_network ? "activeObserver" : (env?.source ?? lastSource)!)
                 : t("loading")}
             </span>
             <span className="top-sep" />
@@ -318,7 +321,9 @@ function App() {
               </label>
             </div>
           )}
-          {production && env && !monitor ? null : !ws || !monitor ? (
+          {page === "netRun" && ws ? (ws.active_network
+            ? <NetworkDiagnostics lang={lang} tick={tick} />
+            : <p>{t("netDisabled")}</p>) : production && env && !monitor ? null : !ws || !monitor ? (
             <Notice
               lang={lang}
               error={meta.error}

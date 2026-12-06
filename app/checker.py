@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import CheckResult, Monitor
 from app.metrics import record_check
+from app.http_status import successful_status
 
 
 def run_check(monitor: Monitor, db: Session, *, source: str = "manual") -> CheckResult:
@@ -31,7 +32,7 @@ def run_check(monitor: Monitor, db: Session, *, source: str = "manual") -> Check
         error = type(exc).__name__
 
     duration_seconds = time.perf_counter() - start
-    is_up = status_code is not None and 200 <= status_code < 400
+    is_up = successful_status(status_code)
     result = CheckResult(
         source=source,
         config_revision=monitor.config_revision,

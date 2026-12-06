@@ -1,0 +1,38 @@
+# Only the active IPv4 default route. Tied routes remain ambiguous.
+param([ValidateSet('route','echo')][string]$Mode, [string]$Address)
+$ErrorActionPreference = 'Stop'
+if ($Mode -eq 'echo') {
+    $ip = [ipaddress]::Parse($Address)
+    $ping = [Net.NetworkInformation.Ping]::new()
+    try {
+        $samples = @(foreach ($i in 1..3) {
+            try {
+                $r = $ping.Send($ip, 800, (New-Object byte[] 32))
+                @{ status = $r.Status.ToString(); ms = $(if ($r.Status -eq 'Success') { $r.RoundtripTime }) }
+            } catch { @{ status = 'Unavailable'; ms = $null } }
+        })
+        ConvertTo-Json -InputObject $samples -Compress
+    } finally { $ping.Dispose() }
+    return
+}
+$routes = @(foreach ($r in @(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore -DestinationPrefix '0.0.0.0/0')) {
+    $interface = Get-NetIPInterface -AddressFamily IPv4 -InterfaceIndex $r.InterfaceIndex
+    if ($interface.ConnectionState -eq 'Connected' -and $r.State -ne 'Dead') {
+        [pscustomobject]@{ index = $r.InterfaceIndex; gateway = $r.NextHop; metric = [int]$r.RouteMetric + [int]$interface.InterfaceMetric }
+    }
+})
+if ($routes.Count -eq 0) { '{"quality":"missing"}'; return }
+$min = ($routes | Measure-Object -Property metric -Minimum).Minimum
+$best = @($routes | Where-Object { $_.metric -eq $min })
+if ($best.Count -ne 1) { '{"quality":"ambiguous"}'; return }
+$row = @{ quality='ok'; interface_index=[int]$best[0].index; gateway=[string]$best[0].gateway; physical_adapter=$null }
+$nic = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object {
+    $_.ifIndex -eq $row.interface_index -and $_.HardwareInterface -and !$_.Virtual })
+if ($nic.Count -eq 1) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes([string]$nic[0].InterfaceGuid))
+        $row.physical_adapter = 'nic-' + ([BitConverter]::ToString($hash).Replace('-','').Substring(0,12).ToLowerInvariant())
+    } finally { $sha.Dispose() }
+}
+$row | ConvertTo-Json -Compress
