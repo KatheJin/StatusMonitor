@@ -15,6 +15,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Compile both SSM ticket patterns and test their bounds with Go
+        env:
+          GOPROXY: 'off'
+          GOTOOLCHAIN: local
+        run: go test -count=1 -v ./tests/ssm_ticket_pattern_test.go
+      - name: Check the decoded ticket patterns with the Java matcher
+        run: |
+          pattern() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["parameters"]["Ticket"]["allowedPattern"])' "$1"; }
+          kit=deploy/remote-observer
+          java tests/SsmTicketPatternCheck.java "$(pattern "$kit/ssm-guarded.json")" "$(pattern "$kit/ssm-document.json")"
       - name: Install the pinned release on the disposable runner
         run: |
           sudo apt-get update -qq

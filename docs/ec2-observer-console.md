@@ -141,6 +141,19 @@ Keep the host unarmed at this checkpoint. Record instance ID privately, release 
 
 ## 5. Review the SSM document and caller before any public run
 
+For an instance already installed and checked using the PR #35 application pin, resume here. The compatibility update changes only the two documents' `Ticket.allowedPattern`. The same ASCII allowlist appears twice, with adjacent bounds `{1,1000}` and `{0,24}`. Their combined range remains 1–1024 characters. This avoids Go's per-repetition ceiling of 1000 during validation. The instance installer, dependency lock and application revision are unchanged. [Go regexp syntax](https://pkg.go.dev/regexp/syntax#hdr-Syntax)
+
+| Document | Intended use | Release file SHA-256 (Git blob contents, LF) |
+| --- | --- | --- |
+| `ssm-guarded.json` | EC2 registration | `0d7c91d8abe78a32bde519a38bac2456b1db9a71e09046ee9f09661868f7b884` |
+| `ssm-document.json` | Original template, for contract comparison only | `98ae21f54a0f4e51c50dda52280531be7e701457fe75f042e6bb489ee2a99c4b` |
+
+From the reviewed release checkout, verify the guarded document locally. This reads committed bytes, so Windows checkout line endings do not affect the digest.
+
+```powershell
+python -c "import hashlib, subprocess; print(hashlib.sha256(subprocess.check_output(['git','cat-file','blob','HEAD:deploy/remote-observer/ssm-guarded.json'])).hexdigest())"
+```
+
 In **Systems Manager → Documents → Owned by me**, inspect `StatusMonitor-ObserveOnce`, its owner, every accessible version and its content. The PR #35 template uses `ENV_VAR`, stdin, the 25-second `observe` step and `runuser`. Only `ssm-guarded.json` adds runtime checks of the UID, locked login and both firewall rules, and applies no-new-privileges. Administration creates one root-only grant bound to the approved policy SHA-256, boot ID and five-minute uptime limit. Dispatch atomically claims it before checking the policy and firewall. A changed policy, stale grant, failed probe, or concurrent duplicate cannot reuse the grant. Keep the firewall and policy stable until the invocation finishes. [AWS SSM document semantics](https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-schemas-features.html)
 
 Document registration is a later operator step. This release covers design and review only. If the document is absent, leave it pending. At authorized registration, use **Documents → Create document → Command → JSON** or a reviewed version of an existing Command document. Use the exact guarded content, private to the account. Record AWS's numeric version, reported hash and hash algorithm and compare retrieved JSON semantically against the release. Select that numeric version on invocation. If any reachable version bypasses the guard, keep the deployment disarmed. Sending the generic root shell is outside the probe caller's role.
