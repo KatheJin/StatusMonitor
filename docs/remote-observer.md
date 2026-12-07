@@ -1,6 +1,6 @@
 # Remote Observer
 
-Task 016B adds a one-shot, paired observation over stdin/stdout. The development acceptance runs entirely on one machine. There is no AWS client in the probe, inbound agent, periodic task, Dashboard integration or production database change. The Windows VPN trial remains pending until its DNS, effective routes and disconnect protection can be verified.
+The Remote Observer runs one bounded observation over stdin/stdout. Its original paired acceptance used two isolated local networks. The [first EC2 pilot and Windows preflight](remote-observer-pilot.md) record the subsequent real remote-only observation and the outstanding VPN and clock gates. The probe has no AWS client, inbound agent or periodic task.
 
 ## Run the isolated study
 
@@ -43,7 +43,9 @@ SQLite commits a reservation before network I/O, then commits the sanitized rece
 
 The comparison accepts the same ticket, target digest, two expected distinct identities and compatible time intervals. The permitted interval gap plus the two clock error bounds is 5,000 ms. Null clock bounds yield `clock_unverified`. The lab's zero relative clock error denotes two Linux containers using one kernel clock. For different machines, start with null. A non-null bound is an operator-supplied assumption requiring independently measured clock quality valid for that trial. The implementation does not measure NTP drift. HTTP success at both locations can coexist with very different latency; the per-side timings remain available. Missing data, unaligned observations, transport failures and HTTP errors remain distinct. No result confirms a root cause.
 
-## Actual EC2 deployment, pending approval
+<a id="actual-ec2-deployment-pending-approval"></a>
+
+## EC2 deployment and supervised invocation
 
 1. **Inventory and cost approval.** Select one already-running Linux EC2 instance. Record account/profile, region, instance ID, owner, current cost, SSM managed-node status and existing outbound access. Confirm a current SSM Agent supporting `interpolationType: ENV_VAR` (3.3.2746.0 or newer), Python 3.12, curl and `runuser`. Software installation, modifying IAM and registering the document require the owner's separate approval. Stop if additional NAT gateways, interface endpoints, public IPv4 addresses or inbound rules would be needed. Run Command has no additional charge on EC2. Instance time, networking, public addresses and optional logging can still be billed. [Agent requirements](https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-schemas-features.html) · [Systems Manager pricing](https://aws.amazon.com/systems-manager/pricing/) · [VPC pricing](https://aws.amazon.com/vpc/pricing/)
 2. **Choose the target and permissions.** Approve one operator-owned HTTPS hostname, port 443 and reviewed health path for the EC2 egress vantage. Allow one system IPv4 lookup and at most one HEAD. The resolver can observe the hostname. The target can observe the instance's egress IP, TLS handshake and ordinary HEAD metadata; OS trust services may have their own traffic. Do not copy production archives to EC2. The first trial can be remote-only while Windows VPN acceptance is pending.
@@ -73,4 +75,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Receipt rejected' }
 python -m reporting.remote_observer compare --ticket ticket.json --remote remote.json
 ```
 
-For a paired trial, the two explicitly authorized dispatches must start concurrently with the **same** ticket. Require Windows Network Lock, DNS protection and effective route acceptance before sending a live local request. Store receipts and invocation metadata privately. Do not substitute an earlier 8770 run or a fabricated local observation. A local JSON file cannot authenticate its author; retain the AWS session's account/region and independently obtained command and instance identifiers. The first EC2 pilot must verify document interpolation, actual IAM denials, absence of credentials in the probe, cleanup and real SSM timing. Ending the one-shot process stops probing. To revoke future access, withdraw the operator's narrow send permission through the owner-approved process. [Invocation API](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetCommandInvocation.html)
+For paired preparation use the [two-slot procedure and clock requirements](remote-observer-pilot.md#one-ticket-two-independently-authorized-slots). Preserve both authenticated dispatch contexts and private receipts. Ending the one-shot process stops probing. Future sends require fresh approval. [Invocation API](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetCommandInvocation.html)
