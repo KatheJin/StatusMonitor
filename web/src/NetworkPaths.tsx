@@ -2,7 +2,7 @@ import { numeric } from "./model";
 
 export const pathWords: Record<string, [string, string, string]> = {
   choose_path: ["检测路径", "診断経路", "Test path"],
-  standard: ["原有分阶段检测", "標準の段階別診断", "Standard staged test"],
+  standard: ["基础连接检测", "基本の接続診断", "Basic connection test"],
   inspect: [
     "仅读取本机配置",
     "端末設定の読み取りのみ",

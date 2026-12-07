@@ -3,6 +3,8 @@ from datetime import timedelta
 from io import BytesIO
 import json
 import os
+import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -209,6 +211,45 @@ def test_historical_audit_is_read_only_and_redacted(retained):
         assert private not in json.dumps(result)
     with pytest.raises(ValueError):
         pilot.audit_remote_only(retained, "i-" + "1"*17)
+
+
+def test_dashboard_pilot_stays_historical_and_detached_from_local_runs(retained):
+    from dashboard.network_reference import load_references
+    reference = load_references(pilot=retained)["pilot"]
+    assert reference["state"] == "history" and reference["comparison"] == "missing_observer"
+    assert reference["local"] is None and reference["remote"]["clock_error_ms"] is None
+    assert reference["remote"]["status"] == 200 and reference["remote"]["utc"]
+    for private in ("ticket_digest", "InstanceId", "CommandId", "fixture.test", "parameters", "owned-health"):
+        assert private not in json.dumps(reference)
+
+
+def test_selected_external_ticket_cannot_reuse_a_pilot_or_invent_alignment(retained, tmp_path):
+    from dashboard.network_reference import load_references
+    policy = retained / "policy.json"
+    # A pilot archive has no paired preparation or slot intent. It cannot be reclassified.
+    assert load_references(pair=(retained, policy))["pair"]["state"] == "unavailable"
+    root = pilot.private_root(tmp_path / "selected", create=True, allowed_files=pilot.FILES)
+    for name in ("ticket.json", "parameters.json", "command-id.txt", "invocation.json", "remote.json"):
+        (root / name).write_bytes((retained / name).read_bytes())
+    plan = pilot.file_json(root / "ticket.json")
+    fingerprint = contract.digest(plan)
+    (root / "prepared.sha256").write_text(fingerprint)
+    def view():
+        return load_references(pair=(root, policy))["pair"]
+    assert view()["state"] == "unavailable"  # Missing intent for the supplied remote receipt.
+    (root / "remote.intent").write_text(fingerprint)
+    card = view()
+    assert card["state"] == "selected" and card["local"] is None and card["remote"]["status"] == 200
+    assert card["comparison"] == "missing_observer"
+    with closing(sqlite3.connect(tmp_path / "local.db")) as db:
+        local_wire, = db.execute("SELECT receipt FROM runs").fetchone()
+    (root / "local.intent").write_text(fingerprint)
+    (root / "local.json").write_text(local_wire)
+    assert view()["comparison"] == "clock_unverified"
+    altered = json.loads(local_wire)
+    altered["clock_error_ms"] = 0
+    (root / "local.json").write_text(json.dumps(altered))
+    assert view()["state"] == "unavailable"
 
 
 @pytest.mark.parametrize("name", ["policy.json", "ticket.json", "parameters.json", "command-id.txt",

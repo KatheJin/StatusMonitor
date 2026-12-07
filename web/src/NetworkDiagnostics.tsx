@@ -13,9 +13,22 @@ import {
 import { languages, tr, type Lang } from "./i18n";
 import { numeric } from "./model";
 import { PathDetails, pathWords, type PathEvidence } from "./NetworkPaths";
+import { NetworkReference, referenceWords } from "./NetworkReference";
 
 const words: Record<string, [string, string, string]> = {
   ...pathWords,
+  ...referenceWords,
+  localCheck: ["本机连接检测", "端末の接続診断", "Local connection test"],
+  readOnly: ["只读检查", "設定の読み取り", "Read-only inspection"],
+  activeTest: ["主动检测", "通信を伴う試験", "Active test"],
+  completeStage: ["已取得观测", "観測済み", "Observation recorded"],
+  reviewStage: ["发现异常", "異常を観測", "Issue observed"],
+  unknownStage: ["证据有限", "観測が不十分", "Limited evidence"],
+  untestedDns: ["使用本机数字地址，未测试 DNS", "数値アドレスのため DNS は未計測", "Local numeric addresses; DNS untested"],
+  rawEvidence: ["原始测量记录", "生の測定記録", "Raw measurement record"],
+  routeEnvironment: ["默认路由、VPN 与代理", "既定経路・VPN・プロキシ", "Default route, VPN and proxy"],
+  linkConnected: ["已连接", "接続中", "Connected"],
+  linkDisconnected: ["未连接", "未接続", "Disconnected"],
   lab: ["回环实验", "ループバック試験", "Loopback lab"],
   public: ["单次公网检测", "外部への単発診断", "Single internet test"],
   gatewayScope: [
@@ -163,6 +176,7 @@ type Sample = PathEvidence & {
   readings?: Record<string, Metric>;
   interfaces?: Record<string, { measurements: Record<string, Metric> }>;
   interface_index?: number;
+  connection?: PathEvidence;
   gateway?: string;
   replies?: number;
   attempts?: number;
@@ -372,6 +386,9 @@ export function NetworkDiagnostics({
           {Object.entries(r.interfaces ?? {}).map(([nic, i]) => (
             <span key={nic}>
               {t("physical")} <code>{nic}</code> ·{" "}
+              {t("link_up")} {t(i.measurements.link_up?.quality !== "ok" ? "unknown"
+                : i.measurements.link_up.value === 1 ? "linkConnected"
+                : i.measurements.link_up.value === 0 ? "linkDisconnected" : "unknown")} ·{" "}
               {["rx", "tx"]
                 .map(
                   (k) =>
@@ -385,14 +402,13 @@ export function NetworkDiagnostics({
         </>
       );
     if (key === "route")
-      return r.gateway ? (
-        <span>
+      return <>
+        {r.gateway ? <span>
           {t("interface")} {r.interface_index} · {t("gateway")}{" "}
           <b>{r.gateway}</b>
-        </span>
-      ) : (
-        t(r.quality ?? "missing")
-      );
+        </span> : t(r.quality ?? "missing")}
+        {r.connection && <PathDetails stage="environment" r={{...r.connection, route:r}} t={t}/>}
+      </>;
     if (key === "icmp")
       return (
         <>
@@ -441,7 +457,8 @@ export function NetworkDiagnostics({
       <div className="net-launch">
         <div>
           <Route size={21} />
-          <strong>{history ? t(mode) : t("loading")}</strong>
+          <strong>{t("localCheck")}</strong>
+          {history && <small className="net-profile">{t(mode)}</small>}
           {history &&
             choices.length > 0 &&
             (choices.length > 1 || !choices.includes("standard")) && (
@@ -460,8 +477,9 @@ export function NetworkDiagnostics({
                 </select>
               </label>
             )}
-          {history && (
+          {history && path && (
             <p>
+              <b>{t(path === "inspect" ? "readOnly" : "activeTest")} · </b>
               {path === "inspect"
                 ? t("env_limit")
                 : t(
@@ -471,7 +489,7 @@ export function NetworkDiagnostics({
                   )}
             </p>
           )}
-          {path !== "standard" && path !== "inspect" && (
+          {path && path !== "standard" && path !== "inspect" && (
             <>
               {selectedKinds.includes("system") && <p>{t("system_hint")}</p>}
               {selectedKinds.some((k) => k === "http" || k === "socks5h") && (
@@ -544,56 +562,49 @@ export function NetworkDiagnostics({
             )}{" "}
             {savedPath?.map(t).join(" · ")}
           </p>
+          {run.state !== "running" && (
+            <div className="net-verdict" role="status">
+              <h3><ShieldCheck size={16}/>{t("headline")}</h3>
+              <p>{t(headline)}</p>
+              <h3><CircleDot size={16}/>{t("next")}</h3>
+              <p>{t(pathRun
+                ? code === "env_limit" ? "env_limit" : code === "path_responded"
+                  ? "advice_ok" : code === "insufficient" ? "advice_missing" : "advice_path"
+                : advice)}</p>
+            </div>
+          )}
           <ol className="net-stages">
             {stages
               .filter((k) => k !== "summary")
               .map((k) => {
                 const Icon = stageIcon(k, e[k]);
+                const dns = Object.values(e[k]?.targets ?? {});
+                const state = !e[k] ? (run.state === "running" ? "pending" : "missing")
+                  : k === "dns" && dns.length > 0 && dns.every(v=>v.outcome === "not_tested") ? "untestedDns"
+                  : e[k].outcome ? e[k].outcome
+                  : Icon === TriangleAlert ? "reviewStage" : Icon === Check ? "completeStage" : "unknownStage";
                 return (
                   <li key={k}>
                     <Icon size={16} />
-                    <div>
-                      <h3>{t(k)}</h3>
+                    <details>
+                      <summary><b>{t(k === "route" && e[k]?.connection ? "routeEnvironment" : k)}</b><span>{t(state)} {e[k]?.status}</span></summary>
                       <div className="net-values">
                         {e[k]
                           ? detail(k, e[k])
                           : t(run.state === "running" ? "pending" : "missing")}
                       </div>
-                    </div>
+                    </details>
                   </li>
                 );
               })}
           </ol>
           <details>
-            <summary>{t("details")}</summary>
+            <summary>{t("rawEvidence")}</summary>
             <pre>{JSON.stringify(run, null, 2)}</pre>
           </details>
-          {run.state !== "running" && (
-            <div className="net-verdict">
-              <h3>
-                <CircleDot size={16} />
-                {t("next")}
-              </h3>
-              <p>
-                {t(
-                  pathRun
-                    ? code === "env_limit"
-                      ? "env_limit"
-                      : code === "path_responded"
-                        ? "advice_ok"
-                        : "advice_path"
-                    : advice,
-                )}
-              </p>
-              <h3>
-                <ShieldCheck size={16} />
-                {t("headline")}
-              </h3>
-              <p>{t(headline)}</p>
-            </div>
-          )}
         </>
       )}
+      <NetworkReference t={t} tick={tick}/>
     </section>
   );
 }

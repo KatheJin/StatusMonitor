@@ -1,5 +1,6 @@
 """Paired real HEAD measurements across two disposable, internal-only Docker networks."""
 from concurrent.futures import ThreadPoolExecutor
+import argparse
 from io import BytesIO
 import json
 from pathlib import Path
@@ -14,11 +15,12 @@ from scripts.shadow_lifecycle import network_overlay
 ROOT = Path(__file__).resolve().parents[1] / "deploy" / "remote-observer"
 
 
-def run(folder):
+def run(folder, export=None):
     project = "sm-remote-lab-" + uuid4().hex[:16]
     overlay = network_overlay(folder, project, "remote_path")
     compose = ["docker", "compose", "-p", project, "-f", str(ROOT / "compose.yaml"), "-f", overlay]
     policy = policy_from(ROOT / "lab-policy.json")
+    cases = []
 
     def dispatch(side, plan):
         cmd = [*compose, "exec", "-T", side, "python", "-m", "reporting.remote_observer", "node",
@@ -54,14 +56,24 @@ def run(folder):
             if alias == "healthy":
                 if dispatch("remote", plan) != remote or contract.compare(plan, local)["comparison"] != "missing_observer":
                     raise RuntimeError("Replay or missing observer check failed")
+            cases.append(dict(ticket=plan, local=local, remote=remote))
             print(json.dumps(dict(target=alias, result=actual, status=[s["status"] for s in samples],
                                   elapsed_ms=[s["timings"]["elapsed_ms"] for s in samples],
                                   interval_gap_ms=pair["interval_gap_ms"])), flush=True)
+        if export is not None:
+            from dashboard.network_reference import STUDY_VERSION
+            # The last view deliberately withholds a receipt from the same healthy event.
+            cases.append({**cases[0], "remote": None})
+            with export.open("x", encoding="utf-8") as stream:
+                json.dump({"version": STUDY_VERSION, "cases": cases}, stream, allow_nan=False)
     finally:
         # This random project owns no named volumes or pre-existing resources.
         subprocess.run([*compose, "down", "--timeout", "2"], check=True, timeout=30)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--export", type=Path, help="Optional new file for isolated lab evidence only")
+    args = parser.parse_args()
     with TemporaryDirectory(prefix="sm-remote-lab-") as directory:
-        run(Path(directory))
+        run(Path(directory), args.export)

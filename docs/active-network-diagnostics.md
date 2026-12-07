@@ -1,6 +1,6 @@
 # Active local network diagnostics
 
-Open **Network diagnostics** in the dedicated development Dashboard and choose **Start test**. The server saves the observed stages as they finish. Select a previous run to read its measurements, evidence IDs, next check and one-sentence conclusion. Changing the language or refreshing the page reads the same run. Loading the page never starts a test.
+Open the dedicated development Dashboard. It opens **Network diagnostics** by default. Review the scope beside **Start test**, then click once. A basic run reads device and interface counters, the default route and VPN/proxy settings, then performs only the checks authorized by the startup profile. **Inspect settings only** in lab mode reads connection metadata without sending probes. A saved report shows a plain-language conclusion and next check first. Expand individual stages for timings, proxy flags and missing measurements. Older runs retain their original evidence. Changing language, refreshing or choosing a previous run does not repeat its tests.
 
 ## Start the development Dashboard
 
@@ -12,6 +12,25 @@ python -m dashboard --port 8770 --network-mode lab
 ```
 
 Visit [the local diagnostics page](http://127.0.0.1:8770/#netRun). Stop the development server with Ctrl+C. Its assets live in `web/dist-network`; the existing Dashboards use their own build. The diagnostics process has no dependency on PostgreSQL, Docker, a collector or an LLM account. The other pages in this development instance use the existing demo workspace.
+
+### Optional independent reference
+
+The collapsed reference panel reads sanitized evidence loaded once at startup. A normal Windows run always has its own history and no cloud dispatch. The web process does not use an AWS client. Only the operator can select local files at startup. The browser cannot submit a path, URL, ticket or credential. A missing or invalid configured archive makes that source unavailable and leaves local tests usable. Browser refresh reads the loaded snapshot; restart **only the development Dashboard** to import new files.
+
+* **Historical EC2.** Optionally pass `--network-pilot-dir "$privateTrial"` to load the seven retained [pilot files](remote-observer-pilot.md). The card identifies the observation time, HTTP result, duration, unknown clock bound and missing Windows slot. The local run selector never changes its identity.
+* **Selected external ticket.** Optionally pass `--network-pair "$preparedTrial" "$approvedPolicy"` to read an owner-private PR #38 preparation with the original digest, parameter envelope and one-shot intent per supplied receipt. The remote result must match the archived successful SSM invocation. Supply only trusted dispatch records; matching files do not authenticate who acquired them. A missing side stays missing. A selected ticket identifies its **own** two slots even when viewed later. It cannot join a receipt to a current 8770 run. The present external policy requires null clock bounds. Two valid receipts can therefore yield `clock_unverified`. This path has offline fixture acceptance only.
+* **Isolated comparison.** To save a fresh lab run, run `python -m scripts.verify_remote_observer --export "$newLabFile"` with the existing test image. Use a **new file** outside Git. Restart the development Dashboard with `--network-study "$newLabFile"`. Each case is checked against the repository lab catalog and the existing ticket, receipt and time alignment contract. Both lab nodes share one host clock. The last example intentionally withholds the reference receipt from the healthy case. It is a view of the same event.
+
+| Isolated case | A · Local evidence | B · With the same-ticket reference | What the reference adds |
+| --- | --- | --- | --- |
+| Split path | TCP connection failed | Reference received HTTP 200 | The target answered elsewhere during the aligned interval; check path differences. |
+| Target returns 503 | HTTP 503 | Both received 503 | Confirms a symptom shared by two paths. Application internals remain unknown. |
+| Healthy | HTTP 200 | Both received 200 | Adds a second vantage; little changes in the immediate next check. |
+| Slow response | HTTP 200 after roughly 550 ms | Both saw a similar delay | The delay was visible at both nodes. |
+| Timeout | No completed HTTP response | Both timed out | A shared symptom has several possible causes. |
+| Reference withheld | HTTP 200 | Reference absent | No additional diagnostic information. |
+
+These are real HTTP transfers in two internal Docker networks and one deliberately omitted receipt. Their results do not measure real WAN diagnosis accuracy. [Local report screenshot (synthetic DNS case)](images/dashboard/local-network-workflow.png) · [Reference panel (measured lab paths)](images/dashboard/local-network-reference-lab.png)
 
 ### Profiles and traffic
 

@@ -42,11 +42,17 @@ for (const paths of [false, true]) test(paths ? "compares real direct, CONNECT a
       )
       .toBe(200);
     await page.goto(url);
+    await expect(page).toHaveURL(/#netRun$/);
     await page.locator(".lang select").selectOption("en-US");
     await page
       .getByRole("link", { name: "Network diagnostics", exact: true })
       .click();
     await expect(page.getByText("No tests recorded yet.")).toBeVisible();
+    const reference = page.locator(".net-reference");
+    await reference.locator("summary").click();
+    await expect(reference).toContainText("This local test did not run a cloud check.");
+    await expect(reference).toContainText("No historical receipt imported.");
+    await reference.locator("summary").click();
     if (paths) {
       let submissions = 0;
       page.on("request", r=>{ if (r.method()==="POST" && r.url().includes("/network-start")) submissions++; });
@@ -84,6 +90,9 @@ for (const paths of [false, true]) test(paths ? "compares real direct, CONNECT a
     await page.locator(".lang select").selectOption("zh-CN");
     await expect(page.locator(".net-verdict")).toContainText("公网状态仍未知");
     await expect(page.locator(".net-history option")).toHaveCount(1);
+    await expect(page.getByText("系统手动代理", {exact:false}).first()).not.toBeVisible();
+    await page.locator(".net-stages summary").filter({hasText:"默认路由"}).click();
+    await expect(page.locator(".net-stages .net-values").filter({hasText:"系统手动代理"})).toBeVisible();
     // Isolated presentation fixture. No actual host data enters the optional screenshot.
     const row = {id:"a".repeat(32), profile:"internet-once", state:"completed", started:"2026-01-01T00:00:00Z"};
     const evidence = {
@@ -102,7 +111,7 @@ for (const paths of [false, true]) test(paths ? "compares real direct, CONNECT a
     await expect(page.locator(".net-verdict")).toContainText("影响范围有待核实");
     if (process.env.NETWORK_UI_SCREENSHOT === "1") {
       await page.evaluate(()=>document.fonts.ready);
-      await page.screenshot({path:path.resolve("../docs/images/dashboard/active-network-synthetic.png"),fullPage:true,
+      await page.screenshot({path:path.resolve("../docs/images/dashboard/local-network-workflow.png"),fullPage:true,
         style: ".source-badge {font-size:0}.source-badge::after {font-size:12px;content:'合成数据 · 界面验收'}"});
     }
     // Read a pre-existing gateway report with healthy local HTTP controls.
@@ -110,6 +119,20 @@ for (const paths of [false, true]) test(paths ? "compares real direct, CONNECT a
     await page.route("**/network-run?*", r=>r.fulfill({json:{...gateway,evidence:{...evidence,
       icmp:{quality:"ok",attempts:3,replies:0,timed_out:3},summary:{code:"both_responded"}}}}));
     await page.reload();
+    await expect(page.locator(".net-verdict")).toContainText("未收到 Echo 应答");
+    await page.route("**/network-reference", r=>r.fulfill({json:{
+      pilot:{state:"unavailable"},study:{state:"not_configured"}}}));
+    await page.reload();
+    await reference.locator("summary").click();
+    await expect(reference).toContainText("参考证据不可用");
+    await expect(page.locator(".net-verdict")).toContainText("未收到 Echo 应答");
+    const obs = {status:200,utc:"2026-01-01T03:21:00Z",clock_error_ms:null,outcome:"http_ok",elapsed_ms:20, quality:"observed"};
+    await page.route("**/network-reference", r=>r.fulfill({json:{
+      pilot:{state:"not_configured"}, study:{state:"not_configured"},
+      pair:{state:"selected",issued:obs.utc,local:obs,remote:obs,comparison:"clock_unverified",target:"owned-health"}}}));
+    await page.reload();
+    await reference.locator("summary").click();
+    await expect(reference).toContainText("同票回执已齐，时钟误差未知");
     await expect(page.locator(".net-verdict")).toContainText("未收到 Echo 应答");
   } finally {
     if (server.exitCode === null && server.pid) {

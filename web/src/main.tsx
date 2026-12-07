@@ -97,6 +97,9 @@ function App() {
     ws = env?.data;
   const [lastSource, setLastSource] = useState(env?.source);
   useEffect(() => {
+    if (ws?.active_network && !location.hash) location.replace("#netRun");
+  }, [ws?.active_network]);
+  useEffect(() => {
     if (env) setLastSource(env.source);
   }, [env?.source]);
   const production = (env?.source ?? lastSource) === "production";

@@ -21,6 +21,10 @@ def main():
     parser.add_argument("--network-proxy", action="append", default=[], help="Approved local http:// or socks5h://127.0.0.1:PORT, without credentials")
     parser.add_argument("--allow-system-path", action="store_true", help="Explicitly allow a proxy-free path through OS routing in path-once mode")
     parser.add_argument("--network-state", type=Path, help="Private local directory for active run history")
+    parser.add_argument("--network-pilot-dir", type=Path, help="Offline import of the retained EC2 pilot")
+    parser.add_argument("--network-study", type=Path, help="Verified ticket/receipt bundle from the isolated lab")
+    parser.add_argument("--network-pair", type=Path, nargs=2, metavar=("TRIAL", "POLICY"),
+                        help="Privately retained selected ticket and its operator-approved policy")
     parser.add_argument("--dev-assets", action="store_true", help="Use the separate development build for demo browser tests")
     parser.add_argument("--diagnostics-dir",type=Path,help="Initialized private approval journal (optional)")
     modes = parser.add_mutually_exclusive_group()
@@ -41,8 +45,8 @@ def main():
     if args.network_mode and (args.production_dir or args.lab_snapshot or args.diagnostics_dir or
                               args.host_archive or args.path_archive or args.port in {8765, 8766, 8767}):
         parser.error("Use a dedicated development port and workspace for active diagnostics.")
-    if args.network_state and not args.network_mode:
-        parser.error("Network history requires an explicit network mode.")
+    if (args.network_state or args.network_pilot_dir or args.network_study or args.network_pair) and not args.network_mode:
+        parser.error("Network history and reference files require an explicit network mode.")
     if args.production_dir and "OPENAI_API_KEY" in os.environ:
         parser.error("Use a credential-free shell for the production dashboard.")
     journal = None
@@ -83,13 +87,17 @@ def main():
             snap = Snapshot(path)
             workspace = Workspace(snap,host,paths)
         network = None
+        references = None
         if args.network_mode:
             from dashboard.network_runs import sessions
+            from dashboard.network_reference import load_references
             parent = Path(os.environ.get("LOCALAPPDATA") or Path.home())
             directory = args.network_state or parent / "StatusMonitor-network-diagnostics"
             network = cleanup.enter_context(sessions(directory, args.network_mode, endpoints=args.network_proxy,
                                                     allow_system=args.allow_system_path))
-        app = create_app(workspace, port=args.port, dist=dist, journal=journal, network=network)
+            references = load_references(args.network_pilot_dir, args.network_study, args.network_pair)
+        app = create_app(workspace, port=args.port, dist=dist, journal=journal, network=network,
+                         network_references=references)
         uvicorn.run(app,host="127.0.0.1",port=args.port,proxy_headers=False,access_log=False,
                     limit_concurrency=16,timeout_keep_alive=3)
 
