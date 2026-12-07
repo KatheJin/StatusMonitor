@@ -195,8 +195,9 @@ def test_per_node_limit_survives_process_boundaries(policy,tmp_path,monkeypatch)
         run()
 
 
-def test_offline_ssm_receipt_provenance_and_template(plan,observed):
-    doc=json.loads((LAB/"ssm-document.json").read_text())
+@pytest.mark.parametrize("template", ["ssm-document.json", "ssm-guarded.json"])
+def test_offline_ssm_receipt_provenance_and_template(plan,observed,template):
+    doc=json.loads((LAB/template).read_text())
     param=doc["parameters"]["Ticket"]
     assert param["interpolationType"]=="ENV_VAR" and re.fullmatch(param["allowedPattern"],json.dumps(plan))
     assert "{{" not in str(doc["mainSteps"])

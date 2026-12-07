@@ -5,7 +5,7 @@
     "Ticket": {
       "type": "String",
       "interpolationType": "ENV_VAR",
-      "allowedPattern": "^[a-zA-Z0-9_.,:{}+\" -]{1,1024}$"
+      "allowedPattern": "^[a-zA-Z0-9_.,:{}+\" -]{1,1000}[a-zA-Z0-9_.,:{}+\" -]{0,24}$"
     }
   },
   "mainSteps": [{
