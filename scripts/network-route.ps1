@@ -1,6 +1,35 @@
-# Only the active IPv4 default route. Tied routes remain ambiguous.
-param([ValidateSet('route','echo','vpn')][string]$Mode, [string]$Address)
+# Route lookups use numeric addresses only. The echo mode is a separate active test.
+param([ValidateSet('route','echo','vpn','paired')][string]$Mode, [string]$Address)
 $ErrorActionPreference = 'Stop'
+if ($Mode -eq 'paired') {
+    function Get-SelectedRoute([string]$NumericAddress) {
+        try {
+            $ip = [ipaddress]::Parse($NumericAddress)
+            $routes = @(Find-NetRoute -RemoteIPAddress $ip.ToString() | Where-Object {
+                $_.PSObject.Properties['DestinationPrefix']
+            })
+            if ($routes.Count -eq 1 -and $routes[0].InterfaceIndex -gt 0) {
+                return @{ quality='observed'; index=[int]$routes[0].InterfaceIndex }
+            }
+            if ($routes.Count -gt 1) { return @{ quality='ambiguous' } }
+        } catch {}
+        return @{ quality='unknown' }
+    }
+    $result = @{ destination=@{ quality='not_supplied' }; dns_quality='unknown'; dns_routes=@() }
+    if ($Address) { $result.destination = Get-SelectedRoute $Address }
+    try {
+        $active = @(Get-NetIPInterface -ConnectionState Connected | ForEach-Object { $_.InterfaceIndex })
+        $servers = @(Get-DnsClientServerAddress | Where-Object { $active -contains $_.InterfaceIndex } |
+            ForEach-Object { $_.ServerAddresses } | Where-Object { $_ } | Sort-Object -Unique)
+        $result.dns_routes = @(foreach ($server in ($servers | Select-Object -First 6)) {
+            Get-SelectedRoute $server
+        })
+        if ($servers.Count -gt 6) { $result.dns_quality = 'truncated' }
+        elseif ($servers.Count -gt 0) { $result.dns_quality = 'enumerated' }
+    } catch {}
+    $result | ConvertTo-Json -Depth 4 -Compress
+    return
+}
 if ($Mode -eq 'vpn') {
     $row = @{ adapters=$null; connected_profiles=$null }
     try {
