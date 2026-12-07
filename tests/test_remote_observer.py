@@ -8,6 +8,7 @@ from threading import Event
 
 import pytest
 
+from dashboard.network_reference import STUDY_VERSION, load_references
 from reporting import remote_contract as c, remote_observer as node
 from reporting.host_history import stamp
 from reporting.network_path import STAGES
@@ -44,6 +45,47 @@ def test_pair_contract_and_missing_receipt(plan, observed):
     assert pair["evidence"]["remote"]["id"] == plan["id"] + "/remote"
     assert c.compare(plan, a)["comparison"] == c.compare(plan, remote=b)["comparison"] == "missing_observer"
     assert "path-fixture" not in json.dumps(pair)
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ("both", "both_responded"), ("missing_local", "missing_observer"),
+    ("missing_remote", "missing_observer"), ("clock", "clock_unverified"),
+    ("late", "time_unaligned"), ("no_measurement", "insufficient_evidence"),
+    ("split", "different_observations"),
+])
+def test_dashboard_compares_only_matched_lab_receipts(mode, expected, plan, observed, tmp_path):
+    local, remote = observed
+    if mode == "missing_local":
+        local = None
+    elif mode == "missing_remote":
+        remote = None
+    elif mode == "clock":
+        remote["clock_error_ms"] = None
+    elif mode == "late":
+        remote["sample"]["started"] = remote["sample"]["ended"] = stamp(c.instant(local["sample"]["ended"])+timedelta(seconds=6))
+    elif mode == "no_measurement":
+        remote["sample"].update(outcome="unavailable", quality="missing", status=None)
+    elif mode == "split":
+        local["sample"].update(outcome="tcp_failure", status=None)
+    case = dict(ticket=plan, local=local, remote=remote)
+    file = tmp_path / "trial.json"
+    file.write_text(json.dumps(dict(version=STUDY_VERSION, cases=[case])))
+    result = load_references(study=file)
+    assert result["pilot"] == {"state": "not_configured"}
+    card, = result["study"]["cases"]
+    assert card["comparison"] == expected
+    assert (card["local"] is None) == (local is None)
+    assert (card["remote"] is None) == (remote is None)
+    assert plan["id"] not in json.dumps(card)
+
+
+def test_dashboard_rejects_unusable_and_cross_ticket_references(plan, observed, tmp_path):
+    file = tmp_path / "trial.json"
+    other = c.ticket("healthy", plan["target_digest"], "local", "remote", "lab")
+    file.write_text(json.dumps(dict(version=STUDY_VERSION, cases=[
+        dict(ticket=other, local=observed[0], remote=observed[1])])))
+    assert load_references(tmp_path / "missing", file) == {
+        "pilot": {"state": "unavailable"}, "study": {"state": "unavailable"}, "pair": {"state": "not_configured"}}
 
 
 @pytest.mark.parametrize("alter", ["id", "observer", "target", "scope", "method", "status", "extra",

@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 from dashboard.diagnostic_journal import private_root
+from reporting.local_network import local_file
 from reporting import active_network as net, proxy_paths, remote_contract as contract
 from reporting.remote_observer import file_json, import_invocation, policy_from, target_digest
 
@@ -96,17 +97,19 @@ def prepare(policy_path, trial):
 
 def audit_remote_only(trial, expected_instance=None):
     """Verify the seven retained files. This is an offline consistency check of one pilot."""
-    if trial.absolute() != trial.resolve():
-        raise ValueError("Expected a direct archive path")
     for name in ARCHIVE:
-        info = (trial / name).lstat()
+        direct = local_file(trial / name)
+        info = direct.lstat()
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
                 getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
             raise ValueError("Expected ordinary archive files")
+    if trial.absolute() != trial.resolve():
+        raise ValueError("Expected a direct archive path")
     policy = pilot_policy(trial / "policy.json")
     plan = file_json(trial / "ticket.json", 1024)
     contract.check_ticket(plan)  # Historical replay has no freshness requirement.
     if (plan["scope"] != policy["scope"] or plan["target"] != "owned-health"
+            or (plan["local"], plan["remote"]) != ("windows-local", "ec2-observer")
             or plan["target_digest"] != target_digest(policy, plan["target"])):
         raise ValueError("Wrong trial policy")
     params = file_json(trial / "parameters.json")
@@ -117,16 +120,9 @@ def audit_remote_only(trial, expected_instance=None):
     sent = contract.read_json(BytesIO(tickets[0].encode("utf-8")), 1024)
     if contract.digest(sent) != contract.digest(plan):
         raise ValueError("Wrong dispatch ticket")
-    with (trial / "command-id.txt").open("rb") as f:
-        raw = f.read(129)
-    if len(raw) > 128:
-        raise ValueError("Invalid command reference")
-    command = raw.decode("utf-8-sig").strip()
-    invocation = file_json(trial / "invocation.json", 32768)
-    instance = invocation["InstanceId"] if expected_instance is None else expected_instance
-    receipt = import_invocation(plan, invocation, command, instance, "1")
+    receipt = saved_invocation(trial, plan, expected_instance)
     comparison = contract.compare(plan, remote=receipt)
-    if (invocation["StandardErrorContent"] != "" or receipt["clock_error_ms"] != policy["clock_error_ms"]
+    if (receipt["clock_error_ms"] != policy["clock_error_ms"]
             or contract.digest(receipt) != contract.digest(file_json(trial / "remote.json"))
             or contract.digest(comparison) != contract.digest(file_json(trial / "comparison.json"))):
         raise ValueError("Stored results disagree with the pilot")
@@ -134,8 +130,21 @@ def audit_remote_only(trial, expected_instance=None):
     return {"state": "consistent", "external_requests": 0, "instance_cross_checked": expected_instance is not None,
             "comparison": comparison["comparison"], "root_cause": comparison["root_cause"],
             "method": sample["method"], "status": sample["status"], "quality": sample["quality"],
+            "started": sample["started"], "ended": sample["ended"], "outcome": sample["outcome"],
             "clock_error_ms": receipt["clock_error_ms"], "timings_ms": sample["timings"],
             "resolver_ms": sample["dns"]["elapsed_ms"]}
+
+
+def saved_invocation(trial, plan, expected_instance=None):
+    with (trial / "command-id.txt").open("rb") as f:
+        raw = f.read(129)
+    if len(raw) > 128:
+        raise ValueError("Invalid command reference")
+    invocation = file_json(trial / "invocation.json", 32768)
+    if invocation["StandardErrorContent"] != "":
+        raise ValueError("Unexpected execution diagnostics")
+    instance = invocation["InstanceId"] if expected_instance is None else expected_instance
+    return import_invocation(plan, invocation, raw.decode("utf-8-sig").strip(), instance, "1")
 
 
 def check_start(plan):
@@ -145,13 +154,9 @@ def check_start(plan):
         raise ValueError("Outside observer start window")
 
 
-def reserve(policy_path, trial, side):
-    if side not in ("local", "remote"):
-        raise ValueError("Unknown slot")
-    policy = pilot_policy(policy_path)
-    root = private_root(trial, allowed_files=FILES)
+def prepared_plan(root, policy):
     plan = file_json(root / "ticket.json", 1024)
-    check_start(plan)
+    contract.check_ticket(plan)
     fingerprint = contract.digest(plan)
     with (root / "prepared.sha256").open("rb") as f:
         if f.read(65) != fingerprint.encode("ascii"):
@@ -162,6 +167,17 @@ def reserve(policy_path, trial, side):
             or plan["target_digest"] != target_digest(policy, "owned-health")
             or file_json(root / "parameters.json") != {"Ticket": [wire]}):
         raise ValueError("Ticket or policy mismatch")
+    return plan
+
+
+def reserve(policy_path, trial, side):
+    if side not in ("local", "remote"):
+        raise ValueError("Unknown slot")
+    policy = pilot_policy(policy_path)
+    root = private_root(trial, allowed_files=FILES)
+    plan = prepared_plan(root, policy)
+    check_start(plan)
+    fingerprint = contract.digest(plan)
     completed = [side + ".json", "comparison.json"]
     if side == "remote":
         completed.extend(["command-id.txt", "invocation.json"])

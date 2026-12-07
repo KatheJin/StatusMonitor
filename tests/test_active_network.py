@@ -65,6 +65,7 @@ def test_resolver_distinguishes_negative_answer_timeout_and_absent_tool(monkeypa
 
 def test_public_protocol_is_pinned_bounded_and_separates_resolver_timing(monkeypatch):
     calls = []
+    monkeypatch.setattr(net, "connection_details", lambda: {"application_path": "unknown"})
     def run(args, **kw):
         calls.append(args)
         assert kw["timeout"] == 7 and set(kw["env"]) <= {"PATH","SystemRoot","WINDIR","TMP","TEMP","LANG"}
@@ -77,6 +78,7 @@ def test_public_protocol_is_pinned_bounded_and_separates_resolver_timing(monkeyp
     monkeypatch.setattr(net,"echo",lambda _: {"quality":"out_of_scope"})
     out = {}
     net.perform("internet-once",out.__setitem__)
+    assert out["route"]["connection"]["application_path"] == "unknown"
     assert len(calls) == 2
     for name, args in zip(net.PUBLIC, calls):
         assert args[args.index("--resolve")+1] == f"{name}:443:1.1.1.1"
@@ -183,6 +185,10 @@ def test_browser_cannot_supply_destinations_or_start_from_another_origin(tmp_pat
             assert client.post(url,headers={"X-Dashboard-Client":"dashboard-v1"}).status_code == 403
             assert client.post(url,headers=headers,json={"url":"http://other.invalid"}).status_code == 403
             assert client.post(url+"?target=elsewhere",headers=headers).status_code == 400
+            ref = BASE + "/network-reference"
+            assert client.get(ref,headers=headers).json()["pilot"]["state"] == "not_configured"
+            assert client.get(ref+"?path=private",headers=headers).status_code == 400
+            assert client.post(ref,headers=headers).status_code == 405
             assert client.get(url,headers=headers).status_code == 405
             assert not runs.history()["items"]
             with ThreadPoolExecutor(max_workers=2) as pool:
@@ -192,3 +198,4 @@ def test_browser_cannot_supply_destinations_or_start_from_another_origin(tmp_pat
             assert client.get(BASE+"/network-run?id="+key,headers=headers).json()["profile"]=="lab"
     with TestClient(create_app(object(),port=18770),base_url=origin,client=("127.0.0.1",1)) as client:
         assert client.post(url,headers=headers).status_code == 405
+        assert client.get(BASE+"/network-reference",headers=headers).status_code == 404

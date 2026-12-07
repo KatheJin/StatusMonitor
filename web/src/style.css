@@ -27,6 +27,22 @@
 .net-values { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); font-size:13px; }
 .net-console pre { max-height:320px; overflow:auto; font-size:12px; }
 .net-verdict { margin-top:20px; border-left:3px solid var(--teal); padding:0 14px; }
+.net-profile { margin-inline-start:12px; color:var(--muted); }
+.net-console summary { cursor:pointer; }
+.net-stages li > details { flex:1; min-width:0; margin:0; padding:0; border:0; }
+.net-stages summary span { margin-inline-start:12px; color:var(--muted); font-size:13px; }
+.net-values { padding-top:8px; }
+.net-reference { background:white; border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:22px 0; }
+.net-reference summary { font-weight:650; }
+.net-reference svg { vertical-align:middle; color:var(--teal); }
+.net-reference p { color:var(--muted); line-height:1.6; }
+.net-reference h3 { font-size:15px; margin:20px 0 8px; }
+.ref-study { border-top:1px solid var(--line); margin-top:16px; }
+.ref-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:10px; margin-top:12px; }
+.ref-pair > div { background:#f4f8f7; border-radius:8px; padding:12px; }
+.ref-pair h4 { margin:0 0 8px; }
+.ref-observation { display:grid; gap:4px; }
+.ref-observation time,.ref-observation small { color:var(--muted); }
 @media (max-width:650px) { .net-launch { align-items:flex-start; flex-direction:column; } .net-history label { flex-wrap:wrap; } }
 * {
   box-sizing: border-box;

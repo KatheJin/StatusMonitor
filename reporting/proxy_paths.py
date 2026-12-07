@@ -2,12 +2,10 @@
 from contextlib import ExitStack
 from dataclasses import dataclass
 import re
-import sys
 from time import monotonic, time
 from urllib.parse import urlsplit
 
 from reporting import active_network as net
-from reporting.connection_environment import proxy_settings
 from reporting.proxy_fixture import proxy_service
 
 CONTRACT = "observer-path-v1"
@@ -55,16 +53,7 @@ class Policy:
 
 
 def environment():
-    try:
-        flags = proxy_settings()
-    except OSError:
-        flags = dict(system_proxy=None, pac=None, auto_detect=None, winhttp=None)
-    try:
-        vpn = net.windows("vpn") if sys.platform == "win32" else {}
-    except net.FAILURES:
-        vpn = {}
-    return dict(**flags, route=net.route(), vpn_adapters=vpn.get("adapters"),
-                connected_profiles=vpn.get("connected_profiles"), application_path="unknown")
+    return dict(**net.connection_details(), route=net.route())
 
 
 def stages(plan):

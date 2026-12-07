@@ -16,6 +16,7 @@ from time import monotonic, time
 
 from app.http_status import successful_status
 from reporting import host, network_path
+from reporting.connection_environment import proxy_settings
 from reporting.host_history import stamp
 from reporting.local_network import adapters, link_findings
 from reporting.network_fixture import service
@@ -96,6 +97,20 @@ def echo(address):
         return {"quality": "missing"}
 
 
+def connection_details():
+    """Read configured proxy flags and tunnel candidates without resolving or probing."""
+    try:
+        flags = proxy_settings()
+    except OSError:
+        flags = dict(system_proxy=None, pac=None, auto_detect=None, winhttp=None)
+    try:
+        vpn = windows("vpn") if sys.platform == "win32" else {}
+    except FAILURES:
+        vpn = {}
+    return dict(**flags, vpn_adapters=vpn.get("adapters"),
+                connected_profiles=vpn.get("connected_profiles"), application_path="unknown")
+
+
 def resolve_a(name):
     """Bound libc/Windows resolver latency without leaving work in an unkillable thread."""
     try:
@@ -157,7 +172,7 @@ def perform(profile, publish):
     emit("resources", resources())
     budget()
     active_route = route()
-    emit("route", active_route)
+    emit("route", {**active_route, "connection": connection_details()})
     local_targets = profile != "internet-once"
     address = "127.0.0.1" if profile == "lab" else active_route.get("gateway")
     # An on-link, loopback or public default next hop cannot authorize gateway traffic.

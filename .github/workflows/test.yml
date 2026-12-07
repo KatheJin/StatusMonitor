@@ -236,6 +236,8 @@ jobs:
       - name: Verify paired remote observer receipts without public egress
         env:
           SM_PATH_LAB_IMAGE: sm-path-ci
-        run: python -m scripts.verify_remote_observer
+        run: |
+          python -m scripts.verify_remote_observer --export "$RUNNER_TEMP/reference-study.json"
+          python -c 'import sys; from pathlib import Path; from dashboard.network_reference import study_cards; cards = study_cards(Path(sys.argv[1]))["cases"]; assert [c["comparison"] for c in cards] == ["both_responded", "both_responded", "same_observed_failure", "same_observed_failure", "different_observations", "missing_observer"]' "$RUNNER_TEMP/reference-study.json"
       - name: Rehearse scoped production identity, permissions, outage and bounded replay
         run: python -m scripts.verify_shadow_readiness

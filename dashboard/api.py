@@ -18,7 +18,8 @@ LANG = Literal["zh-CN","ja-JP","en-US"]
 BASE = "/api/dashboard/v1"
 
 
-def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None, network=None):
+def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None, network=None,
+               network_references=None):
     from dashboard.live import Live
     from dashboard.diagnostic_evidence import Changed, MODEL, Selection, prepare
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
@@ -48,7 +49,8 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                "diagnosis":{"monitor","revision","start","end","lang","mode","as_of"}}
     selection_keys = {"monitor","revision","start","end","as_of","event"}
     if network is not None:
-        allowed.update({"network-start": {"path"}, "network-history": set(), "network-run": {"id"}})
+        allowed.update({"network-start": {"path"}, "network-history": set(), "network-run": {"id"},
+                        "network-reference": set()})
     if live:
         allowed.update({"ai-preview":selection_keys, "ai-approve":selection_keys | {"ticket"},
                         "ai-history":set(), "ai-result":{"ticket","lang"}})
@@ -154,6 +156,11 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                 raise HTTPException(429, "run_limit") from None
 
         app.get(BASE+"/network-history")(network.history)
+
+        @app.get(BASE+"/network-reference")
+        def network_reference():
+            from dashboard.network_reference import load_references
+            return network_references if network_references is not None else load_references()
 
         @app.get(BASE+"/network-run")
         def network_report(id: str):
