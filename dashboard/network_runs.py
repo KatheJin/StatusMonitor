@@ -10,7 +10,7 @@ import time
 from uuid import uuid4
 
 from dashboard.diagnostic_journal import private_root
-from reporting.active_network import VERSION, now, perform
+from reporting.active_network import VERSION, check_vpn_profile, now, perform
 from reporting.host_monitor import writer_lock
 from reporting.local_network import local_file
 from reporting.network_path import vantage
@@ -26,9 +26,10 @@ class Busy(RuntimeError):
 
 
 class Runs:
-    def __init__(self, path, profile, execute, policy):
+    def __init__(self, path, profile, execute, policy, vpn_index=None):
         self.path, self.profile, self.execute = path, profile, execute
         self.policy = policy
+        self.vpn_index = vpn_index
         self.lock = Lock()
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.spent = False
@@ -62,7 +63,7 @@ class Runs:
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?,'running','{}')", (key, plan, vantage(), now(), epoch))
             db.execute("DELETE FROM runs WHERE rowid NOT IN (SELECT rowid FROM runs ORDER BY rowid DESC LIMIT 20)")
             db.commit()
-            if self.profile in {"internet-once","path-once"}:
+            if self.profile in {"internet-once","path-once","vpn-once"}:
                 self.spent = True
             try:
                 self.pool.submit(self._run, key, plan)
@@ -83,7 +84,7 @@ class Runs:
                 proxy_paths.perform(self.policy, plan, save)
                 expected = proxy_paths.stages(plan)
             else:
-                self.execute(self.profile, save)
+                self.execute(self.profile, save, **({"vpn_index": self.vpn_index} if self.profile == "vpn-once" else {}))
                 expected = STAGES
             state = "completed" if tuple(results) == expected else "incomplete"
         except Exception:
@@ -98,6 +99,7 @@ class Runs:
             remaining = db.execute("SELECT max(epoch) FROM runs").fetchone()[0]
         return dict(version=VERSION, profile=self.profile, stages=STAGES, items=rows, choices=self.policy.choices(),
                     endpoints=list(self.policy.endpoints),
+                    expected_vpn_index=self.vpn_index,
                     available_after=(remaining + 60 if remaining is not None else 0), spent=self.spent)
 
     def report(self, key):
@@ -111,15 +113,16 @@ class Runs:
 
 
 @contextmanager
-def sessions(directory, profile, *, execute=perform, endpoints=(), allow_system=False):
-    if profile not in {"lab", "gateway", "internet-once", "path-once"}:
+def sessions(directory, profile, *, execute=perform, endpoints=(), allow_system=False, vpn_index=None):
+    check_vpn_profile(profile, vpn_index)
+    if profile not in {"lab", "gateway", "internet-once", "path-once", "vpn-once"}:
         raise ValueError("Unknown profile")
     policy = proxy_paths.Policy(profile, tuple(endpoints), allow_system)
     root = Path(directory)
     local_file(root / "network.db")
     root = private_root(root, create=not root.exists(), allowed_files=FILES)
     with writer_lock(root / "network"):
-        runs = Runs(root / "network.db", profile, execute, policy)
+        runs = Runs(root / "network.db", profile, execute, policy, vpn_index)
         try:
             runs.setup()
             yield runs

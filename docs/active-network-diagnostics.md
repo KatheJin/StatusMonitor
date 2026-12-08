@@ -41,9 +41,39 @@ Only the operator starting the process can choose a profile. Opening a historic 
 | `lab` | 127.0.0.1 on Windows | Two separately bound ephemeral HTTP services owned by this run. One HEAD to each numeric loopback address. OS DNS and TLS are unmeasured. |
 | `gateway` | The unique active RFC 1918 IPv4 default next hop on Windows | Same two loopback HTTP services. This profile lets the operator check the local gateway without testing public endpoints. |
 | `internet-once` | Same private gateway rule | One IPv4 OS resolver operation each for `one.one.one.one.` and `dns.google.`. For each eligible answer, send one HTTPS HEAD to `/` on port 443, using the first public unicast IPv4 answer, certificate verification and the original TLS/HTTP hostname. One run per explicit launch. |
+| `vpn-once` | None | Same two names and HEAD budget. Requires an explicit active Windows tunnel interface index. Each selected public IPv4 must pass a fresh route and source check immediately before its HEAD. |
 | `path-once` | None | One HEAD per fixed public hostname per selected path. Only paths explicitly enabled at startup appear in the browser. One submission per launch. |
 
 ### Choose a path on 8770
+
+#### Windows acceptance and the next VPN trial
+
+The December 8, 2026 ordinary-network history contains one completed internet run with seven stages and two HTTP 200 responses in 16.532 s. Three gateway Echo requests received three replies (median 2 ms). Timings below are milliseconds. The OS lookup was timed separately from the HTTPS transfer.
+
+| Target | OS DNS | TCP | TLS | First-byte wait | HTTPS total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| one.one.one.one | 24.167 | 9.833 | 124.371 | 51.289 | 186.554 |
+| dns.google | 21.287 | 7.892 | 54.695 | 9.318 | 72.242 |
+
+The operator reported ExpressVPN was off for this run. The original stages did not retain the selected DNS answer or a destination route. The operator's separate VPN on/off comparison found the same default interface in both cases. With the VPN on, routes to two numeric test addresses and three resolver addresses selected a tunnel. Three other resolver routes were unknown. Split tunneling was reported off and the connected kill switch on. These are configuration and route observations. The saved HTTP responses establish reachability from the ordinary-network observer at the time of the run. The older records cannot establish the actual VPN path of an HTTPS request or DNS query.
+
+For a **separately authorized VPN trial**, check the VPN client is connected, its DNS protection and Network Lock cover this process and the system resolver, and split tunneling is off. Use the following read-only inventory to identify the current active tunnel index. An interface index can change. If DNS protection or the intended tunnel remains uncertain, leave the active test unstarted.
+
+```powershell
+python -m reporting.paired_preflight inspect --path system
+```
+
+After approval, stop only the 8770 development server from its own console, then run from the checkout with the project Python environment active:
+
+```powershell
+npm.cmd --prefix web run build:network
+$vpnIndex = [int](Read-Host 'Verified current VPN interface index')
+python -m dashboard --port 8770 --network-mode vpn-once --vpn-interface-index $vpnIndex
+```
+
+Review the displayed scope, then press **Start test** once. This permits at most one OS IPv4 lookup and one HTTPS HEAD per fixed hostname, zero gateway Echo, redirects or retries. Each target can see the connection's egress address and HEAD request. The OS or VPN resolver can see its hostname. Resolver cache hits and OS-generated DNS packets need not correspond one-to-one to the two lookup calls.
+
+The DNS stage retains the selected public IPv4. For each actual address Windows supplies its selected route and source. The VPN gate requires the expected active virtual tunnel, a single preferred IPv4 source on it, and no competing connected weak-host sender. curl pins that destination and binds that source, with ordinary hostname and certificate checks. A missing or mismatched route skips HTTPS for that target. Binding failure ends the attempt. Read the stage details for the route check time, selected interface, socket peer/source matches and HTTP outcome. Ordinary internet mode records a route lookup without requiring a VPN. A route lookup observes one routing decision in time. Socket addresses do not trace the packet path, and neither observation measures DNS egress or proves absence of DNS leaks. The other target is checked independently.
 
 In **Test path**, choose **Inspect settings only** to read connection metadata without sending probes. **OS route**, **HTTP proxy tunnel** and **SOCKS5** in lab mode address the same disposable service. **Compare approved paths** runs the selected comparison in a fixed order (OS route first if enabled). Each path has its own outcome. A failed proxy attempt cannot trigger a direct connection. Standard staged tests and saved reports from earlier versions remain available.
 

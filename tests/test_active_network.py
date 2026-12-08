@@ -65,6 +65,8 @@ def test_resolver_distinguishes_negative_answer_timeout_and_absent_tool(monkeypa
 
 def test_public_protocol_is_pinned_bounded_and_separates_resolver_timing(monkeypatch):
     calls = []
+    monkeypatch.setattr(net, "destination_check", lambda address, expected:
+                        ({"resolved_ipv4":address,"selected_index":None,"result":"route_unconfirmed"},None))
     monkeypatch.setattr(net, "connection_details", lambda: {"application_path": "unknown"})
     def run(args, **kw):
         calls.append(args)
@@ -84,7 +86,10 @@ def test_public_protocol_is_pinned_bounded_and_separates_resolver_timing(monkeyp
         assert args[args.index("--resolve")+1] == f"{name}:443:1.1.1.1"
         assert "--head" in args and "--location" not in args and "--insecure" not in args
     assert out["target"]["timings"]["tls_ms"] == 4 and out["target"]["timings"]["dns_ms"] is None
-    assert "1.1.1.1" not in json.dumps(out)
+    assert out["dns"]["targets"][net.PUBLIC[0]]["resolved_ipv4"] == "1.1.1.1"
+    assert out["target"]["route_check"]["resolved_ipv4"] == "1.1.1.1"
+    assert out["target"]["peer_matches_pin"] is True
+    assert "127.0.0.1" not in json.dumps(out)
 
 
 def test_status_seen_before_transport_error_cannot_claim_success(monkeypatch):

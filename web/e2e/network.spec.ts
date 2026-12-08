@@ -134,6 +134,22 @@ for (const paths of [false, true]) test(paths ? "compares real direct, CONNECT a
     await reference.locator("summary").click();
     await expect(reference).toContainText("同票回执已齐，时钟误差未知");
     await expect(page.locator(".net-verdict")).toContainText("未收到 Echo 应答");
+    // Display-only fixture: no DNS lookup, route query or public transfer.
+    const vpn = {...row, profile:"vpn-once"};
+    await page.route("**/network-history", r=>r.fulfill({json:{items:[vpn],profile:vpn.profile,
+      expected_vpn_index:27,spent:true,available_after:0,stages:Object.keys(evidence)}}));
+    await page.route("**/network-run?*", r=>r.fulfill({json:{...vpn,evidence:{...evidence,
+      icmp:{quality:"skipped",scope:"vpn_no_echo"},
+      target:{outcome:"tunnel_mismatch",quality:"skipped",route_check:{resolved_ipv4:"1.0.0.1",
+        checked_utc:row.started,selected_index:15,result:"tunnel_mismatch"}},
+      summary:{code:"vpn_withheld"}}}}));
+    await page.reload();
+    await expect(page.locator(".net-verdict")).toContainText("可达性未知");
+    await expect(page.locator(".net-launch")).toContainText("指定隧道接口 27");
+    const blocked = page.locator(".net-stages details").filter({has:page.locator("summary", {hasText:"与指定隧道不匹配"})});
+    await blocked.locator("summary").click();
+    await expect(blocked).toContainText("1.0.0.1");
+    await expect(blocked).toContainText("15");
   } finally {
     if (server.exitCode === null && server.pid) {
       // A Windows venv launcher owns a separate Python child. Terminate only this test's tree.

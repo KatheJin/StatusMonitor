@@ -31,6 +31,27 @@ const words: Record<string, [string, string, string]> = {
   linkDisconnected: ["未连接", "未接続", "Disconnected"],
   lab: ["回环实验", "ループバック試験", "Loopback lab"],
   public: ["单次公网检测", "外部への単発診断", "Single internet test"],
+  "vpn-once": ["VPN 单次检测", "VPN 経由の単発診断", "Single VPN test"],
+  "vpn-onceScope": [
+    "各通过系统解析一次 one.one.one.one 和 dns.google。仅在目的路由匹配指定隧道且可以绑定其源地址时发送 HTTPS HEAD；跳过网关 Echo。",
+    "one.one.one.one と dns.google を各1回 OS で名前解決します。指定トンネルの経路と送信元を確認できた場合のみ HTTPS HEAD を送ります。ゲートウェイへの Echo は省略します。",
+    "One OS lookup per host (one.one.one.one and dns.google). HTTPS HEAD requires the selected tunnel route and a verified source bind. Gateway echo is skipped.",
+  ],
+  vpn_no_echo: ["VPN 模式跳过网关 Echo", "VPN モードではゲートウェイ Echo を省略", "Gateway echo omitted in VPN mode"],
+  vpn_not_ready: ["指定隧道未确认，未进行解析或 HTTPS 请求", "指定トンネルを確認できず、名前解決と HTTPS を省略", "Tunnel unconfirmed; DNS and HTTPS skipped"],
+  tunnel_mismatch: ["与指定隧道不匹配，已跳过 HTTPS", "指定トンネルと一致せず HTTPS を省略", "Tunnel mismatch; HTTPS skipped"],
+  route_unconfirmed: ["未确认所需路径", "必要な経路を確認できません", "Required path unconfirmed"],
+  route_observed: ["已读取目的路由", "宛先経路を確認", "Destination route observed"],
+  tunnel_matched: ["目的路由匹配指定隧道", "宛先経路と指定トンネルが一致", "Route matched the selected tunnel"],
+  vpn_withheld: ["本轮有目标未发送 HTTPS；这些目标的可达性未知。", "HTTPS を省略した宛先があり、到達性は未確認です。", "HTTPS was withheld for one or more targets. Their reachability is unknown."],
+  source_bind_failed: ["源地址绑定失败", "送信元アドレスのバインドに失敗", "Source address binding failed"],
+  source_mismatch: ["连接源地址不匹配", "接続元アドレスの不一致", "Connection source mismatch"],
+  routeBeforeHead: ["HTTPS 前的目的路由", "HTTPS 直前の宛先経路", "Destination route before HTTPS"],
+  expectedTunnel: ["指定隧道接口", "指定トンネルのインターフェイス", "Expected tunnel interface"],
+  peerPin: ["实际对端与解析地址", "接続先と名前解決結果", "Socket peer vs resolved address"],
+  sourceBind: ["实际源地址与绑定地址", "接続元とバインド指定", "Socket source vs bound address"],
+  matches: ["一致", "一致", "Match"],
+  differs: ["不一致", "不一致", "Mismatch"],
   gatewayScope: [
     "向当前唯一的私网默认网关发最多 3 个 Echo；两个 HTTP 测试服务都位于本机。",
     "現在の一意なプライベートゲートウェイに最大3回 Echo を送り、HTTP は端末内の2つの試験先を使用します。",
@@ -162,6 +183,7 @@ const words: Record<string, [string, string, string]> = {
 type Row = { id: string; profile: string; started: string; state: string };
 type HistoryData = {
   profile: string;
+  expected_vpn_index?: number | null;
   items: Row[];
   stages: string[];
   choices?: string[];
@@ -183,7 +205,10 @@ type Sample = PathEvidence & {
   echo_loss_pct?: number | null;
   median_rtt_ms?: number | null;
   unreachable?: number;
-  targets?: Record<string, { outcome: string; elapsed_ms: number | null }>;
+  targets?: Record<string, { outcome: string; elapsed_ms: number | null; resolved_ipv4?: string }>;
+  route_check?: {resolved_ipv4: string; selected_index: number | null; result: string; checked_utc: string};
+  peer_matches_pin?: boolean | null;
+  source_matches_bind?: boolean | null;
   outcome?: string;
   target?: string;
   status?: number | null;
@@ -324,6 +349,7 @@ export function NetworkDiagnostics({
       ? "pathLive"
       : history?.profile === "internet-once"
         ? "public"
+        : history?.profile === "vpn-once" ? "vpn-once"
         : history?.profile === "gateway"
           ? "gateway"
           : "lab";
@@ -346,7 +372,7 @@ export function NetworkDiagnostics({
             : gw.unreachable
               ? "gateway_unreachable"
               : "no_echo"
-      : code === "both_responded" && run?.profile !== "internet-once"
+      : code === "both_responded" && run && !["internet-once","vpn-once"].includes(run.profile)
         ? "both_local"
         : code;
   const selectedKinds =
@@ -361,7 +387,7 @@ export function NetworkDiagnostics({
     ? "advice_dns"
     : code === "both_responded"
       ? "advice_ok"
-      : code === "insufficient"
+      : code === "insufficient" || code === "vpn_withheld"
         ? "advice_missing"
         : "advice_path";
   const metric = (m: Metric) => {
@@ -409,6 +435,7 @@ export function NetworkDiagnostics({
         </span> : t(r.quality ?? "missing")}
         {r.connection && <PathDetails stage="environment" r={{...r.connection, route:r}} t={t}/>}
       </>;
+    if (key === "icmp" && r.scope === "vpn_no_echo") return <span>{t("vpn_no_echo")}</span>;
     if (key === "icmp")
       return (
         <>
@@ -433,6 +460,7 @@ export function NetworkDiagnostics({
       return Object.entries(r.targets ?? {}).map(([id, v]) => (
         <span key={id}>
           {t(id)} · {t(v.outcome)}{" "}
+          {v.resolved_ipv4 && <code>{v.resolved_ipv4} · </code>}
           {v.elapsed_ms != null && numeric(v.elapsed_ms) + " ms"}
         </span>
       ));
@@ -444,6 +472,10 @@ export function NetworkDiagnostics({
             {t(r.outcome ?? "missing")} {r.status ?? ""}
           </b>
         </span>
+        {r.route_check && <span>{t("routeBeforeHead")} · <code>{r.route_check.resolved_ipv4}</code>
+          {" · "}{t("interface")} {r.route_check.selected_index ?? "—"} · {t(r.route_check.result)} · {r.route_check.checked_utc}</span>}
+        {([["peerPin", r.peer_matches_pin], ["sourceBind", r.source_matches_bind]] as const).map(([label, match]) =>
+          match !== undefined && <span key={label}>{t(label)} · {t(match === null ? "unknownStage" : match ? "matches" : "differs")}</span>)}
         {Object.entries(r.timings ?? {}).map(([k, v]) => (
           <span key={k}>
             {t(k)} <b>{numeric(v)} ms</b>
@@ -459,6 +491,7 @@ export function NetworkDiagnostics({
           <Route size={21} />
           <strong>{t("localCheck")}</strong>
           {history && <small className="net-profile">{t(mode)}</small>}
+          {mode === "vpn-once" && <small>{t("expectedTunnel")} {history?.expected_vpn_index ?? "—"}</small>}
           {history &&
             choices.length > 0 &&
             (choices.length > 1 || !choices.includes("standard")) && (
@@ -580,6 +613,7 @@ export function NetworkDiagnostics({
                 const Icon = stageIcon(k, e[k]);
                 const dns = Object.values(e[k]?.targets ?? {});
                 const state = !e[k] ? (run.state === "running" ? "pending" : "missing")
+                  : k === "icmp" && e[k].scope === "vpn_no_echo" ? "vpn_no_echo"
                   : k === "dns" && dns.length > 0 && dns.every(v=>v.outcome === "not_tested") ? "untestedDns"
                   : e[k].outcome ? e[k].outcome
                   : Icon === TriangleAlert ? "reviewStage" : Icon === Check ? "completeStage" : "unknownStage";

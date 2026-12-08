@@ -1,20 +1,43 @@
 # Route lookups use numeric addresses only. The echo mode is a separate active test.
-param([ValidateSet('route','echo','vpn','paired')][string]$Mode, [string]$Address)
+param([ValidateSet('route','echo','vpn','paired','destination','vpn-destination')][string]$Mode, [string]$Address)
 $ErrorActionPreference = 'Stop'
+$tunnelPattern = 'VPN|Wintun|WireGuard|TAP-Windows|Tailscale|Tunnel|AnyConnect'
+function Get-SelectedRoute([string]$NumericAddress, [switch]$ForVpn) {
+    try {
+        $ip = [ipaddress]::Parse($NumericAddress)
+        $selection = @(Find-NetRoute -RemoteIPAddress $ip.ToString())
+        $routes = @($selection | Where-Object { $_.PSObject.Properties['DestinationPrefix'] })
+        if ($routes.Count -gt 1) { return @{ quality='ambiguous' } }
+        if ($routes.Count -ne 1 -or $routes[0].InterfaceIndex -le 0) {
+            return @{ quality='unknown'; reason='no_selected_route' }
+        }
+        $index = [int]$routes[0].InterfaceIndex
+        $row = @{ quality='observed'; index=$index }
+        if (!$ForVpn) { return $row }
+        $nic = @(Get-NetAdapter -InterfaceIndex $index)
+        $row.up_tunnel = ($nic.Count -eq 1 -and $nic[0].Status -eq 'Up' -and
+            $nic[0].HardwareInterface -eq $false -and ($nic[0].Name + ' ' + $nic[0].InterfaceDescription) -match $tunnelPattern)
+        $src = @($selection | Where-Object { $_.IPAddress -and $_.InterfaceIndex -eq $index })
+        if (!$row.up_tunnel -or $src.Count -ne 1) { return $row }
+        $owners = @(Get-NetIPAddress -AddressFamily IPv4 -IPAddress $src[0].IPAddress)
+        $links = @(Get-NetIPInterface -AddressFamily IPv4 -ConnectionState Connected)
+        # On a weak-host sender the bound source may belong to another interface.
+        $otherSenders = @($links | Where-Object { $_.InterfaceIndex -ne $index -and $_.WeakHostSend -ne 'Disabled' })
+        if ($owners.Count -eq 1 -and $owners[0].InterfaceIndex -eq $index -and
+            $owners[0].AddressState -eq 'Preferred' -and
+            @($links | Where-Object InterfaceIndex -eq $index).Count -eq 1 -and $otherSenders.Count -eq 0) {
+            $row.source = [string]$src[0].IPAddress
+        }
+        return $row
+    } catch { return @{ quality='unknown'; reason='system_interface_unavailable' } }
+}
+if ($Mode -in 'destination','vpn-destination') {
+    $selection = Get-SelectedRoute $Address -ForVpn:($Mode -eq 'vpn-destination')
+    $selection.address = ([ipaddress]::Parse($Address)).ToString()
+    $selection | ConvertTo-Json -Compress
+    return
+}
 if ($Mode -eq 'paired') {
-    function Get-SelectedRoute([string]$NumericAddress) {
-        try {
-            $ip = [ipaddress]::Parse($NumericAddress)
-            $routes = @(Find-NetRoute -RemoteIPAddress $ip.ToString() | Where-Object {
-                $_.PSObject.Properties['DestinationPrefix']
-            })
-            if ($routes.Count -eq 1 -and $routes[0].InterfaceIndex -gt 0) {
-                return @{ quality='observed'; index=[int]$routes[0].InterfaceIndex }
-            }
-            if ($routes.Count -gt 1) { return @{ quality='ambiguous' } }
-        } catch { return @{ quality='unknown'; reason='system_interface_unavailable' } }
-        return @{ quality='unknown'; reason='no_selected_route' }
-    }
     $result = @{ destination=@{ quality='not_supplied' }; dns_quality='unknown'; dns_routes=@() }
     if ($Address) { $result.destination = Get-SelectedRoute $Address }
     try {
@@ -36,7 +59,7 @@ if ($Mode -eq 'vpn') {
     try {
         # Interface names are used only for local classification. Export indices and state.
         $row.adapters = @(Get-NetAdapter | Where-Object {
-            ($_.Name + ' ' + $_.InterfaceDescription) -match 'VPN|Wintun|WireGuard|TAP-Windows|Tailscale|Tunnel|AnyConnect'
+            ($_.Name + ' ' + $_.InterfaceDescription) -match $tunnelPattern
         } | Select-Object -First 16 | ForEach-Object { @{ index=[int]$_.ifIndex; up=($_.Status -eq 'Up') } })
     } catch {}
     try {
