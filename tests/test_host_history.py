@@ -15,6 +15,15 @@ from reporting.signals import signal
 T = datetime(2025, 1, 1, tzinfo=timezone.utc)
 
 
+def test_malformed_stream_preserves_gap_and_reports_only_category(monkeypatch, capsys):
+    monkeypatch.setattr(host_monitor, "packets", lambda *args, **kwargs: (row for row in [{"private-fake": [1]}]))
+    monkeypatch.setattr(host_monitor, "append", lambda *args: pytest.fail("Invalid sample reached archive"))
+    with pytest.raises(host_monitor.ps.ScriptFailure, match="^data_parse_failed$"):
+        host_monitor.run(None, 1, 1, 7, 32, host_monitor.Latest(1))
+    message = capsys.readouterr().err
+    assert "data_parse_failed" in message and "private-fake" not in message
+
+
 def at(seconds):
     return T+timedelta(seconds=seconds)
 

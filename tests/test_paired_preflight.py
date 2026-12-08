@@ -4,6 +4,7 @@ from io import BytesIO
 import json
 import os
 import sqlite3
+import subprocess
 from contextlib import closing
 
 import pytest
@@ -162,6 +163,43 @@ def test_missing_windows_providers_stay_unknown(monkeypatch):
     assert result["destination_route"] == {"quality": "unknown"}
     assert result["connected_native_profiles"] is None
     assert result["dispatch"] == "not_authorized"
+
+
+@pytest.mark.parametrize(("failure", "reason"), [
+    (pilot.net.ps.ScriptFailure("script_execution_denied"), "script_execution_denied"),
+    (subprocess.TimeoutExpired("private-command", 7), "script_timeout"),
+    (OSError("private-system-path"), "system_interface_unavailable"),
+    (ValueError("private-payload"), "data_parse_failed"),
+])
+def test_per_field_failure_codes_without_network_or_private_text(monkeypatch, failure, reason):
+    monkeypatch.setattr(pilot.sys, "platform", "win32")
+    monkeypatch.setattr(pilot.net, "proxy_settings", lambda: dict.fromkeys(("system_proxy","pac","auto_detect","winhttp")))
+    calls = []
+    def failed(mode, *args):
+        calls.append(mode)
+        raise failure
+    monkeypatch.setattr(pilot.net, "windows", failed)
+    report = pilot.inspect_path("system", "1.1.1.1")
+    assert calls == ["vpn", "route", "paired"]
+    assert report["failure_reasons"] == dict.fromkeys(
+        ("vpn_adapters","connected_native_profiles","default_route","destination_route","dns_inventory"), reason)
+    assert report["connected_native_profiles"] is None and report["vpn_candidates"] is None
+    assert report["dispatch"] == "not_authorized" and "private-" not in json.dumps(report)
+
+
+def test_partial_provider_data_keeps_zero_and_valid_route_distinct_from_unknown(monkeypatch):
+    monkeypatch.setattr(pilot.sys, "platform", "win32")
+    monkeypatch.setattr(pilot.net, "proxy_settings", lambda: dict.fromkeys(("system_proxy","pac","auto_detect","winhttp")))
+    results = {"vpn": {"adapters": "private-malformed", "connected_profiles": 0},
+               "route": {"quality": "ok", "gateway": "10.1.2.3", "interface_index": 7},
+               "paired": {"destination": {"quality": "not_supplied"}, "dns_quality": "private-malformed", "dns_routes": []}}
+    monkeypatch.setattr(pilot.net, "windows", lambda mode: results[mode])
+    report = pilot.inspect_path("system")
+    assert report["connected_native_profiles"] == 0 and report["vpn_candidates"] is None
+    assert report["default_route"] == {"quality":"observed", "interface_index":7, "up_tunnel_candidate_match":None}
+    assert report["dns_inventory"] == "unknown" and report["destination_route"]["quality"] == "not_supplied"
+    assert report["failure_reasons"] == {"vpn_adapters":"data_parse_failed","dns_inventory":"data_parse_failed"}
+    assert "private-" not in json.dumps(report) and "10.1.2.3" not in json.dumps(report)
 
 
 @pytest.fixture

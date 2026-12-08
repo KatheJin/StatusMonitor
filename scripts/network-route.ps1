@@ -12,8 +12,8 @@ if ($Mode -eq 'paired') {
                 return @{ quality='observed'; index=[int]$routes[0].InterfaceIndex }
             }
             if ($routes.Count -gt 1) { return @{ quality='ambiguous' } }
-        } catch {}
-        return @{ quality='unknown' }
+        } catch { return @{ quality='unknown'; reason='system_interface_unavailable' } }
+        return @{ quality='unknown'; reason='no_selected_route' }
     }
     $result = @{ destination=@{ quality='not_supplied' }; dns_quality='unknown'; dns_routes=@() }
     if ($Address) { $result.destination = Get-SelectedRoute $Address }
@@ -26,7 +26,8 @@ if ($Mode -eq 'paired') {
         })
         if ($servers.Count -gt 6) { $result.dns_quality = 'truncated' }
         elseif ($servers.Count -gt 0) { $result.dns_quality = 'enumerated' }
-    } catch {}
+        else { $result.dns_reason = 'no_configured_resolvers' }
+    } catch { $result.dns_reason = 'system_interface_unavailable' }
     $result | ConvertTo-Json -Depth 4 -Compress
     return
 }

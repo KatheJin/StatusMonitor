@@ -3,11 +3,11 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
 from reporting.signals import moment, signal, write_capture
+from reporting import windows_script as ps
 
 
 def counter_delta(current, previous, interval, limit):
@@ -123,12 +123,13 @@ def capture(samples, interval):
     if sys.platform != "win32":
         now = datetime.now(timezone.utc)
         return [signal("cpu", "host", now, now, None, quality="unsupported", reason="not_supported")]
-    script = Path(__file__).resolve().parents[1] / "scripts/windows-samples.ps1"
-    shell = shutil.which("pwsh.exe") or "powershell.exe"
-    run = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-File", str(script),
-                          "-Samples", str(samples), "-Interval", str(interval)],
-                         capture_output=True, timeout=min(300, samples*(interval+8)+20), check=True)
-    return convert(json.loads(run.stdout), interval)
+    raw = ps.output("windows-samples.ps1", {"Samples": samples, "Interval": interval},
+                    min(300, samples*(interval+8)+20))
+    packet = ps.decode(raw)
+    try:
+        return convert(packet, interval)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+        raise ps.ScriptFailure("data_parse_failed") from None
 
 
 def container_snapshot():
@@ -175,6 +176,8 @@ def main():
         if args.container_snapshot:
             records.extend(container_snapshot())
         write_capture(args.output, records)
+    except ps.ScriptFailure as error:
+        parser.exit(2, f"Host capture incomplete: {error}.\n")
     except (ValueError, OSError, subprocess.SubprocessError, KeyError, OverflowError):
         parser.exit(2, "Host capture incomplete. Check path and local counter access.\n")
     print(f"Saved {len(records)} evidence records.")

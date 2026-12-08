@@ -20,6 +20,7 @@ from reporting.host_monitor import writer_lock
 from reporting.host_history import ROOT, stamp
 from reporting.provider import strict_object
 from reporting.signals import OUTCOMES, moment
+from reporting import windows_script as ps
 
 VERSION = "network-path-v1"
 APP_ID = 0x534D5041
@@ -91,14 +92,10 @@ def physical_route(local, remote):
         return None
     if local.is_loopback or remote.is_loopback or local.version != remote.version:
         return None
-    script = ROOT/"scripts/path-adapter.ps1"
-    try:
-        result = subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-File",str(script),
-                                 str(local),str(remote)],capture_output=True,timeout=5,check=True)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    value = result.stdout.strip()
-    return value.decode("ascii") if re.fullmatch(rb"nic-[0-9a-f]{12}",value) else None
+    value = ps.output("path-adapter.ps1", {"LocalAddress": str(local), "RemoteAddress": str(remote)}, 5).strip()
+    if value and not re.fullmatch(rb"nic-[0-9a-f]{12}", value):
+        raise ps.ScriptFailure("data_parse_failed")
+    return value.decode("ascii") if value else None
 
 
 def interpret(url, rc, raw):
@@ -196,8 +193,12 @@ def measure(endpoint, map_route=False, *, resolved_ipv4=None, proxy=None):
         elif wrong_pin or (remote and endpoint.get("zone") == "external" and not ipaddress.ip_address(remote).is_global):
             sample = {**empty, "reason": "scope_mismatch"}
         else:
-            adapter = physical_route(local,remote) if map_route else None
-            sample = dict(outcome=outcome,status=status,timings=timings,adapter=adapter,reason=None if outcome else "unavailable")
+            sample = dict(outcome=outcome,status=status,timings=timings,adapter=None,reason=None if outcome else "unavailable")
+            if map_route:
+                try:
+                    sample["adapter"] = physical_route(local,remote)
+                except ps.ScriptFailure as error:
+                    sample["adapter_reason"] = str(error)
     except (OSError, subprocess.SubprocessError, ValueError):
         end = datetime.now(timezone.utc)
         sample = empty

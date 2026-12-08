@@ -5,21 +5,20 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import ipaddress
 import json
-import os
 import re
 from pathlib import Path
-import shutil
 import statistics
 import subprocess
 import sys
 from time import monotonic, time
 
 from app.http_status import successful_status
-from reporting import host, network_path
+from reporting import host, network_path, windows_script as ps
 from reporting.connection_environment import proxy_settings
 from reporting.host_history import stamp
 from reporting.local_network import adapters, link_findings
 from reporting.network_fixture import service
+from reporting.windows_script import child_env
 
 VERSION = "active-network-v1"
 PUBLIC = ("one.one.one.one", "dns.google")
@@ -32,17 +31,24 @@ def now():
     return stamp(datetime.now(timezone.utc))
 
 
-def child_env():
-    return {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "PATH", "TMP", "TEMP", "LANG") if k in os.environ}
-
-
 def windows(mode, *args):
-    # Use the same installed PowerShell runtime as the existing host sampler.
-    shell = shutil.which("pwsh.exe") or Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    script = Path(__file__).resolve().parents[1] / "scripts/network-route.ps1"
-    output = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-File", str(script), mode, *args],
-                            capture_output=True, timeout=7, check=True, env=child_env())
-    return json.loads(output.stdout)
+    params = {"Mode": mode}
+    if args:
+        params["Address"], = args
+    value = ps.decode(ps.output("network-route.ps1", params, 12 if mode == "paired" else 7))
+    if not isinstance(value, list if mode == "echo" else dict):
+        raise ps.ScriptFailure("data_parse_failed")
+    return value
+
+
+def failure_reason(error):
+    if isinstance(error, ps.ScriptFailure):
+        return str(error)
+    if isinstance(error, (subprocess.TimeoutExpired, TimeoutError)):
+        return "script_timeout"
+    if isinstance(error, (OSError, subprocess.SubprocessError)):
+        return "system_interface_unavailable"
+    return "data_parse_failed"
 
 
 def resources():
@@ -52,8 +58,8 @@ def resources():
         interfaces = adapters(records, datetime.now(timezone.utc))
         return dict(quality="ok" if any(r["quality"] == "ok" for r in measures.values()) else "missing",
                     readings=measures, interfaces=interfaces, observations=link_findings(interfaces))
-    except FAILURES:
-        return dict(quality="missing", readings={}, interfaces={}, observations=[])
+    except FAILURES as error:
+        return dict(quality="missing", reason=failure_reason(error), readings={}, interfaces={}, observations=[])
 
 
 def route():
@@ -63,15 +69,19 @@ def route():
         row = windows("route")
         if row["quality"] == "ambiguous":
             return {"quality": "ambiguous"}
+        if row["quality"] == "missing":
+            return {"quality": "missing", "reason": "no_default_route"}
+        if row["quality"] != "ok":
+            raise ValueError()
         gateway = str(ipaddress.IPv4Address(row["gateway"]))
         index = row["interface_index"]
         if type(index) is int and index > 0:
             adapter = row.get("physical_adapter")
             return dict(quality="ok", interface_index=index, gateway=gateway,
                         physical_adapter=adapter if adapter and re.fullmatch(r"nic-[0-9a-f]{12}", adapter) else None)
-    except FAILURES:
-        pass
-    return {"quality": "missing"}
+    except FAILURES as error:
+        return {"quality": "missing", "reason": failure_reason(error)}
+    return {"quality": "missing", "reason": "data_parse_failed"}
 
 
 def echo(address):
@@ -83,7 +93,7 @@ def echo(address):
         return {"quality": "out_of_scope"}
     try:
         rows = windows("echo", address)
-        if len(rows) != 3:
+        if len(rows) != 3 or any(not isinstance(r, dict) or not isinstance(r.get("status"), str) for r in rows):
             raise ValueError("Incomplete echo series")
         replies = [r["ms"] for r in rows if r["status"] == "Success"]
         timeouts = sum(r["status"] == "TimedOut" for r in rows)
@@ -93,8 +103,8 @@ def echo(address):
                     timed_out=timeouts, unreachable=unreachable, unknown=3-known,
                     echo_loss_pct=round((3-len(replies))*100/3, 2) if known == 3 else None,
                     median_rtt_ms=statistics.median(replies) if replies else None)
-    except FAILURES:
-        return {"quality": "missing"}
+    except FAILURES as error:
+        return {"quality": "missing", "reason": failure_reason(error)}
 
 
 def connection_details():
@@ -103,12 +113,31 @@ def connection_details():
         flags = proxy_settings()
     except OSError:
         flags = dict(system_proxy=None, pac=None, auto_detect=None, winhttp=None)
-    try:
-        vpn = windows("vpn") if sys.platform == "win32" else {}
-    except FAILURES:
-        vpn = {}
-    return dict(**flags, vpn_adapters=vpn.get("adapters"),
-                connected_profiles=vpn.get("connected_profiles"), application_path="unknown")
+    adapters_seen = profiles = None
+    reasons = {}
+    if sys.platform == "win32":
+        try:
+            vpn = windows("vpn")
+            rows, count = vpn["adapters"], vpn["connected_profiles"]
+            if rows is None:
+                reasons["vpn_adapters"] = "system_interface_unavailable"
+            elif isinstance(rows, list) and len(rows) <= 16 and all(isinstance(r, dict) and
+                    type(r.get("index")) is int and r["index"] > 0 and type(r.get("up")) is bool for r in rows):
+                adapters_seen = [{"index": r["index"], "up": r["up"]} for r in rows]
+            else:
+                reasons["vpn_adapters"] = "data_parse_failed"
+            if count is None:
+                reasons["connected_native_profiles"] = "system_interface_unavailable"
+            elif type(count) is int and count >= 0:
+                profiles = count
+            else:
+                reasons["connected_native_profiles"] = "data_parse_failed"
+        except FAILURES as error:
+            reasons = dict.fromkeys(("vpn_adapters", "connected_native_profiles"), failure_reason(error))
+    else:
+        reasons = dict.fromkeys(("vpn_adapters", "connected_native_profiles"), "unsupported")
+    return dict(**flags, vpn_adapters=adapters_seen, connected_profiles=profiles,
+                failure_reasons=reasons, application_path="unknown")
 
 
 def resolve_a(name):
