@@ -84,6 +84,8 @@ $script:effective = $settings[5]
                     self.assertEqual(result.stdout.strip(), expected.encode())
 
     def test_native_signature_gate_refuses_unsigned_repository_script(self):
+        # Measure the loader's verdict on a cold hosted Windows image. Short
+        # diagnostic deadlines are tested separately and remain in production.
         with patch.dict(os.environ, PSExecutionPolicyPreference="AllSigned"):
             with self.assertRaisesRegex(ps.ScriptFailure, "^script_execution_denied$"):
-                ps.output("network-route.ps1", {"Mode": "route"}, 10)
+                ps.output("network-route.ps1", {"Mode": "route"}, 45)
