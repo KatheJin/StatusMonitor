@@ -1,14 +1,12 @@
 """Collect Windows host evidence in a separate foreground process. Stop with Ctrl+C."""
 import argparse
 from contextlib import closing, contextmanager
-import json
 import os
 from pathlib import Path
-import shutil
 import sqlite3
 import subprocess
 import sys
-from threading import Timer
+from threading import Event, Timer
 import time
 
 from prometheus_client import CollectorRegistry, start_http_server
@@ -17,6 +15,7 @@ from prometheus_client.core import GaugeMetricFamily
 from reporting.host import convert
 from reporting.host_history import DEFAULT_DAYS, DEFAULT_ROWS, ROOT, append, default_path, open_writer
 from reporting.signals import moment
+from reporting import windows_script as ps
 
 
 @contextmanager
@@ -61,15 +60,18 @@ class Latest:
         yield current
 
 
-def packets(count, interval, *options):
-    script = Path(__file__).resolve().parents[1] / "scripts/windows-samples.ps1"
-    shell = shutil.which("pwsh.exe") or "powershell.exe"
-    with subprocess.Popen([shell, "-NoProfile", "-NonInteractive", "-File", str(script),
-                           "-Samples", str(count), "-Interval", str(interval), "-Stream", *options],
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+def packets(count, interval, **options):
+    command, env = ps.invocation("windows-samples.ps1", dict(options, Samples=count, Interval=interval, Stream=True))
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        expired = Event()
+
+        def expire():
+            expired.set()
+            process.kill()
+
         try:
             for _ in range(count):
-                watchdog = Timer(interval+45, process.kill)
+                watchdog = Timer(interval+45, expire)
                 watchdog.daemon = True
                 watchdog.start()
                 try:
@@ -77,39 +79,48 @@ def packets(count, interval, *options):
                 finally:
                     watchdog.cancel()
                     watchdog.join()
+                if expired.is_set():
+                    raise ps.ScriptFailure("script_timeout")
+                if not line:
+                    ps.check_exit(process.wait(timeout=5))
                 if not line.endswith(b"\n") or len(line) > 128*1024:
-                    raise ValueError("Incomplete sample.")
-                yield json.loads(line)
-            if process.wait(timeout=5):
-                raise ValueError("Sampler failed.")
+                    raise ps.ScriptFailure("data_parse_failed")
+                yield ps.decode(line)
+            ps.check_exit(process.wait(timeout=5))
+        except subprocess.TimeoutExpired:
+            raise ps.ScriptFailure("script_timeout") from None
         finally:
             if process.poll() is None:
                 process.kill()
 
 
-def run(db, interval, samples, days, max_rows, latest, *, options=()):
+def run(db, interval, samples, days, max_rows, latest, *, options=None):
     saved = failures = 0
     previous = None
     process_key = None
     while samples is None or saved < samples:
         count = min(60, samples-saved) if samples is not None else 60
         try:
-            with closing(packets(count, interval, *options)) as stream:
+            with closing(packets(count, interval, **(options or {}))) as stream:
                 for packet in stream:
-                    first = packet["samples"][0]
-                    if process_key is None and "process_at" in first:
-                        process_key = (first.get("process") or {}).get("key","proc-unknown")
-                    records = convert(packet, interval, previous, process_key=process_key)
-                    observed = moment(packet["observed"])
+                    try:
+                        first = packet["samples"][0]
+                        if process_key is None and "process_at" in first:
+                            process_key = (first.get("process") or {}).get("key","proc-unknown")
+                        records = convert(packet, interval, previous, process_key=process_key)
+                        observed = moment(packet["observed"])
+                    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+                        raise ps.ScriptFailure("data_parse_failed") from None
                     append(db, records, observed, interval, days, max_rows)
                     latest.sample = observed.timestamp(), tuple(records)
                     previous = packet["samples"][-1]
                     saved += 1
                     failures = 0
-        except (ValueError, KeyError, OSError, subprocess.SubprocessError, sqlite3.OperationalError):
+        except (ValueError, KeyError, OSError, subprocess.SubprocessError, sqlite3.OperationalError) as error:
             previous = None
             failures += 1
-            print("Sampler interrupted; missing time remains unobserved.", file=sys.stderr, flush=True)
+            category = str(error) if isinstance(error, ps.ScriptFailure) else "collection_interrupted"
+            print(f"Sampler interrupted ({category}); missing time remains unobserved.", file=sys.stderr, flush=True)
             if samples is not None or failures >= 5:
                 raise
             time.sleep(min(30, 2**failures))
@@ -145,13 +156,9 @@ def main(argv=None):
                 registry = CollectorRegistry()
                 registry.register(latest)
                 server, _ = start_http_server(args.metrics_port, addr="127.0.0.1", registry=registry)
-            options = ["-NetworkCounters"] if args.network_counters else []
-            if args.boot_events:
-                options.append("-BootEvents")
-            if args.disk_counters:
-                options.append("-DiskCounters")
+            options = dict(NetworkCounters=args.network_counters, BootEvents=args.boot_events, DiskCounters=args.disk_counters)
             if args.process_id:
-                options.extend(["-ProcessId", str(args.process_id)])
+                options["ProcessId"] = args.process_id
             saved = run(db,args.interval,args.samples,args.retention_days,args.max_rows,latest,options=options)
         print(f"Archived {saved} samples.")
     except KeyboardInterrupt:

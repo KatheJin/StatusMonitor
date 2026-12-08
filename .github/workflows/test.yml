@@ -18,6 +18,8 @@ jobs:
       - name: Exercise daily runtime orchestration with simulated services
         shell: powershell
         run: .\tests\windows-runtime.ps1
+      - name: Verify Windows PowerShell collector policies and native signature enforcement
+        run: python -m unittest discover -s tests -p test_windows_script.py
 
   observer-deployment:
     runs-on: ubuntu-24.04

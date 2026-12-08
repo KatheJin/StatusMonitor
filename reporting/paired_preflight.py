@@ -24,10 +24,15 @@ FILES = frozenset({"ticket.json", "parameters.json", "prepared.sha256", "local.i
 
 def route_evidence(row, candidates):
     if not isinstance(row, dict):
-        return {"quality": "unknown"}
+        return {"quality": "unknown", "reason": "data_parse_failed"}
     quality = row.get("quality")
     if quality != "observed" or type(row.get("index")) is not int or row["index"] <= 0:
-        return {"quality": quality if quality in ("not_supplied", "ambiguous") else "unknown"}
+        result = {"quality": quality if quality in ("not_supplied", "ambiguous") else "unknown"}
+        if row.get("reason") in ("system_interface_unavailable", "no_selected_route"):
+            result["reason"] = row["reason"]
+        elif quality not in ("not_supplied", "ambiguous", "unknown", "missing", "unsupported", None):
+            result["reason"] = "data_parse_failed"
+        return result
     match = None if candidates is None else any(
         a.get("up") is True and a.get("index") == row["index"] for a in candidates
     )
@@ -45,12 +50,27 @@ def inspect_path(path, destination=None):
     env = proxy_paths.environment()
     candidates = env["vpn_adapters"]
     routes = {}
+    reasons = dict(env.get("failure_reasons", {}))
     if sys.platform == "win32" and path == "system":
         try:
             routes = net.windows("paired", *([destination] if destination is not None else []))
-        except net.FAILURES:
-            pass
+            if not {"destination", "dns_quality", "dns_routes"} <= routes.keys():
+                raise ValueError()
+            if (routes["dns_quality"] not in ("unknown", "enumerated", "truncated") or
+                    not isinstance(routes["dns_routes"], list) or len(routes["dns_routes"]) > 6):
+                reasons["dns_inventory"] = "data_parse_failed"
+                routes.update(dns_quality="unknown", dns_routes=[])
+            elif routes["dns_quality"] == "unknown":
+                reasons["dns_inventory"] = ("no_configured_resolvers" if routes.get("dns_reason") == "no_configured_resolvers"
+                                            else "system_interface_unavailable")
+        except net.FAILURES as error:
+            routes = {}
+            reasons["dns_inventory"] = net.failure_reason(error)
+            if destination is not None:
+                reasons["destination_route"] = net.failure_reason(error)
     default = env["route"]
+    if default.get("reason"):
+        reasons["default_route"] = default["reason"]
     return {
         "version": "paired-preflight-v1", "started_utc": started, "ended_utc": net.now(),
         "platform": "windows" if sys.platform == "win32" else "unsupported",
@@ -63,6 +83,9 @@ def inspect_path(path, destination=None):
         "dns_inventory": routes.get("dns_quality", "unknown"),
         "configured_resolver_routes": [route_evidence(r, candidates) for r in routes.get("dns_routes", [])],
         "connected_native_profiles": env["connected_profiles"],
+        "vpn_candidates": None if candidates is None else {"observed": len(candidates),
+                                                           "up": sum(r["up"] for r in candidates)},
+        "failure_reasons": reasons,
         "network_lock": "unverified", "effective_dns_protection": "unverified",
         "application_path": "unknown", "dispatch": "not_authorized",
     }

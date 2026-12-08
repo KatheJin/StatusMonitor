@@ -143,6 +143,20 @@ def test_non_numeric_counters_tied_routes_and_missing_data(monkeypatch):
     assert net.conclusion([]) == "insufficient"
 
 
+def test_adapter_failure_preserves_observed_http(monkeypatch):
+    monkeypatch.setattr(network_path.sys, "platform", "win32")
+    monkeypatch.setattr(network_path.shutil, "which", lambda _: "fixture-curl")
+    monkeypatch.setattr(network_path.subprocess, "run", lambda *args, **kw:
+                        CompletedProcess([], 0, b"200|.001|.002|0|.003|.004|.005|10.0.0.2|10.0.0.3"))
+    def denied(script, params, timeout):
+        assert script == "path-adapter.ps1" and params == {"LocalAddress":"10.0.0.2", "RemoteAddress":"10.0.0.3"}
+        raise net.ps.ScriptFailure("script_execution_denied")
+    monkeypatch.setattr(network_path.ps, "output", denied)
+    sample = network_path.measure({"zone":"lan", "url":"http://10.0.0.3/"}, map_route=True)
+    assert sample["status"] == 200 and sample["outcome"] == "http_ok"
+    assert sample["adapter"] is None and sample["adapter_reason"] == "script_execution_denied"
+
+
 def test_journal_limits_restart_and_partial_results(tmp_path):
     hold = Event()
     entered = Event()
