@@ -8,6 +8,17 @@ permissions:
   contents: read
 
 jobs:
+  windows-runtime:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise daily runtime orchestration with simulated services
+        shell: powershell
+        run: .\tests\windows-runtime.ps1
+
   observer-deployment:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

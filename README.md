@@ -27,6 +27,8 @@ The provisioned Status Monitor Overview dashboard summarizes process and check m
 
 ## Docker runtime (Stage 3)
 
+For daily use of the installed Windows deployment, see the [Start, Status and Stop commands](docs/windows-runtime.md).
+
 Use Docker Desktop with Linux containers and Docker Compose v2. From the repository
 root, copy `.env.example` to `.env` **only if you do not already have `.env`**, then
 set your database credentials. Existing database volumes retain their original
