@@ -154,20 +154,68 @@ def resolve_a(name):
 
 
 def usable_public(address):
-    if not address:
+    if not isinstance(address, str):
         return False
-    ip = ipaddress.IPv4Address(address)
+    try:
+        ip = ipaddress.IPv4Address(address)
+    except ValueError:
+        return False
     return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
-def target_result(identity, url, zone, dns):
+def destination_check(address, expected_index):
+    evidence = dict(checked_utc=now(), resolved_ipv4=address, expected_index=expected_index,
+                    selected_index=None, result="route_unconfirmed")
+    if sys.platform != "win32":
+        return evidence, None
+    try:
+        row = windows("vpn-destination" if expected_index is not None else "destination", address)
+        index = row.get("index")
+        if row.get("address") != address or row.get("quality") != "observed" or type(index) is not int or index <= 0:
+            return evidence, None
+        evidence["selected_index"] = index
+        if expected_index is None:
+            return {**evidence, "result":"route_observed"}, None
+        if index != expected_index or row.get("up_tunnel") is not True:
+            return {**evidence, "result":"tunnel_mismatch"}, None
+        if not isinstance(row.get("source"), str):
+            return {**evidence, "reason":"source_bind_unverified"}, None
+        source = ipaddress.IPv4Address(row["source"])
+        if source.is_unspecified or source.is_loopback or source.is_multicast or source.is_reserved:
+            return evidence, None
+        return {**evidence, "result":"tunnel_matched"}, str(source)
+    except FAILURES as error:
+        return {**evidence, "reason":failure_reason(error)}, None
+
+
+def skipped(identity, zone, reason):
+    return dict(target=identity, zone=zone, outcome=reason, status=None, timings=dict.fromkeys(network_path.STAGES),
+                http_up=None, method="HEAD", started=None, ended=None, quality="skipped")
+
+
+def target_result(identity, url, zone, dns, *, check_route=False, vpn_index=None, check_budget=None):
     public = zone == "external"
-    if public and not usable_public(dns["address"]):
+    if vpn_index is not None and not public:
+        raise ValueError("VPN checks require a pinned external target")
+    if public and (dns["outcome"] != "resolved" or not usable_public(dns["address"])):
         outcome = "scope_mismatch" if dns["outcome"] == "resolved" else dns["outcome"]
-        return dict(target=identity, zone=zone, outcome=outcome, status=None, timings=dict.fromkeys(network_path.STAGES),
-                    http_up=None, method="HEAD", started=None, ended=None, quality="skipped")
-    sample = network_path.measure({"url": url, "zone": zone}, resolved_ipv4=dns["address"] if public else None)
-    return dict(target=identity, zone=zone, method="HEAD", started=sample["started"], ended=sample["ended"],
+        return skipped(identity, zone, outcome)
+    details, bind = {}, {}
+    if public and (check_route or vpn_index is not None):
+        route_sample, source = destination_check(dns["address"], vpn_index)
+        details["route_check"] = route_sample
+        if vpn_index is not None:
+            if source is None:
+                return {**skipped(identity, zone, route_sample["result"]), **details}
+            bind["source_ipv4"] = source
+        if check_budget:
+            check_budget()
+    sample = network_path.measure({"url": url, "zone": zone}, resolved_ipv4=dns["address"] if public else None, **bind)
+    if details:
+        details["peer_matches_pin"] = sample.get("peer_matches_pin")
+        if bind:
+            details["source_matches_bind"] = sample.get("source_matches_bind")
+    return dict(**details, target=identity, zone=zone, method="HEAD", started=sample["started"], ended=sample["ended"],
                 outcome=sample["outcome"] or sample["reason"], status=sample["status"], timings=sample["timings"],
                 quality="observed" if sample["outcome"] else "missing",
                 http_up=successful_status(sample["status"]) if sample["outcome"] in
@@ -184,8 +232,19 @@ def conclusion(results):
     return "insufficient"
 
 
-def perform(profile, publish):
-    if profile not in {"lab", "gateway", "internet-once"}:
+def check_vpn_profile(profile, vpn_index):
+    if profile == "vpn-once":
+        if type(vpn_index) is int and 0 < vpn_index < 2**31:
+            return
+        raise ValueError("VPN mode requires an explicit interface index")
+    if vpn_index is not None:
+        raise ValueError("The VPN interface option requires VPN mode")
+
+
+def perform(profile, publish, *, vpn_index=None):
+    check_vpn_profile(profile, vpn_index)
+    vpn = profile == "vpn-once"
+    if profile not in {"lab", "gateway", "internet-once", "vpn-once"}:
         raise ValueError("Unknown profile")
     begin = monotonic()
     wall_start = time()
@@ -201,32 +260,44 @@ def perform(profile, publish):
     emit("resources", resources())
     budget()
     active_route = route()
-    emit("route", {**active_route, "connection": connection_details()})
-    local_targets = profile != "internet-once"
+    connection = connection_details()
+    emit("route", {**active_route, "connection": connection, **({"expected_vpn_index": vpn_index} if vpn else {})})
+    local_targets = profile in {"lab", "gateway"}
     address = "127.0.0.1" if profile == "lab" else active_route.get("gateway")
     # An on-link, loopback or public default next hop cannot authorize gateway traffic.
     if profile != "lab" and address == "127.0.0.1":
         address = None
     budget()
-    emit("icmp", {**echo(address), "scope": "loopback" if profile == "lab" else "gateway"})
+    emit("icmp", {"quality":"skipped", "scope":"vpn_no_echo"} if vpn else
+         {**echo(address), "scope": "loopback" if profile == "lab" else "gateway"})
     with ExitStack() as stack:
         if local_targets:
             endpoints = [(role, stack.enter_context(service()), "loopback") for role in ("target", "control")]
         else:
             endpoints = [(name, f"https://{name}/", "external") for name in PUBLIC]
         resolved = {}
+        tunnel_ready = any(a["index"] == vpn_index and a["up"] for a in connection.get("vpn_adapters") or ())
         for identity, _, _ in endpoints:
             budget()
-            resolved[identity] = (dict(outcome="not_tested", address=None, elapsed_ms=None) if local_targets
-                                  else resolve_a(identity + "."))
+            if vpn and not tunnel_ready:
+                resolved[identity] = dict(outcome="vpn_not_ready", address=None, elapsed_ms=None)
+            else:
+                resolved[identity] = (dict(outcome="not_tested", address=None, elapsed_ms=None) if local_targets
+                                      else resolve_a(identity + "."))
             resolved[identity]["observed_utc"] = now()
-        emit("dns", {"scope": "os_resolver", "targets": {k: {a: b for a, b in v.items() if a != "address"}
-                                                         for k, v in resolved.items()}})
+        dns_rows = {}
+        for name, answer in resolved.items():
+            dns_rows[name] = {field: answer[field] for field in ("outcome", "elapsed_ms", "observed_utc")}
+            if not local_targets and answer["outcome"] == "resolved" and usable_public(answer["address"]):
+                dns_rows[name]["resolved_ipv4"] = answer["address"]
+        emit("dns", {"scope": "os_resolver", "targets": dns_rows})
         paths = []
         for role, (identity, url, zone) in zip(("target", "control"), endpoints):
             budget()
-            outcome = target_result(identity, url, zone, resolved[identity])
+            outcome = target_result(identity, url, zone, resolved[identity], check_route=not local_targets,
+                                    vpn_index=vpn_index, check_budget=budget)
             paths.append(outcome)
             emit(role, outcome)
     budget()
-    emit("summary", dict(code=conclusion(paths), elapsed_ms=round((monotonic()-begin)*1000, 1)))
+    withheld = vpn and any(r["quality"] == "skipped" for r in paths)
+    emit("summary", dict(code="vpn_withheld" if withheld else conclusion(paths), elapsed_ms=round((monotonic()-begin)*1000, 1)))

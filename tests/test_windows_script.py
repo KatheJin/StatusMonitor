@@ -45,6 +45,34 @@ class InvocationTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "requires Windows PowerShell 5.1")
 class PolicyTests(unittest.TestCase):
+    def test_vpn_destination_requires_unique_source_and_strong_other_interfaces(self):
+        command, env = ps.invocation("network-route.ps1", {"Mode":"vpn-destination","Address":"1.0.0.1"})
+        fixtures = """
+function Find-NetRoute($RemoteIPAddress) {
+    [pscustomobject]@{DestinationPrefix='0.0.0.0/1';InterfaceIndex=27}
+    [pscustomobject]@{IPAddress='10.72.0.2';InterfaceIndex=27}
+}
+function Get-NetAdapter($InterfaceIndex) {
+    [pscustomobject]@{Name='VPN fixture'; InterfaceIndex=27; Status='Up'; HardwareInterface=($env:CASE -eq 'physical')}
+}
+function Get-NetIPAddress($AddressFamily,$IPAddress) {
+    [pscustomobject]@{InterfaceIndex=27;AddressState='Preferred'}
+    if ($env:CASE -eq 'duplicate') { [pscustomobject]@{InterfaceIndex=4;AddressState='Preferred'} }
+}
+function Get-NetIPInterface($AddressFamily,$ConnectionState) {
+    [pscustomobject]@{InterfaceIndex=27; WeakHostSend='Disabled'}
+    [pscustomobject]@{InterfaceIndex=4; WeakHostSend=$(if ($env:CASE -eq 'weak') {'Enabled'} else {'Disabled'})}
+}
+"""
+        for case in ("strong","weak","duplicate","physical"):
+            with self.subTest(case=case):
+                result = subprocess.run([*command[:-1], fixtures+command[-1]],
+                                        env={**env,"CASE":case},capture_output=True,timeout=20,check=True)
+                row = ps.decode(result.stdout)
+                self.assertEqual(row["address"], "1.0.0.1")
+                self.assertEqual(row["index"], 27)
+                self.assertEqual(row.get("source"), "10.72.0.2" if case=="strong" else None)
+
     def test_policy_matrix_in_one_session(self):
         # The real guard runs with mock policy cmdlets. No registry or file execution here.
         cases = [

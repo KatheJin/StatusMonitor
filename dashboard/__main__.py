@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port",type=int,default=8765)
-    parser.add_argument("--network-mode", choices=("lab", "gateway", "internet-once", "path-once"), help="Enable active diagnostics only in a separate development instance.")
+    parser.add_argument("--network-mode", choices=("lab", "gateway", "internet-once", "path-once", "vpn-once"), help="Enable active diagnostics only in a separate development instance.")
+    parser.add_argument("--vpn-interface-index", type=int, help="Expected active Windows tunnel interface for vpn-once")
     parser.add_argument("--network-proxy", action="append", default=[], help="Approved local http:// or socks5h://127.0.0.1:PORT, without credentials")
     parser.add_argument("--allow-system-path", action="store_true", help="Explicitly allow a proxy-free path through OS routing in path-once mode")
     parser.add_argument("--network-state", type=Path, help="Private local directory for active run history")
@@ -33,6 +34,12 @@ def main():
     parser.add_argument("--host-archive",type=Path,help="Frozen host archive for the isolated workspace")
     parser.add_argument("--path-archive",nargs=3,action="append",metavar=("MONITOR","REVISION","FILE"),default=[])
     args = parser.parse_args()
+    if args.vpn_interface_index is not None or args.network_mode == "vpn-once":
+        from reporting.active_network import check_vpn_profile
+        try:
+            check_vpn_profile(args.network_mode, args.vpn_interface_index)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.network_proxy or args.allow_system_path or args.network_mode == "path-once":
         from reporting.proxy_paths import Policy
         try:
@@ -94,7 +101,7 @@ def main():
             parent = Path(os.environ.get("LOCALAPPDATA") or Path.home())
             directory = args.network_state or parent / "StatusMonitor-network-diagnostics"
             network = cleanup.enter_context(sessions(directory, args.network_mode, endpoints=args.network_proxy,
-                                                    allow_system=args.allow_system_path))
+                                                    allow_system=args.allow_system_path, vpn_index=args.vpn_interface_index))
             references = load_references(args.network_pilot_dir, args.network_study, args.network_pair)
         app = create_app(workspace, port=args.port, dist=dist, journal=journal, network=network,
                          network_references=references)

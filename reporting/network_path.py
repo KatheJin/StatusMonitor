@@ -129,7 +129,7 @@ def interpret(url, rc, raw):
     return outcome, status or None, known, items[-2:]
 
 
-def measure(endpoint, map_route=False, *, resolved_ipv4=None, proxy=None):
+def measure(endpoint, map_route=False, *, resolved_ipv4=None, proxy=None, source_ipv4=None):
     started = datetime.now(timezone.utc)
     empty = dict(outcome=None,status=None,timings=dict.fromkeys(STAGES),adapter=None,reason="unavailable")
     try:
@@ -145,6 +145,12 @@ def measure(endpoint, map_route=False, *, resolved_ipv4=None, proxy=None):
                 raise ValueError("Invalid external path")
             pin = ["--resolve", f"{url.hostname}:{url.port or 443}:{ip}"]
         proxy_args = ["--noproxy", "*"]
+        if source_ipv4 is not None:
+            source = ipaddress.IPv4Address(source_ipv4)
+            if (sys.platform != "win32" or not pin or proxy is not None or source.is_unspecified
+                    or source.is_loopback or source.is_multicast or source.is_reserved):
+                raise ValueError("Invalid source bind")
+            proxy_args += ["--ipv4", "--interface", f"host!{source}"]
         fields = FIELDS
         if proxy is not None:
             from reporting.proxy_paths import proxy_endpoint
@@ -192,13 +198,21 @@ def measure(endpoint, map_route=False, *, resolved_ipv4=None, proxy=None):
                               timings=timings, adapter=None, proxy_peer=peer, reason=None if outcome else "unavailable")
         elif wrong_pin or (remote and endpoint.get("zone") == "external" and not ipaddress.ip_address(remote).is_global):
             sample = {**empty, "reason": "scope_mismatch"}
+        elif source_ipv4 is not None and (local or status is not None) and local != str(source):
+            sample = {**empty, "reason": "source_mismatch"}
         else:
             sample = dict(outcome=outcome,status=status,timings=timings,adapter=None,reason=None if outcome else "unavailable")
+            if source_ipv4 is not None and result.returncode == 45:
+                sample["reason"] = "source_bind_failed"
             if map_route:
                 try:
                     sample["adapter"] = physical_route(local,remote)
                 except ps.ScriptFailure as error:
                     sample["adapter_reason"] = str(error)
+        if pin:
+            sample["peer_matches_pin"] = (remote == str(ip)) if remote else None
+        if source_ipv4 is not None:
+            sample["source_matches_bind"] = (local == str(source)) if local else None
     except (OSError, subprocess.SubprocessError, ValueError):
         end = datetime.now(timezone.utc)
         sample = empty
