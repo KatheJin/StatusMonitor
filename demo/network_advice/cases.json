@@ -1,0 +1,250 @@
+{
+  "version": "network-advice-cases-v1",
+  "origin": "synthetic",
+  "cases": [
+    {
+      "split": "development",
+      "id": "ok",
+      "observations": {
+        "target": "http_ok",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [],
+        "knowledge": []
+      }
+    },
+    {
+      "split": "development",
+      "id": "bad-gateway",
+      "observations": {
+        "target": "http_502",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "http_issue"
+        ],
+        "knowledge": [
+          "K-HTTP@1#gateway"
+        ]
+      }
+    },
+    {
+      "split": "development",
+      "id": "dns-control",
+      "observations": {
+        "target": "dns_failure",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "dns_issue"
+        ],
+        "knowledge": [
+          "K-TRANSPORT@1#phases"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "lookup",
+      "observations": {
+        "target": "name_not_found",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "dns_issue"
+        ],
+        "knowledge": [
+          "K-TRANSPORT@1#phases"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "listener",
+      "observations": {
+        "target": "tcp_failure",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "tcp_issue"
+        ],
+        "knowledge": [
+          "K-TRANSPORT@1#phases"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "trust",
+      "observations": {
+        "target": "tls_failure",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "tls_issue"
+        ],
+        "knowledge": [
+          "K-TRANSPORT@1#phases"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "unavailable",
+      "observations": {
+        "target": "http_503",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "http_issue"
+        ],
+        "knowledge": [
+          "K-HTTP@1#origin"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "slower-success",
+      "observations": {
+        "target": "http_ok",
+        "control": "http_ok",
+        "history": [
+          90,
+          98,
+          105,
+          103,
+          110
+        ],
+        "elapsed": 415
+      },
+      "oracle": {
+        "facts": [
+          "latency_rise"
+        ],
+        "knowledge": [
+          "K-NETLOCAL@1#history"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "overlap",
+      "observations": {
+        "target": "http_504",
+        "control": "http_ok",
+        "cpu": 93
+      },
+      "oracle": {
+        "facts": [
+          "http_issue",
+          "host_pressure"
+        ],
+        "knowledge": [
+          "K-HTTP@1#gateway",
+          "K-HOST@1#cpu"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "matched-paths",
+      "observations": {
+        "target": "proxy_rejected",
+        "control": "http_ok",
+        "paths": true
+      },
+      "oracle": {
+        "facts": [
+          "proxy_issue"
+        ],
+        "knowledge": [
+          "K-NETLOCAL@1#proxy"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "no-transfer",
+      "observations": {
+        "target": "missing",
+        "control": "missing"
+      },
+      "oracle": {
+        "facts": [],
+        "knowledge": []
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "healthy-under-load",
+      "observations": {
+        "target": "http_ok",
+        "control": "http_ok",
+        "cpu": 92
+      },
+      "oracle": {
+        "facts": [
+          "host_pressure"
+        ],
+        "knowledge": [
+          "K-HOST@1#cpu"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "timeout",
+      "observations": {
+        "target": "request_timeout",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "timeout_issue"
+        ],
+        "knowledge": [
+          "K-TRANSPORT@1#timeout"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "route-withheld",
+      "observations": {
+        "target": "tunnel_mismatch",
+        "control": "http_ok"
+      },
+      "oracle": {
+        "facts": [
+          "path_unverified"
+        ],
+        "knowledge": [
+          "K-NETLOCAL@1#tunnel"
+        ]
+      }
+    },
+    {
+      "split": "evaluation",
+      "id": "contradiction",
+      "observations": {
+        "target": "dns_failure",
+        "control": "http_ok",
+        "conflict": true
+      },
+      "oracle": {
+        "facts": [
+          "evidence_conflict"
+        ],
+        "knowledge": []
+      }
+    }
+  ]
+}

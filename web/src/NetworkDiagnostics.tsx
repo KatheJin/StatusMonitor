@@ -15,6 +15,7 @@ import { numeric } from "./model";
 import { PathDetails, pathWords, type PathEvidence } from "./NetworkPaths";
 import { NetworkReference, referenceWords } from "./NetworkReference";
 import { NetworkAssessment, assessmentWords, type Assessment } from "./NetworkAssessment";
+import { NetworkAdvice } from "./NetworkAdvice";
 
 const words: Record<string, [string, string, string]> = {
   ...pathWords,
@@ -599,6 +600,7 @@ export function NetworkDiagnostics({
             {savedPath?.map(t).join(" · ")}
           </p>
           {run.assessment && <NetworkAssessment a={run.assessment} t={t}/>}
+          {run.assessment && <NetworkAdvice key={run.id} id={run.id} lang={lang} translate={t}/>}
           {run.state !== "running" && !run.assessment && (
             <div className="net-verdict" role="status">
               <h3><ShieldCheck size={16}/>{t("headline")}</h3>

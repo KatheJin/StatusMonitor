@@ -42,6 +42,36 @@ test("a saved synthetic event explains the failed endpoint and compares the heal
     await page.reload();
     await expect(panel).toContainText("Comparable samples");
     expect(submissions).toBe(0);
+    const advice=page.locator(".net-advice");
+    await advice.getByRole("button",{name:"Review local checks"}).click();
+    await expect(advice).toContainText("K-HTTP@1#origin");
+    await advice.getByText(/Inspect redacted request body/).click();
+    await expect(advice.locator("pre")).toContainText("network-advice-v1");
+    await expect(advice.locator("pre")).not.toContainText("dns.google");
+    await advice.getByText(/Inspect redacted request body/).click();
+    await advice.getByLabel("Simulation scenario").selectOption("mixed");
+    await advice.getByRole("button",{name:"Run offline simulation"}).click();
+    await expect(advice).toContainText("Some suggestions accepted");
+    await expect(advice).toContainText("Supporting evidence cited as counterevidence");
+    expect(submissions).toBe(1);
+    await page.locator(".lang select").selectOption("ja-JP");
+    await expect(advice).toContainText("一部を採用");
+    await page.locator(".lang select").selectOption("zh-CN");
+    await expect(advice).toContainText("部分建议通过");
+    if(process.env.NETWORK_ADVICE_SCREENSHOT){
+      await page.evaluate(()=>document.fonts.ready);
+      await advice.screenshot({path:process.env.NETWORK_ADVICE_SCREENSHOT});
+    }
+    expect(submissions).toBe(1);
+    await advice.getByLabel("模拟情形").selectOption("unavailable");
+    await advice.getByRole("button",{name:"运行离线模拟"}).click();
+    await expect(advice.getByRole("heading",{name:"模拟 AI 分析 · 模型不可用"})).toBeVisible();
+    await expect(panel).toContainText("对端返回 HTTP 错误状态");
+    await advice.getByLabel("预览配置").selectOption("ollama");
+    await expect(advice).toContainText("operator-local");
+    await page.reload();
+    await expect(advice.getByRole("button",{name:"查看本地排障建议"})).toBeVisible();
+    expect(submissions).toBe(2);
   } finally {
     if (proc.exitCode===null && proc.pid) {
       if(process.platform==="win32")execFileSync("taskkill",["/PID",String(proc.pid),"/T","/F"],{stdio:"ignore"});

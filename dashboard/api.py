@@ -50,7 +50,9 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
     selection_keys = {"monitor","revision","start","end","as_of","event"}
     if network is not None:
         allowed.update({"network-start": {"path"}, "network-history": set(), "network-run": {"id"},
-                        "network-reference": set()})
+                        "network-reference": set(),
+                        "network-advice":{"id","provider","model"},
+                        "network-simulate":{"id","provider","model","digest","scenario"}})
     if live:
         allowed.update({"ai-preview":selection_keys, "ai-approve":selection_keys | {"ticket"},
                         "ai-history":set(), "ai-result":{"ticket","lang"}})
@@ -73,7 +75,11 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         if start and (req.headers.get("origin") != origin or req.headers.get("x-network-action") != "start-once"
                       or req.headers.get("content-length") != "0" or "transfer-encoding" in req.headers):
             return error(403,"confirmation_required")
-        if req.method not in {"GET","HEAD"} and not (approve or start):
+        simulate = network is not None and req.method == "POST" and req.url.path == BASE+"/network-simulate"
+        if simulate and (req.headers.get("origin") != origin or req.headers.get("x-network-action") != "simulate-only"
+                         or req.headers.get("content-length") != "0" or "transfer-encoding" in req.headers):
+            return error(403,"confirmation_required")
+        if req.method not in {"GET","HEAD"} and not (approve or start or simulate):
             return error(405,"read_only")
         if len(req.scope["query_string"])>1024:
             return error(400,"invalid_query")
@@ -147,6 +153,11 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
 
     if network is not None:
         from dashboard.network_runs import Busy
+        from reporting import network_advice
+        from reporting.grounded import encoded
+        from hashlib import sha256
+        import asyncio
+        import hmac
 
         @app.post(BASE+"/network-start", status_code=202)
         def network_start(path: str = "standard"):
@@ -173,6 +184,33 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                 report["assessment"]["independent_reference"] = {
                     key: references.get(key, {}).get("state", "not_configured") for key in ("pilot","pair","study")}
             return report
+
+        def advice_inputs(id, provider, model):
+            if network_advice.EXAMPLES.get(provider) != model:
+                raise ValueError("Unknown browser preview profile")
+            profile = network_advice.Profile(provider, model)
+            a = network_report(id).get("assessment")
+            if not a:
+                raise HTTPException(409, "run_unfinished")
+            p = network_advice.prepare(a)
+            binding = sha256(encoded([id,a])).hexdigest()
+            return p, network_advice.preview(p, profile, binding)
+
+        @app.get(BASE+"/network-advice")
+        def advice_preview(id:str, provider:str="openai", model:str=network_advice.MODEL):
+            p, preview = advice_inputs(id,provider,model)
+            procedures={k: network_advice.CHECKS[k].text() for k in p["bundle"]["procedures"]}
+            return dict(preview=preview, origin=p["bundle"]["evidence_origin"], cards=p["cards"], retrieval=p["retrieval"], references=p["local_refs"], procedures=procedures,
+                        findings=p["bundle"]["findings"], context_cards=p["context_cards"])
+
+        @app.post(BASE+"/network-simulate")
+        def advice_simulation(id:str, digest:str, provider:str="openai", model:str=network_advice.MODEL, scenario:str="standard"):
+            if scenario not in {"standard","mixed","unavailable"} or len(digest)!=64 or not digest.isascii():
+                raise ValueError("Invalid simulation")
+            p, preview = advice_inputs(id,provider,model)
+            if not preview["digest"] or not hmac.compare_digest(preview["digest"],digest):
+                raise Changed("Preview changed")
+            return asyncio.run(network_advice.simulate(p,preview,scenario=scenario))
 
     if live:
         app.get(BASE+"/ai-preview")(selected)

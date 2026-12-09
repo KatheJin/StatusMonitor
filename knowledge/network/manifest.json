@@ -1,0 +1,14 @@
+{
+  "version": "runbook-index-v1",
+  "documents": [
+    {
+      "id": "K-NETLOCAL",
+      "revision": 1,
+      "state": "approved",
+      "reviewed": "2026-12-09",
+      "valid_through": "2027-12-09",
+      "conflicts": [],
+      "sha256": "2555913d15e77340f8649b5f8d5fd8952c477d4372e1bf3e8330af5b4923120a"
+    }
+  ]
+}
