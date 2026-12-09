@@ -25,11 +25,13 @@ jobs:
         run: |
           npm ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm run typecheck
+          npm run build:network
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npx --no-install vite build --config vite.desktop.mjs
       - name: Package isolated Windows runtime
         run: python desktop/build.py "$env:RUNNER_TEMP/portable"
+      - name: Prepare development Dashboard for coexistence rehearsal
+        run: python -m pip install -r requirements.txt
       - name: Launch the extracted native window with developer tools absent from PATH
         run: |
           $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"

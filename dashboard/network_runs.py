@@ -95,7 +95,7 @@ class Runs:
             db.execute("UPDATE runs SET state=? WHERE id=?", (state, key))
 
     def history(self):
-        with self.db() as db:
+        with self.read_db() as db:
             rows = [dict(row) for row in db.execute("SELECT id,profile,started,state FROM runs ORDER BY rowid DESC LIMIT 20")]
             remaining = db.execute("SELECT max(epoch) FROM runs").fetchone()[0]
         return dict(version=VERSION, profile=self.profile, stages=STAGES, items=rows, choices=self.policy.choices(),
@@ -104,7 +104,7 @@ class Runs:
                     available_after=(remaining + 60 if remaining is not None else 0), spent=self.spent)
 
     def report(self, key):
-        with self.db() as db:
+        with self.read_db() as db:
             db.execute("BEGIN")
             row = db.execute("SELECT * FROM runs WHERE id=?", (key,)).fetchone()
             if not row:
@@ -123,6 +123,9 @@ class Runs:
         return dict(version=VERSION,id=row["id"],profile=profile,started=row["started"],state=row["state"],
                     stages=proxy_paths.stages(profile) if "/" in profile else STAGES,
                     vantage=row["observer"], evidence=json.loads(row["evidence"]))
+
+    def read_db(self):
+        return self.db()
 
 
 @contextmanager

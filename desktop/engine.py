@@ -83,6 +83,16 @@ class DesktopRuns(Runs):
                 self.public_used = True
             return key
 
+    @contextmanager
+    def read_db(self):
+        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA query_only=ON")
+            if db.execute("PRAGMA application_id").fetchone()[0] != APP_ID or db.execute("PRAGMA user_version").fetchone()[0] != 1:
+                raise ValueError("Unsupported desktop history version")
+            yield db
+
     def history(self):
         return super().history() | {"desktop_public_used": self.public_used}
 

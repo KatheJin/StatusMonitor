@@ -70,6 +70,12 @@ def test_bad_version_corruption_lock_and_disk_pressure(tmp_path, monkeypatch):
         with pytest.raises(OSError, match="space"):
             runs.start("lab")
         assert not runs.history()["items"]
+        with runs.read_db() as db, pytest.raises(sqlite3.OperationalError, match="readonly"):
+            db.execute("DELETE FROM runs")
+        file.unlink()
+        with pytest.raises(sqlite3.OperationalError):
+            runs.history()
+        assert not file.exists()
         file.write_bytes(b"unreadable desktop archive")
         with pytest.raises((ValueError, sqlite3.DatabaseError)):
             runs.setup()

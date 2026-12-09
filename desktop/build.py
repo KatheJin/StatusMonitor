@@ -104,6 +104,9 @@ def build(output):
                    cwd=output, check=True)
     files = sorted(p for p in app.rglob("*") if p.is_file())
     for f in files:
+        # Public CA roots shipped by the pinned certifi wheel are required by httpx.
+        if f == runtime / "site/certifi/cacert.pem" and digest(f) == "9cc2a774b5198dcff14d9be1e66091f538975d867ce029a96bce15a55dfd730f":
+            continue
         if f.suffix.lower() in {".db",".sqlite",".pem",".dpapi",".pcap",".env"} or ".git" in f.parts:
             raise ValueError("Unexpected private material")
     manifest = "".join(digest(f) + "  " + f.relative_to(app).as_posix() + "\n" for f in files)

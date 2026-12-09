@@ -24,8 +24,8 @@ const inventory = pid => JSON.parse(shell(
 ));
 const bytes = rows => rows.reduce((sum,r)=>sum+Number(r.WorkingSetSize),0);
 const clock = () => performance.now();
-const sentinel = net.createServer(sock=>sock.end("development-port-fixture"));
-await new Promise((resolve,reject)=>sentinel.once("error",reject).listen(8770,"127.0.0.1",resolve));
+const sentinel = net.createServer(sock=>sock.end("operator-port-fixture"));
+await new Promise((resolve,reject)=>sentinel.once("error",reject).listen(8766,"127.0.0.1",resolve));
 const reservation = net.createServer();
 await new Promise(resolve=>reservation.listen(0,"127.0.0.1",resolve));
 const devtools = reservation.address().port;
@@ -36,7 +36,13 @@ for (const k of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA"
 clean.PATH = path.join(process.env.SystemRoot,"System32");
 clean.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port="+devtools;
 const measures = {};
-let child, browser, page;
+let child, browser, page, development;
+async function developerHistory() {
+  const res = await fetch("http://127.0.0.1:8770/api/dashboard/v1/network-history",
+    {headers:{"X-Dashboard-Client":"dashboard-v1"},signal:AbortSignal.timeout(2000)});
+  assert.equal(res.status,200);
+  return res.json();
+}
 async function launch() {
   const start = clock();
   child = spawn(exe, [], {cwd:path.dirname(exe),env:clean,stdio:["ignore","ignore","pipe"]});
@@ -69,6 +75,15 @@ async function close() {
   child=undefined;
 }
 try {
+  development = spawn(path.join(process.env.pythonLocation, "python.exe"),
+    ["-B", "-m","dashboard","--port","8770","--network-mode","lab","--network-state",path.join(process.env.RUNNER_TEMP,"coexist-8770")],
+    {cwd:process.cwd(),windowsHide:true,stdio:["ignore","ignore","inherit"]});
+  await expect.poll(async()=>{
+    if (development.exitCode !== null) throw Error("Isolated 8770 exited");
+    try { return (await developerHistory()).profile; } catch { return ""; }
+  },{timeout:55000}).toBe("lab");
+  const before8770 = await developerHistory();
+  assert.deepEqual(before8770.items,[]);
   measures.ready_ms=await launch();
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
   await expect(page.getByText("No tests recorded yet.")).toBeVisible();
@@ -116,10 +131,13 @@ try {
   await expect(page.locator(".net-verdict")).toBeVisible();
   await close();
   assert.ok(sentinel.listening);
+  assert.deepEqual(await developerHistory(),before8770);
+  measures.coexisting_lab_port = 8770;
   await fs.writeFile(path.join(evidence,"acceptance.json"),JSON.stringify(measures,null,2));
   console.log("DESKTOP_ACCEPTANCE "+JSON.stringify(measures));
 } finally {
   if(child && child.exitCode===null) child.kill();
+  if(development && development.exitCode===null) development.kill();
   sentinel.close();
   if(browser?.isConnected()) await browser.close();
 }
