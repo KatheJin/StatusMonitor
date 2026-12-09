@@ -14,10 +14,12 @@ import { languages, tr, type Lang } from "./i18n";
 import { numeric } from "./model";
 import { PathDetails, pathWords, type PathEvidence } from "./NetworkPaths";
 import { NetworkReference, referenceWords } from "./NetworkReference";
+import { NetworkAssessment, assessmentWords, type Assessment } from "./NetworkAssessment";
 
 const words: Record<string, [string, string, string]> = {
   ...pathWords,
   ...referenceWords,
+  ...assessmentWords,
   localCheck: ["本机连接检测", "端末の接続診断", "Local connection test"],
   readOnly: ["只读检查", "設定の読み取り", "Read-only inspection"],
   activeTest: ["主动检测", "通信を伴う試験", "Active test"],
@@ -217,6 +219,7 @@ type Sample = PathEvidence & {
   observed_utc: string;
 };
 type Run = Row & {
+  assessment?: Assessment;
   vantage: string;
   evidence: Record<string, Sample>;
   stages?: string[];
@@ -595,7 +598,8 @@ export function NetworkDiagnostics({
             )}{" "}
             {savedPath?.map(t).join(" · ")}
           </p>
-          {run.state !== "running" && (
+          {run.assessment && <NetworkAssessment a={run.assessment} t={t}/>}
+          {run.state !== "running" && !run.assessment && (
             <div className="net-verdict" role="status">
               <h3><ShieldCheck size={16}/>{t("headline")}</h3>
               <p>{t(headline)}</p>

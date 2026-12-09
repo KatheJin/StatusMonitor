@@ -120,6 +120,28 @@ A 90-second elapsed-time and wall-clock budget prevents a resumed host from star
 
 ### Acceptance and remote observer boundary
 
+#### Reading the diagnostic assessment
+
+Open a saved run on 8770. The assessment gives a conclusion, the affected target, the next check and the limits of the observation. Expand **Reasoning and evidence** to see candidate explanations, controls that responded, rule identifiers, UTC timestamps, measurement quality and units. Switching language and reading history are local operations. The ordinary-network response, a lab fixture and synthetic acceptance data carry different provenance. The independent reference panel retains the identity and time of each optional ticket.
+
+![Synthetic browser acceptance showing a 503 response and an independent latency change](images/dashboard/network-assessment-synthetic.png)
+
+The read-only `network-run` response includes a versioned `network-assessment-v1` projection when a run finishes or is interrupted. The standalone Python entry point is `reporting.network_assessment.assess(run, history)`. Only completed earlier observations may contribute to a baseline. Each finding contains a rule, candidate explanation, suggested check, supporting IDs and any contrary evidence. Its IDs resolve to the returned evidence catalog; their prefixes identify the original run and stage. A historical reference resolves in the cited earlier run. `root_cause` remains unknown. The engine never dispatches a request or changes an archived stage.
+
+| Observation | How to interpret it |
+| --- | --- |
+| TCP failure, TLS failure, HTTP error or deadline exceeded | The recorded phase narrows the next check. An HTTP status can originate at an intermediary. A timeout alone cannot identify the failed hop. |
+| A successful control beside a failure | Restricts the scope of a broader outage explanation when the observations share a target or path within 90 seconds. A target failing across paths and two targets failing on one path are distinct comparisons. |
+| Missing or conflicting evidence | A skipped VPN request, a failed proxy and conflicting DNS/HTTP evidence retain separate outcomes. No response to gateway Echo can reflect ICMP filtering. |
+| Host and adapter readings | CPU ≥85%, disk latency ≥20 ms/op or available memory ≤512 MiB prompts inspection. A single reading measures local conditions. A separate or unmapped adapter signal stays contextual. Missing, stale and reset counters cannot trigger resource findings. |
+| Historical or independent remote receipt | Remains available under its own ticket. A standalone local run has no matching remote slot. It cannot acquire one through a similar timestamp. |
+
+**Historical latency** uses successful HEAD transfers with the same observer, profile, path, target, zone and response status. For direct public comparisons, the selected destination/interface and pin evidence must also match. VPN observations require matching source-bind evidence. Proxy comparisons require the same configured endpoint and a verified proxy peer; the proxy's upstream route remains unknown. A local interface index or address cannot identify an ISP or certify a stable WAN route.
+
+The SQLite archive retains up to 20 runs. The reader uses one transaction and at most 19 earlier completed runs within 30 days. Each eligible transfer must finish before the selected run begins. One earlier run contributes at most one value per series. Five distinct comparable samples are required to publish the median and median absolute deviation (MAD). A current total strictly greater than `median + max(3 × MAD, 0.5 × median, 50 ms)` prompts phase comparison. Sample count, time bounds and supporting IDs accompany each estimate. The floor limits jitter around small values. This engineering threshold has no calibrated probability or bandwidth interpretation. With so few retained runs, tail percentiles are unstable. Rotating out older records can reduce coverage when rereading a report.
+
+In the December 8 ordinary-network replay both targets responded, the gateway replied and the detached adapter did not match the default route. Neither target had sufficient comparable history. The synthetic screenshot instead contains five comparison samples, a slow successful transfer and a 503 from the other endpoint. The no-egress CI job separately checks the engine against real loopback HTTP, DNS, TCP and TLS outcomes.
+
 The browser suite exercises real loopback HEAD requests, progress, persisted history and language switching. Python tests cover a closed loopback port, local 503, echo result categories, missing counters, pinned-public policy with a mock transfer, submission limits and crash recovery. The no-egress Linux CI container exercises an actual unavailable resolver, connection refusal, TLS verification failure, trusted fixture handshake and HTTP phases. Lab acceptance does not establish WAN availability or internet bandwidth.
 
 The [example screen](images/dashboard/active-network-synthetic.png) uses a synthetic DNS failure and healthy control. To test while the production Dashboard uses an older build, build `web/dist-network` and set `DASHBOARD_TEST_DEV_ASSETS=1` before running the Playwright suite.

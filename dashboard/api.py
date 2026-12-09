@@ -166,7 +166,13 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         def network_report(id: str):
             if len(id) != 32 or any(c not in "0123456789abcdef" for c in id):
                 raise ValueError("Invalid run identity")
-            return network.report(id)
+            report = network.report(id)
+            if "assessment" in report:
+                # Imported tickets have their own windows and identities. Never join by wall clock.
+                references = network_reference()
+                report["assessment"]["independent_reference"] = {
+                    key: references.get(key, {}).get("state", "not_configured") for key in ("pilot","pair","study")}
+            return report
 
     if live:
         app.get(BASE+"/ai-preview")(selected)

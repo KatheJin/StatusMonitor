@@ -15,6 +15,7 @@ from reporting.host_monitor import writer_lock
 from reporting.local_network import local_file
 from reporting.network_path import vantage
 from reporting import proxy_paths
+from reporting.network_assessment import assess
 
 STAGES = ("resources", "route", "icmp", "dns", "target", "control", "summary")
 FILES = {"network.db", "network.db-journal", "network.writer.lock"}
@@ -104,11 +105,23 @@ class Runs:
 
     def report(self, key):
         with self.db() as db:
-            row = db.execute("SELECT id,profile,observer,started,state,evidence FROM runs WHERE id=?", (key,)).fetchone()
-        if not row:
-            raise LookupError()
-        return dict(version=VERSION, id=key, profile=row["profile"], started=row["started"], state=row["state"],
-                    stages=proxy_paths.stages(row["profile"]) if "/" in row["profile"] else STAGES,
+            db.execute("BEGIN")
+            row = db.execute("SELECT * FROM runs WHERE id=?", (key,)).fetchone()
+            if not row:
+                raise LookupError()
+            report = self._record(row)
+            if row["state"] != "running":
+                older = db.execute("SELECT * FROM runs WHERE profile=? AND observer=? AND state='completed' "
+                                   "AND epoch<? ORDER BY epoch DESC LIMIT 19",
+                                   (row["profile"],row["observer"],row["epoch"]))
+                report["assessment"] = assess(report, (self._record(r) for r in older))
+        return report
+
+    @staticmethod
+    def _record(row):
+        profile = row["profile"]
+        return dict(version=VERSION,id=row["id"],profile=profile,started=row["started"],state=row["state"],
+                    stages=proxy_paths.stages(profile) if "/" in profile else STAGES,
                     vantage=row["observer"], evidence=json.loads(row["evidence"]))
 
 

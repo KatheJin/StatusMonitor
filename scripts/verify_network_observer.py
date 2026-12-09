@@ -21,6 +21,7 @@ from reporting import network_path as path
 from reporting.local_network import diagnose
 from reporting.network_fixture import Fixture, service
 from reporting.active_network import resolve_a
+from reporting.network_assessment import assess
 from reporting.proxy_fixture import proxy_service
 from reporting.proxy_paths import probe
 from reporting.path_history import comparisons, read_paths
@@ -80,6 +81,14 @@ def main():
             results={k:path.measure({"url":v}) for k,v in addresses.items()}
             for k,r in results.items():
                 assert r["outcome"]==("http_ok" if k in {"ok","slow"} else k),(k,r["outcome"])
+                receipt = dict(r, quality="observed", target="fixture", zone="loopback", method="HEAD",
+                               observed_utc=r["ended"])
+                report = assess(dict(version="active-network-v1", id="isolated", vantage="docker",
+                    profile="lab", state="completed", started=r["started"], evidence={"target":receipt}))
+                expected = {"http_status_error":"http_issue", "request_timeout":"timeout_issue",
+                            "dns_failure":"dns_issue", "tcp_failure":"tcp_issue", "tls_failure":"tls_issue"}.get(k)
+                assert [f["rule"] for f in report["findings"]] == ([expected] if expected else [])
+                assert report["root_cause"] == "unknown"
             assert results["slow"]["timings"]["first_byte_ms"]>=500
             # Trust only the disposable fixture CA for this one positive handshake.
             proc=subprocess.run(["curl","--disable","--silent","--noproxy","*","--head","--max-time","5",
