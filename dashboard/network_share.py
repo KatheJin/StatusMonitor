@@ -129,8 +129,11 @@ class SharedHistory:
             raise ReadError("archive_unavailable")
         for suffix in ("-journal", "-wal", "-shm"):
             sidecar = Path(str(path) + suffix)
-            if sidecar.is_symlink() or sidecar.exists():
-                raise ReadError("archive_busy")
+            try:
+                sidecar.lstat()  # Do not follow a redirected sidecar to check its existence.
+            except FileNotFoundError:
+                continue
+            raise ReadError("archive_busy")
         return sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.25)
 
     def read(self, name, args, stop, deadline):
@@ -170,13 +173,14 @@ class SharedHistory:
                 rows = db.execute(f"SELECT id,profile,observer,started,state FROM runs WHERE id COLLATE BINARY IN ({marks}) "
                                   "ORDER BY epoch DESC, id LIMIT ?", (*self.ids, limit))
                 return bounded_json({"source": "active-network-v1", "runs": [metadata(r) for r in rows]})
-            row = db.execute("SELECT * FROM runs WHERE id COLLATE BINARY=?", (key,)).fetchone()
+            columns = "id,profile,observer,started,epoch,state,evidence"
+            row = db.execute(f"SELECT {columns} FROM runs WHERE id COLLATE BINARY=?", (key,)).fetchone()
             if row is None:
                 raise ReadError("run_unavailable")
             if row["state"] not in {"completed", "incomplete", "interrupted"}:
                 raise ReadError("report_unfinished")
             run = saved_record(row)
-            older = db.execute(f"SELECT * FROM runs WHERE id COLLATE BINARY IN ({marks}) AND observer=? AND profile=? "
+            older = db.execute(f"SELECT {columns} FROM runs WHERE id COLLATE BINARY IN ({marks}) AND observer=? AND profile=? "
                                "AND state='completed' AND epoch<? ORDER BY epoch DESC",
                                (*self.ids, row["observer"], row["profile"], row["epoch"]))
             history = [saved_record(r) for r in older]

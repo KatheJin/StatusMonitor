@@ -119,13 +119,16 @@ def test_reader_never_starts_processes_connections_or_writable_databases(archive
         assert read(scope, run_id=KEY, view=view)["run_id"] == KEY
 
 
-def test_reader_declines_linked_archive_and_wal(archive):
+def test_reader_declines_linked_archive(archive):
     link = archive.parent / "other.db"
     os.link(archive, link)
     scope = SharedHistory(archive.parent, [KEY])
     with pytest.raises(ReadError, match="archive_unavailable"):
         read(scope, "list_network_runs")
-    link.unlink()
+
+
+def test_reader_declines_wal_before_creating_sidecars(archive):
+    scope = SharedHistory(archive.parent, [KEY])
     with closing(sqlite3.connect(archive)) as db:
         assert db.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
     before = list(archive.parent.iterdir())
