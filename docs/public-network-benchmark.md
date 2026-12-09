@@ -1,6 +1,6 @@
 # Public network evidence benchmark v1
 
-For the separately authorized four-slot operator trial, see the [OONI live pilot](ooni-network-pilot.md). The benchmark commands below remain offline.
+The four-slot operator trial has concluded. See the [frozen pilot](ooni-network-pilot.md) and [four-receipt outcome](ooni-network-results.md). The benchmark commands below remain offline.
 
 This offline benchmark asks whether Status Monitor can describe a third-party measurement faithfully and recommend a check that could distinguish explanations. It contains **20 real OONI Web Connectivity measurements in eight OONI report groups**. The existing Windows assessment, synthetic advice study, and 84-call diagnostic experiment remain independently reproducible.
 
@@ -77,7 +77,9 @@ A regression compares all 20 case signatures with a developer reading of the raw
 - M11 recorded both successful and failed TCP attempts, two failed TLS attempts and a transfer timeout. The helper responded. Aggregate attempts do not identify the same socket, and several stage observations may describe one failure chain.
 - M16 returned probe GET 403 and helper status 200, although the source anomaly flag was false. Both local arms propose the same responder check. Applicability depends on access to matching origin/intermediary records.
 
-## Next model experiment (separate authorization required)
+## Original four-slot preregistration
+
+The following is the pre-call design and estimated budget. All four positions have since settled. Retain the frozen inputs and use the linked results for observed usage and item decisions.
 
 The candidate pair M07/G02 and M11/G03 uses different targets, dates and report IDs, outside the synthetic cases. Selected after inspecting archive coverage, these are engineering cases with no claim of blinded holdout or population independence. The A/B comparisons require no model. C/D share the same observations, allowlisted model and item-validation rules. D additionally includes approved knowledge cards and their applicable checks, changing the available choices. Compare raw decisions, rejected items and released advice separately. Before seeing model output, use the criteria frozen in the protocol: source/observer accuracy, preservation of contrary evidence, prerequisites for checks, conditional order beyond B, and resource use. A new procedure is impossible outside the whitelist. An ordering that simply repeats local policy has no demonstrated gain.
 
