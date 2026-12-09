@@ -20,10 +20,15 @@ BASE = "/api/dashboard/v1"
 
 def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None, network=None,
                network_references=None, network_product=None):
-    from dashboard.live import Live
-    from dashboard.diagnostic_evidence import Changed, MODEL, Selection, prepare
+    from dashboard.diagnostic_journal import Changed
+    live = False
+    if workspace is not None:
+        from dashboard.live import Live
+        from dashboard.diagnostic_evidence import MODEL, Selection, prepare
+        live = isinstance(workspace, Live)
+    elif network is None:
+        raise ValueError("The desktop workspace requires network history.")
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
-    live = isinstance(workspace, Live)
     if network_product is not None and network is None:
         raise ValueError("Network product requires the separate network workspace.")
     if network is not None and (live or journal is not None):
@@ -246,6 +251,11 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
             if not preview["digest"] or not hmac.compare_digest(preview["digest"],digest):
                 raise Changed("Preview changed")
             return asyncio.run(network_advice.simulate(p,preview,scenario=scenario))
+
+    if workspace is None:
+        if dist:
+            app.mount("/", StaticFiles(directory=Path(dist), html=True), name="desktop")
+        return app
 
     if live:
         app.get(BASE+"/ai-preview")(selected)

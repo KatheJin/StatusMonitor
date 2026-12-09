@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import math
 
-from ml.profile_db import snapshot
 
 CADENCE = 60
 GAP_SECONDS = 120
@@ -97,8 +96,10 @@ def summarize(scope, rows, authorization):
                             anomaly_episodes=episodes,authorization=authorization))
 
 
-def collect(scope, connect=snapshot, *, include_samples=False):
+def collect(scope, connect=None, *, include_samples=False):
     from reporting.correlation import anchors
+    if connect is None:
+        from ml.profile_db import snapshot as connect
 
     with connect() as db:
         as_of=db.execute("SELECT transaction_timestamp() AS t").fetchone()["t"]

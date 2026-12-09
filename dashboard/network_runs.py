@@ -85,7 +85,7 @@ class Runs:
                 proxy_paths.perform(self.policy, plan, save)
                 expected = proxy_paths.stages(plan)
             else:
-                self.execute(self.profile, save, **({"vpn_index": self.vpn_index} if self.profile == "vpn-once" else {}))
+                self.execute(plan, save, **({"vpn_index": self.vpn_index} if self.profile == "vpn-once" else {}))
                 expected = STAGES
             state = "completed" if tuple(results) == expected else "incomplete"
         except Exception:

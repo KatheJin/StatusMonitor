@@ -1,0 +1,53 @@
+name: Desktop Alpha
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows-desktop:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.11'
+      - name: Compile the desktop frontend
+        working-directory: web
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run typecheck
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx --no-install vite build --config vite.desktop.mjs
+      - name: Package isolated Windows runtime
+        run: python desktop/build.py "$env:RUNNER_TEMP/portable"
+      - name: Launch the extracted native window with developer tools absent from PATH
+        run: |
+          $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -DestinationPath $dir
+          node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StatusMonitor-win-x64
+          path: |
+            ${{ runner.temp }}/portable/StatusMonitor-win-x64.zip
+            ${{ runner.temp }}/portable/SHA256SUMS.txt
+            ${{ runner.temp }}/portable/build.json
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-screenshots-and-measurements
+          path: ${{ runner.temp }}/evidence
+          retention-days: 30
+          if-no-files-found: error
