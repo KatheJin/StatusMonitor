@@ -1,5 +1,7 @@
 # Four-request OONI research pilot
 
+The four authorized slots have finished. See the [receipt review and published outcomes](ooni-network-results.md).
+
 The two public Web Connectivity cases were selected after inspecting the corpus. Results address these measurements and these four request bodies. They cannot establish population accuracy or independent blind-test performance. The public [benchmark](public-network-benchmark.md), its [protocol](../demo/public_network/data/protocol.json), the earlier synthetic study and the 84-call ablation keep their own identities.
 
 ## Frozen comparison

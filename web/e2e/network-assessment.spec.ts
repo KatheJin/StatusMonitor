@@ -42,6 +42,11 @@ test("a saved synthetic event explains the failed endpoint and compares the heal
     await page.reload();
     await expect(panel).toContainText("Comparable samples");
     expect(submissions).toBe(0);
+    const product=page.locator(".net-product");
+    await product.getByRole("button",{name:"Preview one request"}).click();
+    await expect(product).toContainText("Preview only in this workspace");
+    await expect(product.getByRole("checkbox")).toHaveCount(0);
+    expect(submissions).toBe(0);
     const advice=page.locator(".net-advice");
     await advice.getByRole("button",{name:"Review local checks"}).click();
     await expect(advice).toContainText("K-HTTP@1#origin");

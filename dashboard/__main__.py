@@ -54,7 +54,7 @@ def main():
         parser.error("Use a dedicated development port and workspace for active diagnostics.")
     if (args.network_state or args.network_pilot_dir or args.network_study or args.network_pair) and not args.network_mode:
         parser.error("Network history and reference files require an explicit network mode.")
-    if args.production_dir and "OPENAI_API_KEY" in os.environ:
+    if (args.production_dir or args.network_mode) and "OPENAI_API_KEY" in os.environ:
         parser.error("Use a credential-free shell for the production dashboard.")
     journal = None
     if args.diagnostics_dir:
@@ -94,17 +94,25 @@ def main():
             snap = Snapshot(path)
             workspace = Workspace(snap,host,paths)
         network = None
+        network_product = None
         references = None
         if args.network_mode:
             from dashboard.network_runs import sessions
             from dashboard.network_reference import load_references
             parent = Path(os.environ.get("LOCALAPPDATA") or Path.home())
             directory = args.network_state or parent / "StatusMonitor-network-diagnostics"
+            if os.name == "nt" and args.port == 8770:
+                from dashboard.network_product import Product, directories
+                try:
+                    if directory.resolve() == directories()[2]:
+                        network_product = Product.local()
+                except (ValueError, OSError, KeyError):
+                    print("Product AI unavailable. Local network diagnostics are available.")
             network = cleanup.enter_context(sessions(directory, args.network_mode, endpoints=args.network_proxy,
                                                     allow_system=args.allow_system_path, vpn_index=args.vpn_interface_index))
             references = load_references(args.network_pilot_dir, args.network_study, args.network_pair)
         app = create_app(workspace, port=args.port, dist=dist, journal=journal, network=network,
-                         network_references=references)
+                         network_references=references, network_product=network_product)
         uvicorn.run(app,host="127.0.0.1",port=args.port,proxy_headers=False,access_log=False,
                     limit_concurrency=16,timeout_keep_alive=3)
 

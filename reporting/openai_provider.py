@@ -18,7 +18,7 @@ BODY_LIMIT = 24576
 ENVELOPE_LIMIT = 65536
 OUTPUT_TOKENS = 1536
 # Standard text token prices, USD per million, verified 2026-12-03.
-RATES = {"gpt-5.4-mini-2026-03-17": (.75, .075, 4.50)}
+RATES = {"gpt-5.4-mini-2026-03-17": (.75, .075, 4.50), "gpt-5.4-2026-03-05": (2.50, .25, 15.0)}
 
 
 def valid_model(model):
@@ -147,11 +147,11 @@ class _ResponsesHTTP:
         self.transport = transport
         self.requests = 0
 
-    async def _send(self, body, model, timeout):
+    async def _send(self, body, model, timeout, *, credential=None):
         simulated=isinstance(self.transport,httpx.MockTransport)
         if not simulated and ("CI" in os.environ or "GITHUB_ACTIONS" in os.environ):
             raise ProviderFailure("disabled_in_ci")
-        key="fixture-only" if simulated else os.environ.get("OPENAI_API_KEY")
+        key="fixture-only" if simulated else (credential() if credential is not None else os.environ.get("OPENAI_API_KEY"))
         if not key or not re.fullmatch(r"[!-~]{1,512}",key):
             raise ProviderFailure("key_unavailable")
         headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept-Encoding":"identity"}

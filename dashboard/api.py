@@ -19,11 +19,13 @@ BASE = "/api/dashboard/v1"
 
 
 def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None, network=None,
-               network_references=None):
+               network_references=None, network_product=None):
     from dashboard.live import Live
     from dashboard.diagnostic_evidence import Changed, MODEL, Selection, prepare
     app = FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
     live = isinstance(workspace, Live)
+    if network_product is not None and network is None:
+        raise ValueError("Network product requires the separate network workspace.")
     if network is not None and (live or journal is not None):
         raise ValueError("Active probes require a separate development dashboard.")
     if journal is not None and not live:
@@ -50,7 +52,8 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
     selection_keys = {"monitor","revision","start","end","as_of","event"}
     if network is not None:
         allowed.update({"network-start": {"path"}, "network-history": set(), "network-run": {"id"},
-                        "network-reference": set(),
+                        "network-reference": set(), "network-ai-preview":{"id","model"},
+                        "network-ai-approve":{"id","model","ticket"}, "network-ai-result":{"ticket"},
                         "network-advice":{"id","provider","model"},
                         "network-simulate":{"id","provider","model","digest","scenario"}})
     if live:
@@ -79,7 +82,11 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         if simulate and (req.headers.get("origin") != origin or req.headers.get("x-network-action") != "simulate-only"
                          or req.headers.get("content-length") != "0" or "transfer-encoding" in req.headers):
             return error(403,"confirmation_required")
-        if req.method not in {"GET","HEAD"} and not (approve or start or simulate):
+        product_approval = network_product is not None and req.method=="POST" and req.url.path==BASE+"/network-ai-approve"
+        if product_approval and (req.headers.get("origin") != origin or req.headers.get("x-network-action") != "approve-one"
+                                 or req.headers.get("content-length") != "0" or "transfer-encoding" in req.headers):
+            return error(403,"confirmation_required")
+        if req.method not in {"GET","HEAD"} and not (approve or start or simulate or product_approval):
             return error(405,"read_only")
         if len(req.scope["query_string"])>1024:
             return error(400,"invalid_query")
@@ -158,6 +165,34 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         from hashlib import sha256
         import asyncio
         import hmac
+        from dashboard.network_product import prepare as product_plan
+        from reporting.network_plan import MODELS
+
+        @app.get(BASE+"/network-ai-preview")
+        def product_preview(id:str,model:str=MODELS[0]):
+            preview, _, _ = product_plan(network,id,model)
+            wire = encoded(preview["body"]) if preview["body"] is not None else None
+            return dict(preview=preview, wire=wire.decode() if wire else None,
+                        body_sha256=sha256(wire).hexdigest() if wire else None,
+                        enabled=network_product is not None, configured=bool(network_product and network_product.configured()),
+                        saved=network_product.saved(preview["ticket"]) if network_product else None)
+
+        @app.post(BASE+"/network-ai-approve")
+        def product_approve(id:str,model:str,ticket:str):
+            if not network_product:
+                raise HTTPException(403,"disabled")
+            preview, _, _ = product_plan(network,id,model)
+            return network_product.approve(preview,ticket)
+
+        @app.get(BASE+"/network-ai-result")
+        def product_result(ticket:str):
+            import re
+            if not re.fullmatch("[0-9a-f]{64}",ticket):
+                raise ValueError("Invalid ticket")
+            row = network_product.saved(ticket) if network_product else None
+            if row is None:
+                raise LookupError("Unknown ticket")
+            return row
 
         @app.post(BASE+"/network-start", status_code=202)
         def network_start(path: str = "standard"):

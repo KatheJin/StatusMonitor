@@ -1,5 +1,7 @@
 # Optional network investigation on 8770
 
+For the Windows product workflow with an operator-owned OpenAI key and single-request approval, see [OpenAI advice for network history](network-product-ai.md). The simulation below remains available offline.
+
 Open a completed network test, expand **Investigate further**, and choose **Review local checks**. This reads the selected assessment and reviewed runbooks. The section includes a redacted request preview, local evidence lookup and an explicit **Run offline simulation** button. The three simulation settings return an ordinary draft, a draft with one misassigned evidence role, or a model-unavailable result. Selecting a profile, revisiting history, refreshing or translating the page sends no model requests. No action runs a suggested check. The same interface works in Chinese, Japanese and English.
 
 ![Saved synthetic 503 and slow-response case with a rejected recommendation](images/dashboard/network-advice-synthetic.png)

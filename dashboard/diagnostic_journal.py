@@ -58,18 +58,20 @@ foreach($acl in @($d)+@([IO.Directory]::GetFiles($p) | ForEach-Object {[IO.File]
 
 
 class Journal:
+    app_id = APP_ID
+
     def __init__(self, root, *, create=False):
         self.root = private_root(root, create)
         self.path = self.root/"runs.db"
         if create:
             with closing(sqlite3.connect(self.path)) as db:
                 db.executescript(f"""
-                    PRAGMA application_id={APP_ID};
+                    PRAGMA application_id={self.app_id};
                     CREATE TABLE runs(ticket TEXT PRIMARY KEY, created REAL NOT NULL,
                       status TEXT NOT NULL, preview TEXT NOT NULL, started REAL, result TEXT);
                 """)
         with self.connect() as db:
-            if db.execute("PRAGMA application_id").fetchone()[0] != APP_ID:
+            if db.execute("PRAGMA application_id").fetchone()[0] != self.app_id:
                 raise ValueError("Wrong journal.")
 
     @contextmanager
@@ -81,6 +83,9 @@ class Journal:
                 yield db
 
     def approve(self, preview):
+        return self.approve_once(preview)[0]
+
+    def approve_once(self, preview):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT status FROM runs WHERE ticket=?",(preview["ticket"],)).fetchone()
@@ -89,7 +94,7 @@ class Journal:
                     raise ValueError("Journal full.")
                 db.execute("INSERT INTO runs VALUES(?,?,'approved',?,NULL,NULL)",
                            (preview["ticket"],time.time(),encoded(preview).decode()))
-        return self.get(preview["ticket"])
+        return self.get(preview["ticket"]), row is None
 
     def get(self, ticket):
         with self.connect() as db:
