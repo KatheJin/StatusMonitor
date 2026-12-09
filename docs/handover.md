@@ -4,6 +4,8 @@
 
 ## What the user is building
 
+**Subsequent local releases.** PR #50 delivered Task 019's isolated reference review at `7648c53e0b63d8cb94a3026be201b9a8857f8fa5`. Task 020 adds a separately installed stdio reader for explicitly granted network run IDs. See the [client configuration and data boundary](active-network-diagnostics.md#optional-read-only-mcp-client). Installed runtime observations below retain their original dates and revisions.
+
 An ordinary Windows user should be able to open one application, investigate a connection, and understand **what was observed, which possibilities remain and what to check next**. The local rules and reviewed knowledge must remain useful offline. An independent reference can narrow the location of a problem. A user may also choose model-assisted advice. The release target is a self-contained Windows installer which requires no user-installed Python, Docker, PostgreSQL, Node.js, cloud account or model key. Today the local product is a developer-run loopback web application.
 
 | How we got here | What carries forward |

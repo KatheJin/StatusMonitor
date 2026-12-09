@@ -1,6 +1,6 @@
 # Product roadmap
 
-The current milestone is **Task 019, optional remote comparison for the Windows user**. PR #48 is the last functional baseline before this handover. Read the [component and evidence map](handover.md) before choosing a change. The following milestones are proposals with exit criteria. Live operations require separate authorization.
+The Task 019 local reference review shipped in PR #50. Task 020 adds the [optional read-only MCP interface](active-network-diagnostics.md#optional-read-only-mcp-client) for explicitly selected saved runs. The remaining real Windows/EC2 paired trial requires operator approval. Task 021 is the next packaging milestone. Read the [component and evidence map](handover.md) before choosing a change.
 
 | Milestone | Smallest useful delivery | Evidence required to finish |
 | --- | --- | --- |

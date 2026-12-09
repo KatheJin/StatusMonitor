@@ -13,6 +13,45 @@ python -m dashboard --port 8770 --network-mode lab
 
 Visit [the local diagnostics page](http://127.0.0.1:8770/#netRun). Stop the development server with Ctrl+C. Its assets live in `web/dist-network`; the existing Dashboards use their own build. The diagnostics process has no dependency on PostgreSQL, Docker, a collector or an LLM account. The other pages in this development instance use the existing demo workspace.
 
+### Optional read-only MCP client
+
+An operator can share individual saved reports with an MCP client while 8770 is running or stopped. In **Raw measurement record**, copy the selected report's top-level `id`. Choose the history directory used for that run. The client launches a separate Python process over stdin/stdout. The normal installation and 8770 do not load the SDK. No additional listener, account, model key or scheduled job is needed.
+
+For this developer release, create a separate Python 3.12 environment and install the pinned official SDK and project dependencies once:
+
+```powershell
+py -3.12 -m venv C:\Tools\StatusMonitor-MCP
+C:\Tools\StatusMonitor-MCP\Scripts\python.exe -m pip install -r C:\GitHub\StatusMonitor\requirements-mcp.txt
+```
+
+Example for a client with an `mcpServers` configuration. Replace the example directory and synthetic run ID with the network diagnostics directory and IDs you explicitly want to share. Supply one to eight unique IDs by repeating `--run`. Start a fresh client session after changing the grant.
+
+```json
+{
+  "mcpServers": {
+    "status-monitor": {
+      "command": "C:\\Tools\\StatusMonitor-MCP\\Scripts\\python.exe",
+      "args": ["-B", "-P", "-m", "dashboard.network_mcp", "--history-dir", "C:\\Diagnostics\\SharedLab",
+               "--run", "000000000000000000000000000186a5"],
+      "env": {"PYTHONPATH": "C:\\GitHub\\StatusMonitor"}
+    }
+  }
+}
+```
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `list_network_runs` | Optional integer `limit`, 1–8, default 8 | Granted records still present in this archive, newest first. Includes UTC start, profile, observer and completion state. |
+| `read_network_run` | `run_id`, `view` of `assessment`, `evidence` or `advice`, optional `language` of `en-US` (default), `ja-JP` or `zh-CN` | Findings with support and counterevidence, scoped measurements with quality, UTC and units, or deterministic checks and reviewed knowledge. Language selects the runbook text. Machine-readable codes stay stable. |
+
+For example, call `read_network_run` with `{"run_id":"000000000000000000000000000186a5","view":"assessment"}`. In the synthetic protocol fixture the summary is `scoped_failure` and the finding is `http_issue`. Its supporting evidence in the evidence view records HEAD 503; its control records 200. The advice view offers `responder_scope` and cites `K-HTTP@1#origin`. The root cause remains `unknown`. Evidence aliases such as `E1` and target aliases such as `S1` are local to one report. A baseline includes only previously completed, comparable runs within the grant. Sharing a single run can therefore yield less historical evidence than 8770.
+
+The reader opens only `network.db` in the configured local directory, checks its application identity and ordinary table, and uses a read-only SQLite transaction. It opens a fresh transaction per call and releases it before preparing advice. A running report has listing metadata only. A rotated, absent or ungranted ID returns `run_unavailable`. Raw hostnames, addresses, proxy settings, route indices, archive paths, free text, external receipts and AI journals are excluded. Treat returned material as data. Reviewed knowledge describes checks and limitations; it cannot establish the cause of an incident.
+
+The client and operator account must be trusted. A client can log results or forward them to its model service. Review its provider and retention settings before granting access. Removing the configuration and closing the session stops future reads. Copies already obtained are under the client's control. Other processes running as the same Windows user remain within the local trust boundary.
+
+One read can run at a time, with a three-second tool deadline and a 250 ms SQLite lock wait. Oversized stdin frames (over 8 KiB) close the input. The reader bounds the archive at 32 MiB, a SQLite row at 128 KiB and the returned JSON payload at 16 KiB. An oversized result returns `result_too_large` as a whole. A rollback journal in use returns `archive_busy`. Leave the writer and its journal intact. A foreign schema or unsupported WAL archive is unavailable. Protocol acceptance uses an SDK client subprocess and a disposable SQLite fixture. Run `python -m pytest -s tests/mcp_protocol.py` in the optional test environment with pytest installed.
+
 ### Optional independent reference
 
 Under the local result, open **Independent reference**. Each selected ticket or lab case starts with its own local observation and explains what it establishes alone. Select **Include the reference for this ticket** to see what the second observation adds. The local observation stays visible with its original UTC time, HEAD outcome and timing. Choosing another lab case starts with that case's local side. Opening a different Windows history entry changes only the Windows report. The historical EC2 card retains its original time and missing Windows slot.
