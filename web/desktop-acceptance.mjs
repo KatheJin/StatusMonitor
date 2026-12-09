@@ -181,7 +181,7 @@ try {
   await expect(advice).toContainText("K-HTTP@1#origin");
   await advice.getByLabel("Simulation scenario").selectOption("unavailable");
   await advice.getByRole("button",{name:"Run offline simulation"}).click();
-  await expect(advice).toContainText("Model unavailable");
+  await expect(advice.getByRole("heading",{name:"Simulated AI analysis · Model unavailable"})).toBeVisible();
   await expect(advice).toContainText("K-HTTP@1#origin");
   await expect(page.locator(".net-verdict")).toBeVisible();
   assert.deepEqual(requests.filter(([m])=>m==="POST").map(r=>r[2]),["/api/dashboard/v1/network-simulate"]);

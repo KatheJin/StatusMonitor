@@ -638,7 +638,7 @@ export function NetworkDiagnostics({
       {run && (
         <>
           {run.assessment && <NetworkAdvice key={run.id} id={run.id} lang={lang} translate={t}/>}
-          {run.assessment && <NetworkProductAdvice key={run.id+"-product"} id={run.id} lang={lang} translate={t}/>}
+          {run.assessment && <NetworkProductAdvice desktop={desktop} key={run.id+"-product"} id={run.id} lang={lang} translate={t}/>}
           <ol className="net-stages">
             {stages
               .filter((k) => k !== "summary")

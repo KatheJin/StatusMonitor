@@ -3,10 +3,11 @@ from contextlib import closing
 import shutil
 import sqlite3
 
+from fastapi.testclient import TestClient
 import pytest
 
 from dashboard.network_runs import APP_ID, Busy, STAGES
-from desktop.engine import CAPACITY, DesktopRuns
+from desktop.engine import CAPACITY, DesktopRuns, application
 
 
 def test_version_retention_restart_and_consent(tmp_path):
@@ -80,5 +81,33 @@ def test_bad_version_corruption_lock_and_disk_pressure(tmp_path, monkeypatch):
         with pytest.raises((ValueError, sqlite3.DatabaseError)):
             runs.setup()
         assert file.read_bytes() == b"unreadable desktop archive"
+    finally:
+        runs.pool.shutdown()
+
+
+def test_window_capability_and_mode_scoped_consent(tmp_path, monkeypatch):
+    (tmp_path / "ui").mkdir()
+    monkeypatch.setattr("desktop.engine.ROOT", tmp_path)
+    runs = DesktopRuns(tmp_path / "network.db")
+    calls = []
+    runs.start = lambda mode: calls.append(mode) or "0" * 32
+    token = "a" * 64
+    url = "http://127.0.0.1:18776"
+    headers = {"X-Status-Window": token, "X-Dashboard-Client": "dashboard-v1"}
+    base = "/api/dashboard/v1/"
+    try:
+        runs.setup()
+        app = application(runs, 18776, token, None)
+        with TestClient(app, base_url=url, client=("127.0.0.1", 1234)) as client:
+            assert client.get(base + "network-history").status_code == 403
+            assert client.get(base + "network-history", headers=headers).json()["items"] == []
+            assert client.get(base + "workspace", headers=headers).status_code == 404
+            action = {**headers, "Origin": url, "X-Network-Action": "start-once"}
+            start = base + "network-start?path=internet-once"
+            assert client.post(start, headers=action).status_code == 403
+            assert client.post(start, headers={**action, "X-Status-Consent": "gateway"}).status_code == 403
+            assert not calls
+            assert client.post(start, headers={**action, "X-Status-Consent": "internet-once"}).status_code == 202
+            assert calls == ["internet-once"]
     finally:
         runs.pool.shutdown()
