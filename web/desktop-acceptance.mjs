@@ -27,15 +27,12 @@ const bytes = rows => rows.reduce((sum,r)=>sum+Number(r.WorkingSetSize),0);
 const clock = () => performance.now();
 const sentinel = net.createServer(sock=>sock.end("operator-port-fixture"));
 await new Promise((resolve,reject)=>sentinel.once("error",reject).listen(8766,"127.0.0.1",resolve));
-const reservation = net.createServer();
-await new Promise(resolve=>reservation.listen(0,"127.0.0.1",resolve));
-const devtools = reservation.address().port;
-await new Promise(resolve=>reservation.close(resolve));
 const clean = {};
 for (const k of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA","APPDATA","ProgramFiles","ProgramFiles(x86)","ProgramW6432","SystemDrive","ComSpec","PSExecutionPolicyPreference"])
   if (process.env[k]) clean[k] = process.env[k];
 clean.PATH = path.join(process.env.SystemRoot,"System32");
-clean.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port="+devtools;
+// Let the test renderer choose a port atomically. Read the endpoint that the renderer publishes.
+clean.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=0";
 const measures = {};
 let child, browser, page, development;
 async function developerHistory() {
@@ -56,7 +53,19 @@ async function launch() {
   let ws;
   try { await expect.poll(async()=>{
     if(child.exitCode!==null) throw Error("Standalone window exited "+child.exitCode);
-    try { ws=(await (await fetch("http://127.0.0.1:"+devtools+"/json/version")).json()).webSocketDebuggerUrl; } catch {}
+    for (const dir of [path.join(base,"WebView","EBWebView"),path.join(base,"WebView")]) {
+      try {
+        const [port,resource] = (await fs.readFile(path.join(dir,"DevToolsActivePort"),"utf8")).trim().split(/\r?\n/);
+        if (!/^[0-9]+$/.test(port) || !resource?.startsWith("/devtools/browser/")) continue;
+        for (const host of ["127.0.0.1","[::1]"]) {
+          try {
+            browser=await chromium.connectOverCDP("ws://"+host+":"+port+resource,{timeout:2000});
+            ws=true; break;
+          } catch {}
+        }
+      } catch {}
+      if(ws) break;
+    }
     return !!ws;
   },{timeout:65000}).toBe(true); }
   catch (error) {
@@ -65,9 +74,10 @@ async function launch() {
       "children",inventory(child.pid).map(p=>p.Name));
     const files=await fs.readdir(path.join(base,"History")).catch(()=>[]);
     console.log("Created desktop history:",files.includes("network.db"),"writer lock:",files.includes("network.writer.lock"));
+    console.log("Debug flags (runner only)",shell("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object { [regex]::Matches($_.CommandLine,'--remote-debugging-(port=[0-9]+|pipe)') | ForEach-Object Value }"));
+    console.log("Renderer discovery files",(await fs.readdir(path.join(base,"WebView"),{recursive:true}).catch(()=>[])).filter(n=>/devtoolsactiveport$/i.test(n)).map(n=>path.basename(n)));
     throw error;
   }
-  browser=await chromium.connectOverCDP(ws);
   await expect.poll(()=>{
     page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith("http://127.0.0.1:"));
     return !!page;
