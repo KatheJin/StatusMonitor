@@ -20,6 +20,10 @@ Start and Stop serialize with one another and skip already running or stopped co
 
 ## Reading health results
 
+The manager starts a missing 8770 in lab mode. It also recognizes an existing gateway, internet-once, vpn-once (with its interface index), or path-once launch (with explicit OS path or approved loopback proxy arguments). Extra options, multiple launchers, a foreign listener, a profile mismatch, missing history or an active run block automatic shutdown. Custom archive/debug launches remain operator-managed.
+
+If the installed StopWeb helper reports an error, the manager checks the original process IDs, current component identity and port 8766 again for up to five seconds. Only a confirmed exit and released listener allow shutdown to continue. Identity conflicts and an unconfirmed exit leave downstream services running.
+
 | Component | Evidence behind the status |
 | --- | --- |
 | PostgreSQL and API | Docker health plus database read and API `/db-health`. Current supported deployed heads are `a02_incidents` (core) and `s02_scope` (Shadow). |

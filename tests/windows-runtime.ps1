@@ -33,6 +33,17 @@ $sample.Processes = @($demo)
 Assert-Equal (Get-Component 'network-8770' $sample).State 'stopped' 'demo excluded'
 $sample.Processes = @(Fake-Process 111 100 $Python '-m dashboard --port 8770 --network-mode path-once' 1)
 Assert-Equal (Get-Component 'network-8770' $sample).State 'conflict' 'active probe profile'
+foreach ($opts in @('--network-mode gateway','--network-mode internet-once','--network-mode vpn-once --vpn-interface-index 21',
+    '--network-mode path-once --allow-system-path','--network-mode path-once --network-proxy "socks5h://127.0.0.1:1080"')) {
+    $parsed = Get-NetworkProfile ("-m dashboard --port=8770 "+$opts)
+    Assert-Equal $parsed ($opts.Split(' ')[1]) 'approved command'
+}
+foreach ($opts in @('--network-mode vpn-once','--network-mode gateway --vpn-interface-index 2',
+    '--network-mode vpn-once --vpn-interface-index 2147483648','--network-mode lab --port 8770',
+    '--network-mode lab --dev-assets','--network-mode path-once --network-proxy http://192.0.2.1:80',
+    '--network-mode path-once --network-proxy http://127.0.0.1:65536')) {
+    Assert-Equal (Get-NetworkProfile ("-m dashboard --port 8770 "+$opts)) $null 'unexpected arguments'
+}
 $sample.Processes = @($rootProc,(Fake-Process 114 100 $HostPython $argsText 1))
 Assert-Equal (Get-Component 'network-8770' $sample).State 'conflict' 'duplicate roots'
 $sample.Processes = @(Fake-Process 115 100 $Python ('-m dashboard --production-dir "'+$Snapshots+'" --port 8766') 1)
@@ -62,18 +73,42 @@ Assert-Equal (Get-Component 'host-monitor' $sample).State 'conflict' 'one-shot c
     try { Stop-Component 'network-8770' }
     catch { $busy = $_.Exception.Message -like 'Network diagnostic active*' }
     Assert-Equal $busy $true 'live network run is protected'
+    $custom = '-m dashboard --network-mode internet-once --port 8770'
+    $fixture.Processes = @(Fake-Process 111 100 $Python $custom 1)
+    function Stop-OwnedProcesses($Item) { $launches.Add('stop/net'); $fixture.Processes=@(); $fixture.Listeners=@() }
+    $netReply = @{profile='lab';version='active-network-v1';items=@()}
+    function Read-Loopback($Port,$Path,[switch]$Json) { return $netReply }
+    foreach ($invalid in @('wrong profile','missing history','active')) {
+        if ($invalid -eq 'missing history') { $netReply.profile='internet-once'; $netReply.items=$null }
+        if ($invalid -eq 'active') { $netReply.items=@(@{state='running'}) }
+        $blocked = $false
+        try { Stop-Component 'network-8770' } catch { $blocked = $true }
+        Assert-Equal $blocked $true $invalid
+    }
+    $netReply.items=@()
+    Stop-Component 'network-8770'
+    Assert-Equal $fixture.Processes.Count 0 'verified idle internet-once stopped'
     function Invoke-DashboardRuntime($Verb) {
         $launches.Add($Verb)
         if ($Verb -eq 'StartWeb') {
             $fixture.Processes = @(Fake-Process 117 100 $Python ('-m dashboard --production-dir "'+$Snapshots+'" --port 8766') 1)
             $fixture.Listeners = @([pscustomobject]@{LocalPort=8766;LocalAddress='127.0.0.1';OwningProcess=117})
-        } else { $fixture.Processes=@(); $fixture.Listeners=@() }
+        } else { $fixture.Processes=@(); $fixture.Listeners=@(); throw 'simulated helper exit race' }
     }
     function Test-WebReady($Kind) { return $true }
     Start-Component 'web-8766'
     Stop-Component 'web-8766'
     Stop-Component 'web-8766'
-    Assert-Equal ($launches -join ',') ($argsText+',StartWeb,StopWeb') 'private helper/idempotence'
+    Assert-Equal ($launches -join ',') ($argsText+',stop/net,StartWeb,StopWeb') 'private helper/idempotence'
+    Start-Component 'web-8766'
+    function Invoke-DashboardRuntime($Verb) { throw 'simulated failure before exit' }
+    $blocked = $false
+    try { Stop-Component 'web-8766' } catch { $blocked = $_.Exception.Message -like 'StopWeb did not release*' }
+    Assert-Equal $blocked $true 'helper failure while process remains'
+    function Invoke-DashboardRuntime($Verb) { $fixture.Processes=@(); throw 'simulated port takeover' }
+    $blocked = $false
+    try { Stop-Component 'web-8766' } catch { $blocked = $_.Exception.Message -like '*identity/port conflict after StopWeb*' }
+    Assert-Equal $blocked $true 'unrelated listener blocks subsequent shutdown'
 }
 
 & {

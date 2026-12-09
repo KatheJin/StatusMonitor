@@ -19,6 +19,47 @@ function Get-Inventory {
     }
 }
 
+function Get-NetworkProfile([string]$Arguments) {
+    # Accept only the documented operator launch grammar. No evaluation of command text.
+    if ($Arguments -cnotmatch '^-m dashboard\s+(?<options>.+)$') { return }
+    $parts = @($Matches.options -split '\s+')
+    $seen = @{}
+    $schemes = @{}
+    for ($i=0; $i -lt $parts.Count; $i++) {
+        $pair = $parts[$i] -split '=',2
+        $key = $pair[0]
+        if ($key -ceq '--allow-system-path') {
+            if ($pair.Count -ne 1 -or $seen.ContainsKey($key)) { return }
+            $seen[$key] = $true
+            continue
+        }
+        if ($key -cnotin @('--port','--network-mode','--vpn-interface-index','--network-proxy')) { return }
+        if ($key -ne '--network-proxy' -and $seen.ContainsKey($key)) { return }
+        if ($pair.Count -eq 2) { $v = $pair[1] }
+        else { $i++; if ($i -ge $parts.Count) { return }; $v = $parts[$i] }
+        if ($v -cmatch '^"([^"]+)"$') { $v = $Matches[1] }
+        switch ($key) {
+            '--port' { if ($v -cne '8770') { return } }
+            '--network-mode' { if ($v -cnotin @('lab','gateway','internet-once','vpn-once','path-once')) { return } }
+            '--vpn-interface-index' {
+                $index = 0
+                if ($v -notmatch '^[1-9][0-9]{0,9}$' -or ![int]::TryParse($v,[ref]$index)) { return }
+            }
+            '--network-proxy' {
+                if ($v -cnotmatch '^(http|socks5h)://127\.0\.0\.1:([1-9][0-9]{0,4})$' -or
+                    [int]$Matches[2] -gt 65535 -or $schemes.ContainsKey($Matches[1])) { return }
+                $schemes[$Matches[1]] = $true
+            }
+        }
+        $seen[$key] = $v
+    }
+    $mode = $seen['--network-mode']
+    if (!$mode -or !$seen['--port']) { return }
+    if (($mode -eq 'vpn-once') -ne $seen.ContainsKey('--vpn-interface-index')) { return }
+    if (($mode -eq 'path-once') -ne ($schemes.Count -gt 0 -or $seen.ContainsKey('--allow-system-path'))) { return }
+    return $mode
+}
+
 function Get-Component($Kind, $Inventory) {
     $snap = '"?' + [regex]::Escape($Snapshots) + '"?'
     $hist = '"?' + [regex]::Escape($Archive) + '"?'
@@ -40,18 +81,22 @@ function Get-Component($Kind, $Inventory) {
         'network-8770' {
             $port = 8770
             $candidate = '^-m dashboard\s.*--port[= ]"?8770\b'
-            $exact = '^-m dashboard (?:--port 8770 --network-mode lab|--network-mode lab --port 8770)$'
         }
     }
     $members = @()
     $roots = @()
     $state = 'stopped'
+    $profile = $networkArgs = $null
     foreach ($proc in $Inventory.Processes) {
         if ($proc.CommandLine -notmatch '^\s*(?:"[^"]+"|\S+)\s+(.+?)\s*$') { continue }
         $arguments = $Matches[1]
         if ($arguments -notmatch $candidate) { continue }
         $members += $proc
-        if ($arguments -notmatch $exact) { $state = 'conflict'; continue }
+        if ($Kind -eq 'network-8770') {
+            $profile = Get-NetworkProfile $arguments
+            if (!$profile -or ($networkArgs -and $networkArgs -cne $arguments)) { $state = 'conflict'; continue }
+            $networkArgs = $arguments
+        } elseif ($arguments -notmatch $exact) { $state = 'conflict'; continue }
         if ($proc.ExecutablePath -in @($Python, $HostPython)) { $roots += $proc }
     }
     if ($members.Count -and $state -ne 'conflict') {
@@ -69,7 +114,7 @@ function Get-Component($Kind, $Inventory) {
     if (@($bound | Where-Object { $_.LocalAddress -ne '127.0.0.1' -or $_.OwningProcess -notin @($members.ProcessId) }).Count) {
         $state = 'conflict'
     }
-    [pscustomobject]@{Kind=$Kind; State=$state; Roots=$roots; Members=$members; Listening=($bound.Count -gt 0)}
+    [pscustomobject]@{Kind=$Kind; State=$state; Roots=$roots; Members=$members; Listening=($bound.Count -gt 0); Profile=$profile}
 }
 
 function Read-Loopback($Port, $Path, [switch]$Json) {
@@ -123,7 +168,7 @@ function Show-Status {
                 }
                 'network-8770' {
                     $w = Read-Loopback 8770 '/api/dashboard/v1/network-history' -Json
-                    $ready = $w.version -eq 'active-network-v1' -and $w.profile -eq 'lab'
+                    $ready = $w.version -eq 'active-network-v1' -and $w.profile -ceq $windows[$health].Profile
                 }
             }
             if (-not $ready) { throw 'Not ready.' }
@@ -149,10 +194,10 @@ function Invoke-DashboardRuntime($Verb) {
     catch { throw "Installed dashboard runtime failed at $Verb. Inspect its private operator logs." }
 }
 
-function Test-WebReady($Kind) {
+function Test-WebReady($Kind, $Profile) {
     if ($Kind -eq 'network-8770') {
         $h = Read-Loopback 8770 '/api/dashboard/v1/network-history' -Json
-        return ($h.profile -eq 'lab' -and $h.version -eq 'active-network-v1')
+        return ($h.profile -ceq $Profile -and $h.version -eq 'active-network-v1')
     }
     $w = Read-Loopback 8766 '/api/dashboard/v1/workspace' -Json
     return ($w.source -eq 'production')
@@ -181,7 +226,7 @@ function Start-Component($Kind) {
             Assert-Owner $item
             if ($Kind -notin @('web-8766','network-8770')) { return }
             if ($item.Listening) {
-                try { if (Test-WebReady $Kind) { return } } catch { }
+                try { if (Test-WebReady $Kind $item.Profile) { return } } catch { }
             }
         }
         Start-Sleep -Milliseconds 500
@@ -217,10 +262,11 @@ function Stop-Component($Kind) {
     if ($item.State -eq 'stopped') { return }
     if ($item.State -ne 'running') { throw "$Kind identity/port conflict." }
     Assert-Owner $item
-    if ($Kind -eq 'network-8770' -and $item.Listening) {
+    if ($Kind -eq 'network-8770') {
+        if (!$item.Listening) { throw 'Network diagnostic activity cannot be verified without its listener.' }
         $h = Read-Loopback 8770 '/api/dashboard/v1/network-history' -Json
-        if ($h.profile -ne 'lab' -or $h.version -ne 'active-network-v1' -or
-            @($h.items | Where-Object state -eq 'running').Count) {
+        if ($h.profile -cne $item.Profile -or $h.version -ne 'active-network-v1' -or $h.items -isnot [array] -or
+            @($h.items | Where-Object { $_.state -notin @('completed','incomplete','interrupted') }).Count) {
             throw 'Network diagnostic active or unexpected profile. Let the test finish, then repeat Stop.'
         }
     }
@@ -235,7 +281,24 @@ function Stop-Component($Kind) {
         }
         Invoke-DashboardRuntime StopPublisher
     }
-    elseif ($Kind -eq 'web-8766') { Invoke-DashboardRuntime StopWeb }
+    elseif ($Kind -eq 'web-8766') {
+        $helperFailed = $false
+        try { Invoke-DashboardRuntime StopWeb } catch { $helperFailed = $true }
+        $deadline = [DateTime]::UtcNow.AddSeconds(5)
+        do {
+            $inventory = Get-Inventory
+            $after = Get-Component $Kind $inventory
+            if ($after.State -eq 'conflict') { throw 'web-8766 identity/port conflict after StopWeb.' }
+            $remaining = @($inventory.Processes | Where-Object { $_.ProcessId -in $item.Members.ProcessId })
+            if ($after.State -eq 'stopped' -and !$after.Listening -and !$remaining.Count) { break }
+            if (@($after.Members | Where-Object { $_.ProcessId -notin $item.Members.ProcessId }).Count) {
+                throw 'web-8766 identity changed after StopWeb.'
+            }
+            if ([DateTime]::UtcNow -ge $deadline) { throw 'StopWeb did not release all verified processes and port 8766.' }
+            Start-Sleep -Milliseconds 250
+        } while ($true)
+        if ($helperFailed) { Write-Warning 'StopWeb reported an error; verified the original processes exited and port 8766 was released.' }
+    }
     else { Stop-OwnedProcesses $item }
     if ((Get-Component $Kind (Get-Inventory)).State -ne 'stopped') { throw "$Kind still active." }
     Write-Host "Stopped $Kind."
