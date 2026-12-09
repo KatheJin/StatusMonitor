@@ -1,5 +1,7 @@
 # Public network evidence benchmark v1
 
+For the separately authorized four-slot operator trial, see the [OONI live pilot](ooni-network-pilot.md). The benchmark commands below remain offline.
+
 This offline benchmark asks whether Status Monitor can describe a third-party measurement faithfully and recommend a check that could distinguish explanations. It contains **20 real OONI Web Connectivity measurements in eight OONI report groups**. The existing Windows assessment, synthetic advice study, and 84-call diagnostic experiment remain independently reproducible.
 
 ## Reproduce the result
