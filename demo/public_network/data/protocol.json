@@ -1,0 +1,54 @@
+{
+  "version": "public-network-study-v1",
+  "review_date": "2026-12-09",
+  "arms": {
+    "A": "deterministic",
+    "B": "deterministic_with_local_knowledge",
+    "C": "constrained_advice",
+    "D": "constrained_advice_with_local_knowledge"
+  },
+  "comparison_unit": "measurement_paired_across_arms_clustered_by_report",
+  "review": [
+    "source_stage_and_observer_consistency",
+    "scope_limit_retention",
+    "applicability_and_prerequisites",
+    "conditional_order_beyond_B",
+    "raw_vs_rejected_vs_published",
+    "tokens_latency_cost"
+  ],
+  "root_cause_scoring": "unavailable_without_independent_truth",
+  "corpus_sha256": "6a3bc620c009aaffb15c20f1892bc3c87796887fad7cdba5b785e8ea4996e20d",
+  "model": "gpt-5.4-mini-2026-03-17",
+  "destination": "api.openai.com/v1/responses",
+  "reasoning": "low",
+  "max_output_tokens": 1024,
+  "timeout_seconds": 25,
+  "retries": 0,
+  "authorized_calls": 0,
+  "future_max_calls": 4,
+  "proposed_budget_usd": "0.04",
+  "input_usd_per_million": "0.75",
+  "output_usd_per_million": "4.50",
+  "slots": {
+    "M07/C": {
+      "body_sha256": "976e64a16379a4c912a3b0461284cf8f13a11bedefde2d89bd8ea1bc98f8e9ca",
+      "bytes": 4541,
+      "estimated_cap_usd": "0.00839775"
+    },
+    "M07/D": {
+      "body_sha256": "df3c65cf3bafd88676d6b384c29b7db3dae25a01ab56f55db4be23f8b6496ab4",
+      "bytes": 5207,
+      "estimated_cap_usd": "0.00889725"
+    },
+    "M11/C": {
+      "body_sha256": "5582860804e11698f473b05e40501da209171fb5955ddd0596511ee411725473",
+      "bytes": 6377,
+      "estimated_cap_usd": "0.00977475"
+    },
+    "M11/D": {
+      "body_sha256": "3c653342db204528d482bc13d351edba06ce5fe91896045dcec48c86b2c252d9",
+      "bytes": 7416,
+      "estimated_cap_usd": "0.010554"
+    }
+  }
+}
