@@ -32,6 +32,24 @@ jobs:
         run: python desktop/build.py "$env:RUNNER_TEMP/portable"
       - name: Prepare development Dashboard for coexistence rehearsal
         run: python -m pip install -r requirements.txt
+      - name: Verify the Windows WebView2 prerequisite on the disposable Server image
+        shell: powershell
+        run: |
+          $pkg = "$env:RUNNER_TEMP/portable/StatusMonitor"
+          Add-Type -Path "$pkg/Microsoft.Web.WebView2.Core.dll"
+          [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($pkg)
+          try { $version = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString($null) }
+          catch { $version = $null }
+          if (!$version) {
+            $installer = "$env:RUNNER_TEMP/WebView2Bootstrapper.exe"
+            Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $sig = Get-AuthenticodeSignature -FilePath $installer
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WebView2 publisher verification failed' }
+            $install = Start-Process -FilePath $installer -ArgumentList '/silent','/install' -WindowStyle Hidden -PassThru -Wait
+            if ($install.ExitCode -ne 0) { throw "WebView2 setup failed: $($install.ExitCode)" }
+            $version = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString($null)
+          }
+          Write-Output "Runner WebView2: $version"
       - name: Launch the extracted native window with developer tools absent from PATH
         run: |
           $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"

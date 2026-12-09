@@ -146,6 +146,7 @@ internal sealed class DesktopWindow : Form
             if (closing) return;
             var options = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-sync --no-first-run");
             reason = "webview_runtime";
+            CoreWebView2Environment.SetLoaderDllFolderPath(install);
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView"), options);
             await browser.EnsureCoreWebView2Async(env);
             if (closing) return;
@@ -185,13 +186,16 @@ internal sealed class DesktopWindow : Form
             reason = "window_navigation";
             core.Navigate(origin.AbsoluteUri);
         }
-        catch (Exception) { if (!closing) Failed(); }
+        catch (Exception ex) {
+            if (!closing) { Failed(); Text += " (" + ex.HResult.ToString("X8") + ")"; }
+        }
     }
 
     void Failed()
     {
         if (closing) return;
         engineJob.Dispose();
+        Text = Title + " · " + reason;
         status.Text = Words("Local diagnostics could not open. Close the window and check free space, history access and the Windows WebView2 Runtime. Your history is preserved.",
             "本地诊断无法打开。请关闭窗口，检查可用磁盘空间、历史目录访问权限和 Windows WebView2。已有历史会保留。",
             "診断を開けません。ウィンドウを閉じ、空き容量、履歴のアクセス権、Windows WebView2 を確認してください。履歴は保持されます。");

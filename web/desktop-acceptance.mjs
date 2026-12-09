@@ -54,11 +54,19 @@ async function launch() {
     if(category) console.log(category[0]);
   });
   let ws;
-  await expect.poll(async()=>{
+  try { await expect.poll(async()=>{
     if(child.exitCode!==null) throw Error("Standalone window exited "+child.exitCode);
     try { ws=(await (await fetch("http://127.0.0.1:"+devtools+"/json/version")).json()).webSocketDebuggerUrl; } catch {}
     return !!ws;
-  },{timeout:65000}).toBe(true);
+  },{timeout:65000}).toBe(true); }
+  catch (error) {
+    const title=shell("(Get-Process -Id "+child.pid+").MainWindowTitle");
+    console.log("Window status",title.startsWith("Status Monitor") ? title : "no app title",
+      "children",inventory(child.pid).map(p=>p.Name));
+    const files=await fs.readdir(path.join(base,"History")).catch(()=>[]);
+    console.log("Created desktop history:",files.includes("network.db"),"writer lock:",files.includes("network.writer.lock"));
+    throw error;
+  }
   browser=await chromium.connectOverCDP(ws);
   await expect.poll(()=>{
     page=browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith("http://127.0.0.1:"));
