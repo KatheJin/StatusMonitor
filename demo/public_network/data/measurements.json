@@ -1,0 +1,2138 @@
+{
+  "version": "public-network-measurement-v1",
+  "source": "ooni_web_connectivity",
+  "license": "CC-BY-NC-SA-4.0",
+  "pages": [
+    {
+      "query": {
+        "test_name": "web_connectivity",
+        "probe_cc": "DE",
+        "anomaly": "false",
+        "since": "2025-01-15",
+        "until": "2025-01-16",
+        "limit": 5
+      },
+      "bytes": 3794,
+      "sha256": "7f9639bf256b2ac5ad71b4648a878134cbd498a91531bc80d036a82c05b1daac"
+    },
+    {
+      "query": {
+        "test_name": "web_connectivity",
+        "probe_cc": "IR",
+        "anomaly": "true",
+        "since": "2025-01-15",
+        "until": "2025-01-16",
+        "limit": 5
+      },
+      "bytes": 4534,
+      "sha256": "f3ccb829b16f4f2c50bf1303a6bc9e93bb5fda6bf0a24797f1da5c84fdea6dea"
+    },
+    {
+      "query": {
+        "test_name": "web_connectivity",
+        "probe_cc": "RU",
+        "anomaly": "true",
+        "since": "2025-01-16",
+        "until": "2025-01-17",
+        "limit": 5
+      },
+      "bytes": 3898,
+      "sha256": "31b283173cb7031153741dff8db6c2af0fa4b22b7fc58880b87da96c6a332984"
+    },
+    {
+      "query": {
+        "test_name": "web_connectivity",
+        "probe_cc": "US",
+        "anomaly": "false",
+        "since": "2025-01-16",
+        "until": "2025-01-17",
+        "limit": 5
+      },
+      "bytes": 3822,
+      "sha256": "fe1bb3b3284119b8d41d65470968484f574455f60b7be34667ccdcfc8e4c685d"
+    }
+  ],
+  "cases": [
+    {
+      "id": "M01",
+      "group": "G01",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-15T23:59:53+00:00",
+      "test_runtime_seconds": 16.059783219,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "equal"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "AAAA",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 5
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 5
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 232627,
+        "sha256": "f94c908a9fffcd93f98dd6a76c75ef840a35681f88d692f1fc19510c6eaa84da"
+      }
+    },
+    {
+      "id": "M02",
+      "group": "G01",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-15T23:59:52+00:00",
+      "test_runtime_seconds": 0.641651576,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 18806,
+        "sha256": "1d90ea6321df11d22e463761252f1f412d44fce6a83c923735a213721b32cb25"
+      }
+    },
+    {
+      "id": "M03",
+      "group": "G01",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-15T23:57:16+00:00",
+      "test_runtime_seconds": 17.111007373,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "disjoint"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "AAAA",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 302,
+          "count": 3
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 301,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 172100,
+        "sha256": "4a2c12bb5c06407bd0792df767c3274af83b490c7e16a16e1ba6bd2ac01bc79e"
+      }
+    },
+    {
+      "id": "M04",
+      "group": "G01",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-15T23:57:14+00:00",
+      "test_runtime_seconds": 1.301328961,
+      "dns_address_sets": {
+        "A": "overlap",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 8
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 8
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 12
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 12
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 83590,
+        "sha256": "dcaaa4a82958a8605b5d6392762c19b7566bcb9be4a18b5e5c7b073cde0f5aad"
+      }
+    },
+    {
+      "id": "M05",
+      "group": "G01",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-15T23:57:13+00:00",
+      "test_runtime_seconds": 0.750575884,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 62619,
+        "sha256": "03a6b7f6ecb3671aa415b105ab0bf2f0774297c2301ac24a5cafb5d7dc254a73"
+      }
+    },
+    {
+      "id": "M06",
+      "group": "G02",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.2",
+      "start_utc": "2025-01-15T23:59:50+00:00",
+      "test_runtime_seconds": 21.4377979,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": false,
+        "accessible": false,
+        "blocking": "http-failure",
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 5944,
+        "sha256": "22eee54347c0c338777a72a6f00a71b183c5e3e0d51497eb28e6172a2f6eca4d"
+      }
+    },
+    {
+      "id": "M07",
+      "group": "G02",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.2",
+      "start_utc": "2025-01-15T23:59:27+00:00",
+      "test_runtime_seconds": 4.8505759,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": true,
+        "accessible": false,
+        "blocking": "dns",
+        "dns_consistency": "inconsistent"
+      },
+      "raw": {
+        "bytes": 6249,
+        "sha256": "5597f65c194d0deb0e09ff499965e5989d5062645387d540b87cc1ab96810b31"
+      }
+    },
+    {
+      "id": "M08",
+      "group": "G02",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.2",
+      "start_utc": "2025-01-15T23:59:22+00:00",
+      "test_runtime_seconds": 4.9363765,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": true,
+        "accessible": false,
+        "blocking": "dns",
+        "dns_consistency": "inconsistent"
+      },
+      "raw": {
+        "bytes": 12383,
+        "sha256": "c26dd848b13485dec9ed0dd0595e57bd636aa51ec69d6713400c0ead8f11b157"
+      }
+    },
+    {
+      "id": "M09",
+      "group": "G02",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.2",
+      "start_utc": "2025-01-15T23:59:17+00:00",
+      "test_runtime_seconds": 4.9464827,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 20
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 20
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": true,
+        "accessible": false,
+        "blocking": "dns",
+        "dns_consistency": "inconsistent"
+      },
+      "raw": {
+        "bytes": 9206,
+        "sha256": "534b0488830c55e9820bec4d615406bfcd479743f84f7ecf30730038da2f87d6"
+      }
+    },
+    {
+      "id": "M10",
+      "group": "G02",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.2",
+      "start_utc": "2025-01-15T23:59:12+00:00",
+      "test_runtime_seconds": 5.3988754,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "connection_refused",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": true,
+        "accessible": false,
+        "blocking": "dns",
+        "dns_consistency": "inconsistent"
+      },
+      "raw": {
+        "bytes": 6384,
+        "sha256": "238fbe3e068b4820f82dc99cd71159e201e2fd58183ce493e848ffaf17d2074c"
+      }
+    },
+    {
+      "id": "M11",
+      "group": "G03",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:45+00:00",
+      "test_runtime_seconds": 20.38047137,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "disjoint"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "AAAA",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "address_not_available",
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 8
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 8
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": false,
+        "accessible": false,
+        "blocking": "http-failure",
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 8497,
+        "sha256": "bbbdb1718988d91b2488edc705e2db93670766622af799eb911d714ba8fcfee8"
+      }
+    },
+    {
+      "id": "M12",
+      "group": "G04",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:34+00:00",
+      "test_runtime_seconds": 20.4751774,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": false,
+        "accessible": false,
+        "blocking": "http-failure",
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 5330,
+        "sha256": "c05702be225c3f1e7319089e14cdf8d6f14239a738208d2ab4cc300b2ce98939"
+      }
+    },
+    {
+      "id": "M13",
+      "group": "G05",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:31+00:00",
+      "test_runtime_seconds": 20.2626501,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 403,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": false,
+        "accessible": false,
+        "blocking": "http-failure",
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 8097,
+        "sha256": "c3aa14439fb3e32b7ab99dd23ff889e357fdadb760803d19cce13fdbe4a584bd"
+      }
+    },
+    {
+      "id": "M14",
+      "group": "G03",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:30+00:00",
+      "test_runtime_seconds": 1.444915515,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "disjoint"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "AAAA",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "failed",
+          "error": "address_not_available",
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "failed",
+          "error": "connection_reset",
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "connection_reset",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 8
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 8
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": false,
+        "accessible": false,
+        "blocking": "http-failure",
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 8355,
+        "sha256": "560ed8a5a4170712e59344e142e9f9be165f5701af00fb5a72490cbabf0f8bf6"
+      }
+    },
+    {
+      "id": "M15",
+      "group": "G06",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.2",
+      "start_utc": "2025-01-16T23:59:26+00:00",
+      "test_runtime_seconds": 20.4737903,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "failed",
+          "error": "generic_timeout_error",
+          "method": "GET",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 5
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 5
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": true,
+        "api_confirmed": false,
+        "accessible": false,
+        "blocking": "http-failure",
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 7024,
+        "sha256": "c7037204936e320eae18acfb8b32338fd7207eb8795ae0f826888366788c8121"
+      }
+    },
+    {
+      "id": "M16",
+      "group": "G07",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-17T00:00:00+00:00",
+      "test_runtime_seconds": 1.1264079,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 403,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 27218,
+        "sha256": "6c24850ecc0ceb6e251248be369c7ff64d07f5d67b04cb6657b206f7ed0f9ca8"
+      }
+    },
+    {
+      "id": "M17",
+      "group": "G07",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:59+00:00",
+      "test_runtime_seconds": 0.278906,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 7275,
+        "sha256": "421ad7ba088ce7afeed497ea2112fdce9d13a37b44daea23a246e6ae4ccc0301"
+      }
+    },
+    {
+      "id": "M18",
+      "group": "G08",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:59+00:00",
+      "test_runtime_seconds": 1.383739218,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "equal"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "AAAA",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 118857,
+        "sha256": "ff6fd51ecfec8e9b6d5e81e95fafac7acecd860c947150287e82a7639980ec1c"
+      }
+    },
+    {
+      "id": "M19",
+      "group": "G07",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:57+00:00",
+      "test_runtime_seconds": 2.0880653,
+      "dns_address_sets": {
+        "A": "equal",
+        "AAAA": "unknown"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 301,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "failed",
+          "error": "other",
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 105077,
+        "sha256": "abe1b590ad24214c629bc6de3829cc830afe4fdc72842eef4a182448da7791f5"
+      }
+    },
+    {
+      "id": "M20",
+      "group": "G08",
+      "source": "ooni_web_connectivity",
+      "format": "0.2.0",
+      "test_version": "0.4.3",
+      "start_utc": "2025-01-16T23:59:56+00:00",
+      "test_runtime_seconds": 1.407078697,
+      "dns_address_sets": {
+        "A": "disjoint",
+        "AAAA": "disjoint"
+      },
+      "observations": [
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "A",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": "AAAA",
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 2
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 200,
+          "count": 1
+        },
+        {
+          "observer": "probe",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": "GET",
+          "status": 301,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "dns",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 1
+        },
+        {
+          "observer": "helper",
+          "stage": "tcp",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "tls",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": null,
+          "count": 4
+        },
+        {
+          "observer": "helper",
+          "stage": "http",
+          "state": "completed",
+          "error": null,
+          "method": null,
+          "status": 200,
+          "count": 1
+        }
+      ],
+      "ground_truth": null,
+      "injected_condition": null,
+      "dataset_inference": {
+        "api_anomaly": false,
+        "api_confirmed": false,
+        "accessible": true,
+        "blocking": false,
+        "dns_consistency": "consistent"
+      },
+      "raw": {
+        "bytes": 172421,
+        "sha256": "3a88cbfe5c6e7e5b34bd56880e04f66941e7ac239bd0f18e48093f371f39f13e"
+      }
+    }
+  ]
+}

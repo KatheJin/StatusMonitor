@@ -37,7 +37,7 @@ QUERIES = {
     "gateway_unreachable": Query("network", ("gateway_echo",)),
     "echo_incomplete": Query("network", ("gateway_echo",)),
 }
-METRICS = {"transfer", "dns", "destination_route", "elapsed_ms", "cpu", "available_memory", "read_latency",
+METRICS = {"transfer", "dns", "tcp", "tls", "destination_route", "elapsed_ms", "cpu", "available_memory", "read_latency",
            "write_latency", "interface", "echo_replies"}
 CODES = set("http_ok http_redirect http_status_error name_not_found dns_failure resolver_failure resolver_timeout "
             "tcp_failure tls_failure request_timeout protocol_error tunnel_mismatch route_unconfirmed vpn_not_ready "
@@ -45,7 +45,7 @@ CODES = set("http_ok http_redirect http_status_error name_not_found dns_failure 
             "proxy_negotiation_failed link_down packet_counter_increased busy_interface".split())
 QUALITIES = set("observed ok skipped missing stale unavailable unknown resolved tunnel_matched route_observed "
                 "resolver_failure name_not_found resolver_timeout dns_failure".split())
-SOURCES = {"system","http","socks5h","os","proxy","windows_route","icmp","windows"}
+SOURCES = {"system","http","socks5h","os","proxy","windows_route","icmp","windows","ooni_probe","ooni_helper"}
 UNITS = {"ms","ms/op","HTTP","outcome","replies","%","B"}
 MISSING = {"gateway_evidence","host_evidence","partial_host","adapter_path_unlinked","baseline_insufficient",
            "public_unmeasured","incomplete_run","path_evidence"}
@@ -188,16 +188,17 @@ def prepare(assessment, *, rag=True, today=None, root=LIBRARY):
         context_cards.extend(lookup(Query("path",("matched_history",))))
     if any(v in {"selected","history","lab"} for v in assessment.get("independent_reference",{}).values()):
         context_cards.extend(lookup(Query("path",("independent_reference",))))
-    # Retain the transfer observations when an otherwise healthy run abstains.
+    public = assessment["origin"] == "public_measurement"
+    # A public measurement can report multiple attempts at independent stages and observers.
     for key, sample in assessment["evidence"].items():
-        if sample["metric"]=="transfer":
+        if sample["metric"]=="transfer" or public:
             alias(key)
     mode = assessment["profile"].partition("/")[0]
-    wire = dict(version=VERSION, observation="bounded_local_run", facts=facts, findings=relations,
+    wire = dict(version=VERSION, observation="archived_public_measurement" if public else "bounded_local_run", facts=facts, findings=relations,
                 unresolved=unresolved,mode=mode if mode in {"lab","gateway","internet-once","vpn-once","path-once"} else "unknown",
                 missing=limitations, certainty="unknown", evidence_origin=assessment["origin"] if
                 assessment["origin"] in {"synthetic_fixture","local_observation","gateway_and_loopback",
-                                          "local_fixture","configuration"} else "unknown",
+                                          "local_fixture","configuration","public_measurement"} else "unknown",
                 procedures={k:dict(signals=list(CHECKS[k].signals),comparison=CHECKS[k].en)
                             for r in relations.values() for k in r["tests"]},
                 knowledge={c:dict(digest=v["digest"],**v["comparison"]) for c,v in cards.items()

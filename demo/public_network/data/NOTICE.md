@@ -1,0 +1,5 @@
+# OONI data attribution
+
+The source measurements are © Open Observatory of Network Interference (OONI) and contributors. The source and adapted data in this directory are licensed under [Creative Commons Attribution–NonCommercial–ShareAlike 4.0 International](https://creativecommons.org/licenses/by-nc-sa/4.0/). See [OONI's data license](https://github.com/ooni/license/blob/master/data/LICENSE.md), the [data policy](https://ooni.org/about/data-policy/) and [data access guide](https://docs.ooni.org/data). OONI has not endorsed this benchmark.
+
+Status Monitor selected four historical API pages, removed identifiers and content, grouped like attempts, assigned corpus-local aliases, and separated probe observations, helper observations and dataset inferences. These modifications and the derived case material are distributed under the same terms. Preserve this notice when sharing adaptations. Review the noncommercial condition before reuse in a commercial product. The software adapter is separate from the licensed measurements.

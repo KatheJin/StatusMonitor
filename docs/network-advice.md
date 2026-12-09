@@ -48,6 +48,8 @@ The detailed evaluation retains raw mock answers, typed rejection reasons, publi
 
 ## Next authorization
 
+The synthetic pilot below is paused. The current proposed experiment uses frozen third-party historical measurements. [Public network benchmark and offline previews](public-network-benchmark.md)
+
 Proposed pilot: two synthetic cases (TCP refusal with a responding control; HTTP 504 plus observer CPU pressure), each paired C and D on `gpt-5.4-mini-2026-03-17`, low reasoning effort. Four requests maximum, 1,024 output tokens each, 25 s, zero retries. The preview can be run offline and makes no calls. Use a **new private pilot journal**, separate from both the old study and product journals. Bind each slot to the preview hash, endpoint, model and budget, reserve once before sending, save raw response and usage before item validation, and stop on model mismatch, missing receipt, stale material or insufficient budget. Verify live pricing and availability before authorizing. Assess B first; stop after this pilot unless an applicable benefit beyond B is observed. No live executor for this network protocol is enabled in this release.
 
 At the repository's recorded rates of USD 0.75 per million input tokens and USD 4.50 per million output tokens, estimated ceilings for the four requests total **USD 0.03060825**, using UTF-8 request bytes plus 512 tokens of framing allowance for each input. This is a planning estimate, not a provider billing guarantee. Proposed cumulative authorization is **USD 0.04** with a pre-send token/rate check. No current spending authorization is implied.
