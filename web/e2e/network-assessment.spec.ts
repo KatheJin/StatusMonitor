@@ -1,0 +1,53 @@
+import {test, expect} from "@playwright/test";
+import {spawn,execFileSync} from "node:child_process";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import path from "node:path";
+
+test("a saved synthetic event explains the failed endpoint and compares the healthy control to prior history", async ({page})=>{
+  test.setTimeout(75000);
+  const root = await mkdtemp(path.join(tmpdir(),"sm-network-assessment-"));
+  const state = path.join(root,"synthetic");
+  const python = process.env.DASHBOARD_TEST_PYTHON || "python";
+  const repo = path.resolve("..");
+  const url = "http://127.0.0.1:18771/";
+  execFileSync(python,["-c","import runpy,sys; runpy.run_path('tests/test_network_assessment.py')['seed'](sys.argv[1])",state],
+    {cwd:repo,windowsHide:true});
+  const proc = spawn(python,["-m","dashboard","--port","18771","--network-mode","lab","--network-state",state],
+    {cwd:process.env.DASHBOARD_TEST_ISOLATED_ROOT || repo,windowsHide:true,stdio:"ignore"});
+  const finished = new Promise<void>(resolve=>proc.once("exit",()=>resolve()));
+  let submissions = 0;
+  page.on("request",r=>{if(r.method()==="POST")submissions++;});
+  try {
+    await expect.poll(async()=>{try{return (await page.request.get(url)).status();} catch{return 0;}},{timeout:25000}).toBe(200);
+    await page.goto(url);
+    await page.locator(".lang select").selectOption("zh-CN");
+    const panel = page.locator(".net-assessment");
+    await expect(panel).toContainText("合成验收样本");
+    await expect(panel).toContainText("对端返回 HTTP 错误状态");
+    await expect(panel).toContainText("本次请求超过同条件历史延迟阈值");
+    await expect(panel.locator(".net-series")).toContainText("115 ms");
+    await panel.scrollIntoViewIfNeeded();
+    if(process.env.ASSESSMENT_SCREENSHOT) {
+      await page.evaluate(()=>document.fonts.ready);
+      await panel.screenshot({path:process.env.ASSESSMENT_SCREENSHOT});
+    }
+    await panel.locator("summary").click();
+    await expect(panel).toContainText("限制此解释的对照观测");
+    await expect(panel).toContainText("503 HTTP");
+    await page.locator(".lang select").selectOption("ja-JP");
+    await expect(panel).toContainText("接続先が HTTP エラーを応答");
+    await page.locator(".lang select").selectOption("en-US");
+    await expect(panel).toContainText("HTTP responder returned an error");
+    await page.reload();
+    await expect(panel).toContainText("Comparable samples");
+    expect(submissions).toBe(0);
+  } finally {
+    if (proc.exitCode===null && proc.pid) {
+      if(process.platform==="win32")execFileSync("taskkill",["/PID",String(proc.pid),"/T","/F"],{stdio:"ignore"});
+      else proc.kill();
+    }
+    await finished;
+    await rm(root,{recursive:true,force:true,maxRetries:4,retryDelay:300});
+  }
+});
