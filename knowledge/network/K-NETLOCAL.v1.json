@@ -1,0 +1,191 @@
+{
+  "id": "K-NETLOCAL",
+  "revision": 1,
+  "title": "Local network diagnostic context",
+  "sources": [
+    "https://github.com/KatheJin/StatusMonitor/blob/3b70aed92c14c13bb4595d86d89f1f1e97a75db4/docs/active-network-diagnostics.md",
+    "https://github.com/KatheJin/StatusMonitor/blob/3b70aed92c14c13bb4595d86d89f1f1e97a75db4/docs/remote-observer.md"
+  ],
+  "sections": [
+    {
+      "id": "gateway",
+      "scope": "network",
+      "triggers": [
+        "gateway_echo"
+      ],
+      "requires": [],
+      "tags": [
+        "gateway_control"
+      ],
+      "requirements": {
+        "en-US": "Echo replies and a time-matched transfer on the same interface.",
+        "zh-CN": "网关 Echo 与同一接口的同期连接记录。",
+        "ja-JP": "同じインターフェイスの Echo と同時刻の通信記録。"
+      },
+      "guidance": {
+        "en-US": "Compare gateway echo with a transfer on that interface.",
+        "zh-CN": "对比网关 Echo 与同接口连接。",
+        "ja-JP": "ゲートウェイの Echo と同じ回線の通信を照合します。"
+      },
+      "limitations": {
+        "en-US": "ICMP filtering is possible.",
+        "zh-CN": "ICMP 可能被过滤。",
+        "ja-JP": "ICMP がフィルタされる場合があります。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "http_result",
+          "client_phase"
+        ],
+        "limitation": "outage_unknown"
+      }
+    },
+    {
+      "id": "tunnel",
+      "scope": "path",
+      "triggers": [
+        "route_gate"
+      ],
+      "requires": [],
+      "tags": [
+        "route_binding"
+      ],
+      "requirements": {
+        "en-US": "Destination route and source binding for this request.",
+        "zh-CN": "该请求的目的路由和源绑定记录。",
+        "ja-JP": "この要求の宛先経路と送信元の記録。"
+      },
+      "guidance": {
+        "en-US": "Verify destination route, selected tunnel and source binding before interpreting a transfer.",
+        "zh-CN": "解释传输结果前核对目的路由、所选隧道和源绑定。",
+        "ja-JP": "結果を読む前に宛先経路、選択したトンネル、送信元を照合します。"
+      },
+      "limitations": {
+        "en-US": "Routing evidence cannot establish the absence of DNS leaks.",
+        "zh-CN": "路由证据不能排除 DNS 泄漏。",
+        "ja-JP": "経路記録だけでは DNS 漏えいの有無を判断できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "client_phase",
+          "target_labels"
+        ],
+        "limitation": "observer_path"
+      }
+    },
+    {
+      "id": "proxy",
+      "scope": "path",
+      "triggers": [
+        "proxy_stage"
+      ],
+      "requires": [],
+      "tags": [
+        "proxy_stage"
+      ],
+      "requirements": {
+        "en-US": "Proxy negotiation and DNS responsibility for the same transfer.",
+        "zh-CN": "同次传输的代理协商记录和 DNS 责任方。",
+        "ja-JP": "同一通信のプロキシ交渉記録と DNS の担当箇所。"
+      },
+      "guidance": {
+        "en-US": "Separate the local proxy handshake from upstream forwarding and resolution.",
+        "zh-CN": "区分本地代理握手、上游转发及解析。",
+        "ja-JP": "ローカルプロキシの交渉と上流側の転送・名前解決を分けます。"
+      },
+      "limitations": {
+        "en-US": "No direct retry is implied.",
+        "zh-CN": "不建议自动直连重试。",
+        "ja-JP": "直接接続での自動再試行を意味しません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "client_phase",
+          "dns_timing"
+        ],
+        "limitation": "observer_path"
+      }
+    },
+    {
+      "id": "history",
+      "scope": "path",
+      "triggers": [
+        "matched_history"
+      ],
+      "requires": [],
+      "tags": [
+        "response_phases"
+      ],
+      "requirements": {
+        "en-US": "At least five earlier matched successful requests for a latency baseline.",
+        "zh-CN": "延迟基准需要至少五次匹配的较早成功请求。",
+        "ja-JP": "遅延基準には条件の一致した過去の成功が少なくとも5回必要です。"
+      },
+      "guidance": {
+        "en-US": "Match observer, path, target, method and response status before comparing latency.",
+        "zh-CN": "先匹配观测点、路径、目标、方法及响应状态，再比较延迟。",
+        "ja-JP": "観測点・経路・宛先・方式・ステータスをそろえて遅延を比較します。"
+      },
+      "limitations": {
+        "en-US": "A single duration does not establish a change or bandwidth.",
+        "zh-CN": "单次耗时不能确定性能变化或带宽。",
+        "ja-JP": "単発の所要時間から性能変化や帯域幅は確定できません。"
+      },
+      "source_indexes": [
+        0
+      ],
+      "comparison": {
+        "inputs": [
+          "origin_timing",
+          "query_range"
+        ],
+        "limitation": "historical_scope"
+      }
+    },
+    {
+      "id": "reference",
+      "scope": "path",
+      "triggers": [
+        "independent_reference"
+      ],
+      "requires": [],
+      "tags": [
+        "phase_trace"
+      ],
+      "requirements": {
+        "en-US": "The same ticket, target and method plus verified timing bounds.",
+        "zh-CN": "相同票据、目标与方法，以及经验证的时钟误差界限。",
+        "ja-JP": "同じチケット・宛先・方式と検証済みの時刻誤差上限。"
+      },
+      "guidance": {
+        "en-US": "Check the ticket and time bounds before using the remote result as a control.",
+        "zh-CN": "将远端结果作为对照前核对票据与时间界限。",
+        "ja-JP": "遠隔記録を対照に使う前にチケットと時刻の範囲を確認します。"
+      },
+      "limitations": {
+        "en-US": "A historical receipt cannot establish a simultaneous observation.",
+        "zh-CN": "历史回执不能证明同时观测。",
+        "ja-JP": "過去の記録から同時観測は確定できません。"
+      },
+      "source_indexes": [
+        1
+      ],
+      "comparison": {
+        "inputs": [
+          "query_range",
+          "target_labels"
+        ],
+        "limitation": "historical_scope"
+      }
+    }
+  ]
+}

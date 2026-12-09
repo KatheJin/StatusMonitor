@@ -122,6 +122,8 @@ A 90-second elapsed-time and wall-clock budget prevents a resumed host from star
 
 #### Reading the diagnostic assessment
 
+The optional [network investigation panel](network-advice.md) compares the saved evidence with local runbooks and can exercise an offline, item-validated model simulation.
+
 Open a saved run on 8770. The assessment gives a conclusion, the affected target, the next check and the limits of the observation. Expand **Reasoning and evidence** to see candidate explanations, controls that responded, rule identifiers, UTC timestamps, measurement quality and units. Switching language and reading history are local operations. The ordinary-network response, a lab fixture and synthetic acceptance data carry different provenance. The independent reference panel retains the identity and time of each optional ticket.
 
 ![Synthetic browser acceptance showing a 503 response and an independent latency change](images/dashboard/network-assessment-synthetic.png)

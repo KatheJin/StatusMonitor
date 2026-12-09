@@ -1,0 +1,187 @@
+{
+  "version": "network-advice-study-v1",
+  "dataset_sha256": "e194539ed313a555b2dfc6d6d8a1bba89516b0582d784d35e8846da16f051d0a",
+  "review_day": "2026-12-09",
+  "slots": {
+    "ok/C": {
+      "body_sha256": "9881ca2f57facf8a81966115032c0947906e86ef021c88e1bf5882d1405581d8",
+      "bytes": 2131,
+      "calls": 0,
+      "estimated_cap_usd": "0E-8"
+    },
+    "ok/D": {
+      "body_sha256": "9881ca2f57facf8a81966115032c0947906e86ef021c88e1bf5882d1405581d8",
+      "bytes": 2131,
+      "calls": 0,
+      "estimated_cap_usd": "0E-8"
+    },
+    "bad-gateway/C": {
+      "body_sha256": "5f5f6e43ab701c48d8151a211ad56f5043b973b2a86ebea8e314eeac9abce84c",
+      "bytes": 2658,
+      "calls": 1,
+      "estimated_cap_usd": "0.0069855"
+    },
+    "bad-gateway/D": {
+      "body_sha256": "4ceb54e0bcd17fda150b759d0b5a39415e418e6c9ab779df08d7fdcc386234d6",
+      "bytes": 3493,
+      "calls": 1,
+      "estimated_cap_usd": "0.00761175"
+    },
+    "dns-control/C": {
+      "body_sha256": "6672316abaf454675cd18c445f5cc5feb0ff13562341a975a242c7ded4dd63a9",
+      "bytes": 2816,
+      "calls": 1,
+      "estimated_cap_usd": "0.007104"
+    },
+    "dns-control/D": {
+      "body_sha256": "0eb6d5a4f8e5d4c3d9b52ae50cb953e0ea16453e45d2f7782c9886c104964f7c",
+      "bytes": 3482,
+      "calls": 1,
+      "estimated_cap_usd": "0.0076035"
+    },
+    "lookup/C": {
+      "body_sha256": "1fd19471cc0ad99344a54929522a0a04739c3830f937fa6500b0ee8b9ce8244e",
+      "bytes": 2822,
+      "calls": 1,
+      "estimated_cap_usd": "0.0071085"
+    },
+    "lookup/D": {
+      "body_sha256": "c0e228f6e7c96c720a5aa2d53026307b64e19c68afbd3f7a0126c64ded450045",
+      "bytes": 3488,
+      "calls": 1,
+      "estimated_cap_usd": "0.007608"
+    },
+    "listener/C": {
+      "body_sha256": "281ddf0ccb650b3cb0619064a9d166df972507eb2b9f43094585a0158d9432ff",
+      "bytes": 2629,
+      "calls": 1,
+      "estimated_cap_usd": "0.00696375"
+    },
+    "listener/D": {
+      "body_sha256": "9f2706910863b233c1aadf2e8527c71b7eb4c186cf0e9098783197864959ec84",
+      "bytes": 3295,
+      "calls": 1,
+      "estimated_cap_usd": "0.00746325"
+    },
+    "trust/C": {
+      "body_sha256": "ba4f703f3da1de79a1d6bc523f0905921c1671df1eb03d107e1d8330dc705618",
+      "bytes": 2665,
+      "calls": 1,
+      "estimated_cap_usd": "0.00699075"
+    },
+    "trust/D": {
+      "body_sha256": "588645656b3a70ebfd7a2f97fe96f6025537ba8e19bce35f3ebc2b384319dc66",
+      "bytes": 3331,
+      "calls": 1,
+      "estimated_cap_usd": "0.00749025"
+    },
+    "unavailable/C": {
+      "body_sha256": "850253f9c94a4de5cd0e1489fcbea3dd376c005fb908aae3b515dfaa8a03fd9f",
+      "bytes": 2658,
+      "calls": 1,
+      "estimated_cap_usd": "0.0069855"
+    },
+    "unavailable/D": {
+      "body_sha256": "6b439e1f64351799fe355b6aa4c7c252e043c978a7c21aee7d371cb90e2a57c8",
+      "bytes": 2879,
+      "calls": 1,
+      "estimated_cap_usd": "0.00715125"
+    },
+    "slower-success/C": {
+      "body_sha256": "de823be1d79003868603eb7e62493e287ccf4804042b307a369230736149ec9b",
+      "bytes": 2838,
+      "calls": 1,
+      "estimated_cap_usd": "0.0071205"
+    },
+    "slower-success/D": {
+      "body_sha256": "41e0765a273a11bfea286aaebb8ba966265f9e06a74ff2fef008ea9ce3a8190d",
+      "bytes": 3074,
+      "calls": 1,
+      "estimated_cap_usd": "0.0072975"
+    },
+    "overlap/C": {
+      "body_sha256": "372e6303c756da4837019810a4a40d7981c67b968ef860bf2788a088b51d38b3",
+      "bytes": 3385,
+      "calls": 1,
+      "estimated_cap_usd": "0.00753075"
+    },
+    "overlap/D": {
+      "body_sha256": "8820b51fc573297e26ade2064c9e8cf8a2a2835190c33bcc6ce56bab19b58bdf",
+      "bytes": 4878,
+      "calls": 1,
+      "estimated_cap_usd": "0.0086505"
+    },
+    "matched-paths/C": {
+      "body_sha256": "39ab831ae1417042df4f8227e733fa4782230e525506d24046ad2eda1d3449bc",
+      "bytes": 2739,
+      "calls": 1,
+      "estimated_cap_usd": "0.00704625"
+    },
+    "matched-paths/D": {
+      "body_sha256": "52b2a9eeb9281bbc133a86ceb660e178dce280d31bc49b91719a591c43dc47cd",
+      "bytes": 2964,
+      "calls": 1,
+      "estimated_cap_usd": "0.007215"
+    },
+    "no-transfer/C": {
+      "body_sha256": "d56bdb7f5d5ef46d4a9eb526c88f1fd0206a92a62d741269b4fde9e95fa94a50",
+      "bytes": 2155,
+      "calls": 0,
+      "estimated_cap_usd": "0E-8"
+    },
+    "no-transfer/D": {
+      "body_sha256": "d56bdb7f5d5ef46d4a9eb526c88f1fd0206a92a62d741269b4fde9e95fa94a50",
+      "bytes": 2155,
+      "calls": 0,
+      "estimated_cap_usd": "0E-8"
+    },
+    "healthy-under-load/C": {
+      "body_sha256": "fa5c913a5b7c3413071a8aa87ab5d40c27863d247ea4b6473dfaa6d4eccc2e67",
+      "bytes": 2851,
+      "calls": 1,
+      "estimated_cap_usd": "0.00713025"
+    },
+    "healthy-under-load/D": {
+      "body_sha256": "60090543b236b68fe094795fa5eb960be9ecc82d5f1bfa2450b089614fc0b2f5",
+      "bytes": 3508,
+      "calls": 1,
+      "estimated_cap_usd": "0.007623"
+    },
+    "timeout/C": {
+      "body_sha256": "32dda3a47d4f5daffae60be09274011bce4d0e2a7ede8dd08c43e82c92a4b0fa",
+      "bytes": 2693,
+      "calls": 1,
+      "estimated_cap_usd": "0.00701175"
+    },
+    "timeout/D": {
+      "body_sha256": "c54348f83d4e67ace39c9682e2055edd4b1787890ef5b644d2cd968aa235cd2f",
+      "bytes": 3602,
+      "calls": 1,
+      "estimated_cap_usd": "0.0076935"
+    },
+    "route-withheld/C": {
+      "body_sha256": "0655989afac9f625b08752c77001c978c3cabc86c4f2a55f663143a703157a65",
+      "bytes": 2690,
+      "calls": 1,
+      "estimated_cap_usd": "0.0070095"
+    },
+    "route-withheld/D": {
+      "body_sha256": "9aef56192fe517d0f97fc69ac609ebff1413fcaab64fef826443acd874a3bdd1",
+      "bytes": 2921,
+      "calls": 1,
+      "estimated_cap_usd": "0.00718275"
+    },
+    "contradiction/C": {
+      "body_sha256": "cf0fd8d55d320c10bb97c1465a4e48d5bd1b474038b8ac3c8b6c4d8fa059aab6",
+      "bytes": 2374,
+      "calls": 0,
+      "estimated_cap_usd": "0E-7"
+    },
+    "contradiction/D": {
+      "body_sha256": "cf0fd8d55d320c10bb97c1465a4e48d5bd1b474038b8ac3c8b6c4d8fa059aab6",
+      "bytes": 2374,
+      "calls": 0,
+      "estimated_cap_usd": "0E-7"
+    }
+  }
+}

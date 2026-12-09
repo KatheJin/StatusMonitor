@@ -27,7 +27,7 @@
 .net-values { display:flex; flex-wrap:wrap; gap:6px 16px; color:var(--muted); font-size:13px; }
 .net-console pre { max-height:320px; overflow:auto; font-size:12px; }
 .net-verdict { margin-top:20px; border-left:3px solid var(--teal); padding:0 14px; }
-.net-assessment { margin:18px 0; background:white; border:1px solid var(--line); border-radius:12px; padding:16px 20px; }
+.net-assessment, .net-advice { margin:18px 0; background:white; border:1px solid var(--line); border-radius:12px; padding:16px 20px; }
 .net-assessment .net-verdict { margin:0; }
 .net-assessment h3 { font-size:15px; margin:0 0 8px; }
 .net-assessment small { font-weight:400; color:var(--muted); }
@@ -1118,3 +1118,9 @@ summary {
 .ai-preview label { display: block; margin: 1rem 0 .6rem; }
 .ai-history select { max-width: 100%; }
 .ai-preview button:disabled { opacity: .55; }
+.net-advice details { margin: .6rem 0; }
+.net-advice details summary { cursor: pointer; }
+.net-advice pre { overflow: auto; max-height: 18rem; padding: .75rem; background: var(--bg); }
+.net-advice code, .net-advice a { overflow-wrap: anywhere; }
+.net-advice article { border-left: 2px solid var(--line); padding-left: .9rem; margin: .8rem 0; }
+.net-advice .net-advice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1rem; }
