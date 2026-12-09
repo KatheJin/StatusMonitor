@@ -15,6 +15,10 @@ Visit [the local diagnostics page](http://127.0.0.1:8770/#netRun). Stop the deve
 
 ### Optional independent reference
 
+Under the local result, open **Independent reference**. Each selected ticket or lab case starts with its own local observation and explains what it establishes alone. Select **Include the reference for this ticket** to see what the second observation adds. The local observation stays visible with its original UTC time, HEAD outcome and timing. Choosing another lab case starts with that case's local side. Opening a different Windows history entry changes only the Windows report. The historical EC2 card retains its original time and missing Windows slot.
+
+For a local TCP failure alongside a reference HTTP response, compare the local destination address and route. The failing hop remains unknown. Two matching HTTP errors point to checking service and intermediary logs. Two successes establish reachability for that interval. If a receipt is missing, compare neither path. If the clock bounds are unknown or the intervals are too far apart, read each observation independently. The selected external ticket shows its 60-second validity interval. Expiry prevents another dispatch and still permits reading a valid saved pair. Consult the original dispatch record for an unanswered slot.
+
 The collapsed reference panel reads sanitized evidence loaded once at startup. A normal Windows run always has its own history and no cloud dispatch. The web process does not use an AWS client. Only the operator can select local files at startup. The browser cannot submit a path, URL, ticket or credential. A missing or invalid configured archive makes that source unavailable and leaves local tests usable. Browser refresh reads the loaded snapshot; restart **only the development Dashboard** to import new files.
 
 * **Historical EC2.** Optionally pass `--network-pilot-dir "$privateTrial"` to load the seven retained [pilot files](remote-observer-pilot.md). The card identifies the observation time, HTTP result, duration, unknown clock bound and missing Windows slot. The local run selector never changes its identity.

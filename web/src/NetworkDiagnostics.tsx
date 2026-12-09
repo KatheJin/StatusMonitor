@@ -601,8 +601,6 @@ export function NetworkDiagnostics({
             {savedPath?.map(t).join(" · ")}
           </p>
           {run.assessment && <NetworkAssessment a={run.assessment} t={t}/>}
-          {run.assessment && <NetworkAdvice key={run.id} id={run.id} lang={lang} translate={t}/>}
-          {run.assessment && <NetworkProductAdvice key={run.id+"-product"} id={run.id} lang={lang} translate={t}/>}
           {run.state !== "running" && !run.assessment && (
             <div className="net-verdict" role="status">
               <h3><ShieldCheck size={16}/>{t("headline")}</h3>
@@ -614,6 +612,13 @@ export function NetworkDiagnostics({
                 : advice)}</p>
             </div>
           )}
+        </>
+      )}
+      <NetworkReference t={t} tick={tick}/>
+      {run && (
+        <>
+          {run.assessment && <NetworkAdvice key={run.id} id={run.id} lang={lang} translate={t}/>}
+          {run.assessment && <NetworkProductAdvice key={run.id+"-product"} id={run.id} lang={lang} translate={t}/>}
           <ol className="net-stages">
             {stages
               .filter((k) => k !== "summary")
@@ -646,7 +651,6 @@ export function NetworkDiagnostics({
           </details>
         </>
       )}
-      <NetworkReference t={t} tick={tick}/>
     </section>
   );
 }

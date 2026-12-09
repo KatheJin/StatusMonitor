@@ -61,7 +61,9 @@ def selected_trial(paths):
     pair = contract.compare(plan, **rows)
     if (root / "comparison.json").exists() and contract.digest(file_json(root / "comparison.json")) != contract.digest(pair):
         raise ValueError("Retained comparison differs")
-    return {"state": "selected", "issued": contract.instant(plan["issued"]).isoformat(), **pair_card(pair)}
+    issued = contract.instant(plan["issued"])
+    return {"state": "selected", "issued": issued.isoformat(), "expires": (issued + contract.TTL).isoformat(),
+            **pair_card(pair)}
 
 
 def study_cards(path):

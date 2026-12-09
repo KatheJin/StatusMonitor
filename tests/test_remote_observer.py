@@ -88,6 +88,23 @@ def test_dashboard_rejects_unusable_and_cross_ticket_references(plan, observed, 
         "pilot": {"state": "unavailable"}, "study": {"state": "unavailable"}, "pair": {"state": "not_configured"}}
 
 
+def test_expired_ticket_still_reviews_its_original_slots(policy, plan, observed, tmp_path, monkeypatch):
+    local, remote = observed
+    expired = c.instant(plan["issued"]) + c.TTL
+    monkeypatch.setattr(c, "now", lambda: expired)
+    monkeypatch.setattr(node.network_path, "measure", lambda *_: pytest.fail("Unexpected transfer"))
+    with pytest.raises(ValueError, match="expired"):
+        node.observe(policy, plan, "remote", tmp_path / "remote")
+    study = tmp_path / "review.json"
+    cases = [dict(ticket=plan, local=local, remote=slot) for slot in (None, remote)]
+    original = json.dumps(dict(version=STUDY_VERSION, cases=cases)).encode()
+    study.write_bytes(original)
+    withheld, complete = load_references(study=study)["study"]["cases"]
+    assert withheld["local"] == complete["local"]
+    assert (withheld["comparison"], complete["comparison"]) == ("missing_observer", "both_responded")
+    assert study.read_bytes() == original
+
+
 @pytest.mark.parametrize("alter", ["id", "observer", "target", "scope", "method", "status", "extra",
                                    "timing", "future", "direction", "quality", "dns", "late"])
 def test_damaged_or_cross_event_receipts_rejected(plan, observed, alter):

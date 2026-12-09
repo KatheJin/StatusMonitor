@@ -278,6 +278,7 @@ def test_selected_external_ticket_cannot_reuse_a_pilot_or_invent_alignment(retai
     (root / "remote.intent").write_text(fingerprint)
     card = view()
     assert card["state"] == "selected" and card["local"] is None and card["remote"]["status"] == 200
+    assert contract.instant(card["expires"]) - contract.instant(card["issued"]) == timedelta(seconds=60)
     assert card["comparison"] == "missing_observer"
     with closing(sqlite3.connect(tmp_path / "local.db")) as db:
         local_wire, = db.execute("SELECT receipt FROM runs").fetchone()
