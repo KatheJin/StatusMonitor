@@ -17,7 +17,7 @@ const labels:Record<string,[string,string,string]>={
   library:["本地手册与条件排查","ローカル手順書と条件付きの確認","Local runbooks and differential checks"],
   noFindings:["本次没有可由模型进一步区分的候选解释。可继续查看确定性报告及适用手册。","モデルでさらに切り分けられる所見はありません。基本診断と該当する手順書を確認できます。","No finding qualifies for model-assisted investigation. The local assessment and applicable guidance remain available."],
   loading:["正在读取本机报告…","端末の記録を読み込み中…","Reading local report…"],
-  noModel:["仅离线预览和模拟；真实模型未启用。","プレビューと模擬応答のみ。実モデルは無効です。","Offline preview and simulation only. Live models are disabled."],
+  noModel:["这里提供本地手册和离线模拟。","ここではローカル手順書と模擬応答を確認できます。","Browse local runbooks and try the offline simulation here."],
   profile:["预览配置","プレビュー設定","Preview profile"],preview:["查看脱敏请求正文","匿名化したリクエスト本文","Inspect redacted request body"],
   target:["目标服务","送信先候補","Destination"],budget:["已授权外部请求","許可された外部リクエスト","Authorized external calls"],
   limits:["输出 Token 上限 / 超时 / 重试","出力トークン上限 / 期限 / 再試行","Output token cap / timeout / retries"],

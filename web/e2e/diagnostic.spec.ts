@@ -14,7 +14,8 @@ test("selected production-shaped event requires exact consent; saved mock report
   const exit=new Promise(resolve=>proc.once("exit",resolve));
   try {
     const origin="http://127.0.0.1:18767";
-    await expect.poll(async()=>{try{return (await page.request.get(origin)).status()}catch{return 0}}).toBe(200);
+    // The private Windows fixture verifies filesystem ACLs before binding its listener.
+    await expect.poll(async()=>{try{return (await page.request.get(origin)).status()}catch{return 0}},{timeout:20000}).toBe(200);
     await page.route("**/*",r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     await page.clock.install();
     await page.goto(origin+"/#diagnostics");

@@ -29,6 +29,9 @@
 .net-verdict { margin-top:20px; border-left:3px solid var(--teal); padding:0 14px; }
 .net-assessment, .net-advice { margin:18px 0; background:white; border:1px solid var(--line); border-radius:12px; padding:16px 20px; }
 .net-assessment .net-verdict { margin:0; }
+.net-product {background:white;border:1px solid var(--line);border-radius:12px;margin:18px 0;padding:16px 20px;overflow-wrap:anywhere}
+.net-product h3 {font-size:16px;margin:0}.net-product dl {display:grid;grid-template-columns:max-content 1fr;gap:6px 16px}.net-product dd {margin:0}
+.net-product pre {max-height:20rem;overflow:auto;white-space:pre-wrap}.net-product details {margin:12px 0}.net-product article {border-top:1px solid var(--line);margin-top:12px}
 .net-assessment h3 { font-size:15px; margin:0 0 8px; }
 .net-assessment small { font-weight:400; color:var(--muted); }
 .net-assessment .assessment-headline { font-size:18px; font-weight:600; }
