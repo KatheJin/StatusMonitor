@@ -80,10 +80,17 @@ def reserve(db, case, budget):
     # Commit before the first possible network write. An unreceipted reservation stays spent.
     with db:
         db.execute("BEGIN IMMEDIATE")
-        return bool(db.execute(
-            "INSERT INTO cases(id,outcome) SELECT ?, 'unconfirmed' "
-            "WHERE (SELECT count(*) FROM cases) < ? ON CONFLICT(id) DO NOTHING",
-            (case, budget)).rowcount)
+        return insert_reservation(db, case, budget)
+
+
+def insert_reservation(db, case, budget, *, intent=None):
+    """Insert within the caller's reservation transaction, after any monetary checks."""
+    if not db.in_transaction:
+        raise ValueError("A reservation transaction is required.")
+    return bool(db.execute(
+        "INSERT INTO cases(id,outcome,result) SELECT ?, 'unconfirmed', ? "
+        "WHERE (SELECT count(*) FROM cases) < ? ON CONFLICT(id) DO NOTHING",
+        (case, None if intent is None else json.dumps(intent, allow_nan=False), budget)).rowcount)
 
 
 def authorize(plan, approval, limit):
