@@ -32,8 +32,7 @@ TOOLS = [
 
 async def frames():
     # The SDK owns JSON-RPC. Bound each UTF-8 line before handing it to the SDK.
-    stream = anyio.wrap_file(sys.stdin.buffer)
-    while line := await stream.readline(FRAME_BYTES + 1):
+    while line := await anyio.to_thread.run_sync(sys.stdin.buffer.readline, FRAME_BYTES + 1):
         if len(line) > FRAME_BYTES or not line.endswith(b"\n"):
             return
         try:

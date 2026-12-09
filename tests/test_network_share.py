@@ -108,9 +108,9 @@ def test_reader_never_starts_processes_connections_or_writable_databases(archive
     def forbidden(*args, **kwargs):
         pytest.fail("Unexpected active operation")
     connect = sqlite3.connect
-    def readonly(uri, **kwargs):
-        assert uri == archive.as_uri() + "?mode=ro" and kwargs["uri"]
-        return connect(uri, **kwargs)
+    def readonly(database, **kwargs):
+        assert database == archive.as_uri() + "?mode=ro" and kwargs["uri"]
+        return connect(database, **kwargs)
     monkeypatch.setattr(socket.socket, "connect", forbidden)
     monkeypatch.setattr(subprocess, "Popen", forbidden)
     monkeypatch.setattr(sqlite3, "connect", readonly)
