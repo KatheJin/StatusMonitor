@@ -20,6 +20,19 @@ The optional MCP server from PR #51 stays off. The Alpha does not include its SD
 
 ### Build and distribution
 
+| Capability | Development 8770 | Portable Alpha |
+| --- | --- | --- |
+| Local diagnostics and saved history | Startup profile and private development archive | Window mode selector, app-owned history, JSON export |
+| Three languages, evidence quality, local runbooks | Available | Same React report and deterministic rule engine |
+| Gateway and ordinary internet tests | Startup option and explicit action | One-click selection followed by an explicit grant and Start; internet capped at one run per launch |
+| VPN/source binding and proxy comparison | Specialized startup profiles | Deferred |
+| Model unavailable | Local checks and optional mock/sender | Local checks, mock fallback and product preview; credential enrollment and paid sending deferred |
+| Historical AWS reference | Explicit pilot, pair or isolated study at startup | Explicit pilot or selected pair, read-only |
+| Read-only MCP | Separately installed SDK and grants | Optional launcher design; SDK packaging deferred |
+| Distribution | Developer checkout and toolchains | Portable x64 ZIP, bundled interpreter and UI |
+
+The hosted Windows rehearsal runs the real development Dashboard on 8770 using a disposable history. It exercises the standalone window in parallel, verifies the 8770 history stays empty, checks a reserved 8766 socket, and measures the app process tree. Ready time is measured from process spawn until the report controls load. Working set is the sum across sampled processes and can double-count shared pages. CPU seconds are cumulative since launch. The hosted system includes development tools and has an uplink. Acceptance restricts the app's PATH, drives loopback fixtures, and checks browser destinations. A physically disconnected Windows PC and coexistence with the operator's actual monitoring stack remain field checks.
+
 The Windows job builds the existing React components with the repository npm lock, then compiles a small x64 WinForms host using the Windows Framework C# compiler. It vendors the official CPython embeddable distribution and pinned wheels. The application uses an actual app-local python.exe, so the existing isolated DNS helper can start with the same interpreter. Python's _pth file restricts module search. The native window supplies the engine with only system paths and inherited collector policy. Its single prebound loopback socket, random window secret and navigation boundary restrict the HTTP interface. The window waits for Uvicorn readiness. A Windows Job Object closes the engine and its descendants on window exit or host failure.
 
 PyInstaller supports standalone bundles under its bootloader exception. Frozen executables need explicit dispatch for interpreter-style child commands. pywebview supports Windows freezing and also uses a native browser engine. The app-local CPython distribution plus a direct WebView2 host lets us preserve those child commands and own the window's lifetime, permitted origin and private pipe without another Python GUI stack. WebView2 Evergreen is supplied by Windows and serviced independently. The Alpha is a portable developer evaluation artifact; the project owner has not chosen a repository-wide software license. No redistribution rights to third parties are granted for the project code here. The package includes CPython's license, wheel license files and WebView2/React/lucide notices. No OONI corpus, experimental receipt, monitoring database, external model or key is distributed.

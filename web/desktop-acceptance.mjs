@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import net from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
@@ -49,6 +50,8 @@ async function launch() {
   child.stderr.on("data", b=>{
     const message=b.toString().match(/(?:ModuleNotFoundError|ImportError|FileNotFoundError|PermissionError|ValueError|DatabaseError|OperationalError):[^\r\n]*/);
     if(message) console.log(message[0].replace(/[A-Z]:\\[^'"]+/gi,"[runner path]"));
+    const category=b.toString().match(/Desktop startup status: [a-z_]+/);
+    if(category) console.log(category[0]);
   });
   let ws;
   await expect.poll(async()=>{
@@ -66,15 +69,23 @@ async function launch() {
   assert.notEqual(new URL(page.url()).port,"8770");
   return Math.round(clock()-start);
 }
-async function close() {
+async function close(abrupt = false) {
   const tracked = inventory(child.pid);
   const done=once(child,"exit");
-  assert.equal(shell("(Get-Process -Id "+child.pid+").CloseMainWindow()"),"True");
+  if (abrupt) child.kill();
+  else assert.equal(shell("(Get-Process -Id "+child.pid+").CloseMainWindow()"),"True");
   await Promise.race([done,delay(10000,undefined,{ref:false}).then(()=>{throw Error("Window did not exit")})]);
   await expect.poll(()=>shell("@(Get-Process -Id "+tracked.map(r=>r.ProcessId).join(",")+" -ErrorAction SilentlyContinue).Count"),{timeout:15000}).toBe("0");
   child=undefined;
 }
 try {
+  // Allocate a fresh private acceptance fixture with the actual user SID as owner.
+  // The 8770 launcher independently checks its ordinary owner/DACL; no flag or mock bypasses it.
+  shell("$ErrorActionPreference='Stop'; $p=Join-Path $env:RUNNER_TEMP 'coexist-8770'; if(Test-Path -LiteralPath $p){throw 'Fixture exists'}; "
+    +"$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=New-Object Security.AccessControl.DirectorySecurity; "
+    +"$acl.SetOwner($sid); $acl.SetAccessRuleProtection($true,$false); "
+    +"$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')); "
+    +"[IO.Directory]::CreateDirectory($p,$acl) | Out-Null");
   development = spawn(path.join(process.env.pythonLocation, "python.exe"),
     ["-B", "-m","dashboard","--port","8770","--network-mode","lab","--network-state",path.join(process.env.RUNNER_TEMP,"coexist-8770")],
     {cwd:process.cwd(),windowsHide:true,stdio:["ignore","ignore","inherit"]});
@@ -126,9 +137,32 @@ try {
   measures.after_test_working_set_bytes=bytes(rows);
   measures.after_test_cpu_seconds=rows.reduce((s,r)=>s+(Number(r.UserModeTime)+Number(r.KernelModeTime))/1e7,0);
   await close();
+  // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
+  const fixtureId = "00000000000000000000000000000052";
+  const at = "2026-01-01T00:00:00+00:00";
+  const sample = {method:"HEAD",zone:"loopback",started:at,ended:at,observed_utc:at,quality:"observed"};
+  const evidenceRow = {target:{...sample,target:"fixture-A",outcome:"http_status_error",status:503},
+    control:{...sample,target:"fixture-B",outcome:"http_ok",status:200}};
+  const archive = new DatabaseSync(path.join(base,"History","network.db"));
+  try {
+    archive.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?,?)").run(fixtureId,"lab","synthetic",at,0,"completed",JSON.stringify(evidenceRow));
+  } finally { archive.close(); }
   measures.reopen_ms=await launch();
+  await page.locator(".net-history select").selectOption(id);
   await expect(page.locator(".net-history select")).toHaveValue(id);
   await expect(page.locator(".net-verdict")).toBeVisible();
+  await page.locator(".net-history select").selectOption(fixtureId);
+  await page.getByRole("button",{name:"Review local checks"}).click();
+  const advice=page.locator(".net-advice");
+  await expect(advice).toContainText("K-HTTP@1#origin");
+  await advice.getByLabel("Simulation scenario").selectOption("unavailable");
+  await advice.getByRole("button",{name:"Run offline simulation"}).click();
+  await expect(advice).toContainText("Model unavailable");
+  await expect(advice).toContainText("K-HTTP@1#origin");
+  await expect(page.locator(".net-verdict")).toBeVisible();
+  await close(true);
+  await launch();
+  await expect(page.locator(".net-history select")).toHaveValue(fixtureId);
   await close();
   assert.ok(sentinel.listening);
   assert.deepEqual(await developerHistory(),before8770);

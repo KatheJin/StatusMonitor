@@ -28,6 +28,7 @@ internal sealed class DesktopWindow : Form
     Process engine;
     bool closing;
     Uri origin;
+    string reason = "data_directory";
 
     static string Words(string en, string zh, string ja)
     {
@@ -57,12 +58,11 @@ internal sealed class DesktopWindow : Form
                 throw new IOException("Redirected data directory");
     }
 
-    string DataRoot()
+    static bool EnsurePrivateDirectory(string root, SecurityIdentifier user)
     {
-        var root = Path.Combine(local, "StatusMonitor Desktop Alpha");
         CheckLocalDirectory(root);
-        var user = WindowsIdentity.GetCurrent().User;
-        if (!Directory.Exists(root))
+        bool fresh = !Directory.Exists(root);
+        if (fresh)
         {
             var security = new DirectorySecurity();
             security.SetOwner(user);
@@ -77,6 +77,27 @@ internal sealed class DesktopWindow : Form
         foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
             if (!rule.IdentityReference.Equals(user) && rule.IdentityReference.Value != "S-1-5-18")
                 throw new IOException("Unexpected data directory access");
+        return fresh;
+    }
+
+    string DataRoot()
+    {
+        var root = Path.Combine(local, "StatusMonitor Desktop Alpha");
+        var user = WindowsIdentity.GetCurrent().User;
+        EnsurePrivateDirectory(root, user);
+        string history = Path.Combine(root, "History");
+        if (EnsurePrivateDirectory(history, user))
+        {
+            // Elevated runner tokens can default new file ownership to Administrators.
+            // Set the creator SID at creation; never re-ACL an existing file or directory.
+            var owner = new FileSecurity();
+            owner.SetOwner(user);
+            owner.SetAccessRuleProtection(true, false);
+            owner.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+            foreach (string file in new[] {"network.db", "network.writer.lock"})
+                using (new FileStream(Path.Combine(history, file), FileMode.CreateNew, FileSystemRights.FullControl,
+                    FileShare.None, 4096, FileOptions.None, owner)) {}
+        }
         CheckLocalDirectory(Path.Combine(root, "WebView"));
         return root;
     }
@@ -93,6 +114,7 @@ internal sealed class DesktopWindow : Form
         try
         {
             string root = DataRoot();
+            reason = "starting_engine";
             var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"), "-I -B -m desktop.engine");
             start.WorkingDirectory = install;
             start.UseShellExecute = false; start.CreateNoWindow = true;
@@ -117,10 +139,13 @@ internal sealed class DesktopWindow : Form
             var line = engine.StandardOutput.ReadLineAsync();
             if (await Task.WhenAny(line, Task.Delay(45000)) != line) throw new IOException("Startup timeout");
             int port;
-            if (!int.TryParse(await line, out port) || port <= 0 || port > 65535) throw new IOException("History unavailable");
+            string response = await line;
+            if (response != null && response.StartsWith("ERR ")) reason = response.Substring(4);
+            if (!int.TryParse(response, out port) || port <= 0 || port > 65535) throw new IOException("History unavailable");
             origin = new Uri("http://127.0.0.1:" + port + "/");
             if (closing) return;
             var options = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-sync --no-first-run");
+            reason = "webview_runtime";
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView"), options);
             await browser.EnsureCoreWebView2Async(env);
             if (closing) return;
@@ -157,6 +182,7 @@ internal sealed class DesktopWindow : Form
             core.ProcessFailed += (s,e) => { if (!closing) Failed(); };
             engine.EnableRaisingEvents = true;
             engine.Exited += (s,e) => { if (!closing && IsHandleCreated) BeginInvoke((Action)Failed); };
+            reason = "window_navigation";
             core.Navigate(origin.AbsoluteUri);
         }
         catch (Exception) { if (!closing) Failed(); }
@@ -170,6 +196,14 @@ internal sealed class DesktopWindow : Form
             "本地诊断无法打开。请关闭窗口，检查可用磁盘空间、历史目录访问权限和 Windows WebView2。已有历史会保留。",
             "診断を開けません。ウィンドウを閉じ、空き容量、履歴のアクセス権、Windows WebView2 を確認してください。履歴は保持されます。");
         status.Visible = true; status.BringToFront();
+        switch (reason)
+        {
+            case "history_locked": status.Text = Words("History is busy. Close other readers and reopen the app.", "历史数据库正忙。请关闭其他读取工具后再打开应用。", "履歴を使用中です。他の閲覧ツールを閉じて再起動してください。"); break;
+            case "history_version": status.Text = Words("This history needs a compatible app version. Keep the database and open it with that version.", "此历史需要兼容版本。请保留数据库并使用对应版本打开。", "互換性のあるバージョンで履歴を開いてください。データベースは保管してください。"); break;
+            case "history_damaged": status.Text = Words("History failed its integrity check. Preserve the archive and restore a verified backup.", "历史未通过完整性检查。请保留原文件，使用已验证的备份恢复。", "履歴の整合性を確認できません。元ファイルを保管し、確認済みのバックアップを復元してください。"); break;
+            case "storage_full": status.Text = Words("Disk space is insufficient. Free space, then reopen the app.", "可用空间不足。请释放磁盘空间后重新打开。", "空き容量が不足しています。容量を確保してから開いてください。"); break;
+        }
+        Console.Error.WriteLine("Desktop startup status: " + reason);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

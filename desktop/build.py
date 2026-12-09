@@ -61,6 +61,8 @@ def build(output):
         sdk = scratch / "webview.nupkg"
         fetch(f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW}/microsoft.web.webview2.{WEBVIEW}.nupkg", sdk)
         sdk_hash = digest(sdk)
+        if sdk_hash != "5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa":
+            raise ValueError("WebView2 SDK archive checksum mismatch")
         with ZipFile(sdk) as archive:
             for filename in ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll"):
                 (app / filename).write_bytes(archive.read("lib/net462/" + filename))

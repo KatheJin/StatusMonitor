@@ -4,12 +4,14 @@ from contextlib import closing, contextmanager
 import hmac
 import json
 import os
+import errno
 from pathlib import Path
 import re
 import shutil
 import socket
 import sqlite3
 import sys
+import subprocess
 import threading
 
 from fastapi.responses import JSONResponse
@@ -164,8 +166,28 @@ async def serve(channel):
         await task
 
 
+def startup_error(exc):
+    if isinstance(exc, sqlite3.Error):
+        code = getattr(exc, "sqlite_errorcode", 0) & 255
+        if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            return "history_locked"
+        if code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            return "history_damaged"
+        if code == sqlite3.SQLITE_FULL:
+            return "storage_full"
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+        return "storage_full"
+    if isinstance(exc, (PermissionError, subprocess.SubprocessError)):
+        return "history_access"
+    if isinstance(exc, ValueError):
+        return {"Damaged desktop history": "history_damaged",
+                "Unsupported desktop history version": "history_version"}.get(str(exc), "history_access")
+    return "history_unavailable"
+
+
 if __name__ == "__main__":
     try:
         asyncio.run(serve(sys.stdin))
-    except (OSError, sqlite3.Error, ValueError, RuntimeError):
+    except (OSError, sqlite3.Error, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        print("ERR " + startup_error(exc), flush=True)
         sys.exit(2)
