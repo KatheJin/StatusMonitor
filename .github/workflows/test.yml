@@ -95,8 +95,16 @@ jobs:
         working-directory: web
       - run: npx --no-install playwright install --with-deps chromium
         working-directory: web
+      - name: Measure paired references for the browser on two internal networks
+        env:
+          SM_PATH_LAB_IMAGE: sm-reference-ci
+        run: |
+          docker build -f deploy/path-observer.Dockerfile -t "$SM_PATH_LAB_IMAGE" .
+          python -m scripts.verify_remote_observer --export "$RUNNER_TEMP/reference-study.json"
       - run: npm run e2e
         working-directory: web
+        env:
+          DASHBOARD_TEST_REFERENCE_STUDY: ${{ runner.temp }}/reference-study.json
       - name: Verify lab and production dashboard projections on disposable PostgreSQL
         run: python -m scripts.verify_dashboard_postgres
 

@@ -12,6 +12,8 @@ The current milestone is **Task 019, optional remote comparison for the Windows 
 
 ### Decisions before a live Task 019 trial
 
+The local-result review step is implemented. The [8770 reference workflow](active-network-diagnostics.md#optional-independent-reference) shows the same ticket-local evidence before and after including the reference. Dashboard CI exercises this view with transfers from two internal Docker networks and a separate synthetic Windows history. Ticket expiry, replay and unverified clocks have separate fixture coverage. The real Windows/EC2 paired trial remains open.
+
 1. Agree on the target, method, path, DNS behavior, request count, timeout, data visible at each endpoint and maximum cost. Identify who can stop the trial. Ordinary desktop users should never need an AWS account.
 2. Obtain independently justified UTC error bounds on both observers, tied to the actual sampling intervals. If either bound is unavailable, show the measurements independently. Review any change to the installed guard before authorizing a paired comparison.
 3. Keep the pinned EC2 setup, signed-in operator context, one-shot dispatch and product UI separate. Define how a future optional reference would authenticate results, handle abuse, protect users' egress metadata and limit costs before proposing a service.

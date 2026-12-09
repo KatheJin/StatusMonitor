@@ -55,6 +55,7 @@
 .net-reference p { color:var(--muted); line-height:1.6; }
 .net-reference h3 { font-size:15px; margin:20px 0 8px; }
 .ref-study { border-top:1px solid var(--line); margin-top:16px; }
+.ref-include { display:flex; align-items:center; gap:8px; margin:12px 0; }
 .ref-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:10px; margin-top:12px; }
 .ref-pair > div { background:#f4f8f7; border-radius:8px; padding:12px; }
 .ref-pair h4 { margin:0 0 8px; }

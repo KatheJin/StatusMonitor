@@ -128,11 +128,16 @@ for (const paths of [false, true]) test(paths ? "compares real direct, CONNECT a
     await expect(page.locator(".net-verdict")).toContainText("未收到 Echo 应答");
     const obs = {status:200,utc:"2026-01-01T03:21:00Z",clock_error_ms:null,outcome:"http_ok",elapsed_ms:20, quality:"observed"};
     await page.route("**/network-reference", r=>r.fulfill({json:{
-      pilot:{state:"not_configured"}, study:{state:"not_configured"},
+      pilot:{state:"history",remote:{...obs,utc:"2025-12-15T00:00:00Z"}}, study:{state:"not_configured"},
       pair:{state:"selected",issued:obs.utc,local:obs,remote:obs,comparison:"clock_unverified",target:"owned-health"}}}));
     await page.reload();
     await reference.locator("summary").click();
+    await expect(reference).toContainText("2025-12-15");
+    await expect(reference).toContainText("这条记录仅描述当时的 EC2");
+    await expect(reference.locator(".ref-pair")).not.toContainText("2025-12-15");
+    await reference.getByRole("checkbox", {name:"加入该票据的参考端观测"}).check();
     await expect(reference).toContainText("同票回执已齐，时钟误差未知");
+    await expect(reference.locator(".ref-pair")).not.toContainText("两条路径均可达");
     await expect(page.locator(".net-verdict")).toContainText("未收到 Echo 应答");
     // Display-only fixture: no DNS lookup, route query or public transfer.
     const vpn = {...row, profile:"vpn-once"};
