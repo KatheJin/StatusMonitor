@@ -1,4 +1,24 @@
-# Incremental development plan
+# Product roadmap
+
+The current milestone is **Task 019, optional remote comparison for the Windows user**. PR #48 is the last functional baseline before this handover. Read the [component and evidence map](handover.md) before choosing a change. The following milestones are proposals with exit criteria. Live operations require separate authorization.
+
+| Milestone | Smallest useful delivery | Evidence required to finish |
+| --- | --- | --- |
+| **019 · Optional remote reference** | Start with the 8770 local result. Review its existing reference cards, importer, ticket, preflight, clock policy and isolated study. Select the smallest missing user step for reviewing an independent reference. Keep local-only diagnosis the default. Put developer SSM dispatch outside the user application. | With the same local inputs compare local-only and local-plus-reference in the isolated lab. Exercise both healthy, target 503, local-only path failure, absent/unavailable/stale result, expired/replayed ticket and unverified clocks. Show what narrowed and what stayed unknown. Open history or switch language without dispatching. Demonstrate a complete local workflow without AWS credentials or connectivity. Report real two-ended WAN acceptance separately. |
+| **020 · Optional read-only MCP** | Specify a bounded query interface for minimized local results and evidence references. Implement only the tools needed for a read-only client and make the integration opt-in. | Demonstrate offline core operation with MCP absent. Test scope, limits, timeouts, redaction, arbitrary path rejection and untrusted result text. No shell, write, probe, model call or recovery authority through the interface. |
+| **021 · Standalone Windows desktop** | Package the local engine, UI and required runtime/assets for a standard Windows user. Define the app-owned SQLite schema, storage locations, retention, opt-in exports and per-version upgrade/rollback. Design the desktop key store and explicit deletion/backup choices. | Install and diagnose in lab mode on a clean supported Windows VM with no Python, Docker, PostgreSQL, Node.js, cloud account or model key installed. Verify single instance, bounded storage, locked/corrupt DB handling, interrupted upgrade, rollback and uninstall with explicit keep/remove choices. Test co-existence with the operator installation without reading its private storage or claiming its ports. |
+| **Release candidate** | Freeze versions, supported OS, distributable assets, dependency/license inventory and update channel. Specify package integrity, signing policy, recovery and operator support material. | Repeat clean install, in-place upgrade, repair, rollback and uninstall on supported Windows. Review loopback and process boundaries, consent, secret access/deletion, duplicate/uncertain calls, offline behavior, missing evidence and resource usage. Complete three-language first-run and accessibility/keyboard checks with a non-developer. Record unverified scenarios explicitly. |
+| **Portfolio and final documentation** | Publish the install guide, architecture diagram, evidence-linked casebook, sanitized screenshots/demo and an interview walkthrough. | Show one reproducible local diagnosis, one case where a second vantage narrowed the possibilities, and one where it did not. Separate demo, controlled and live evidence. Cite actual denominators, costs and negative research results. Confirm code/data redistribution permissions before publishing an installer or data bundle. |
+
+### Decisions before a live Task 019 trial
+
+1. Agree on the target, method, path, DNS behavior, request count, timeout, data visible at each endpoint and maximum cost. Identify who can stop the trial. Ordinary desktop users should never need an AWS account.
+2. Obtain independently justified UTC error bounds on both observers, tied to the actual sampling intervals. If either bound is unavailable, show the measurements independently. Review any change to the installed guard before authorizing a paired comparison.
+3. Keep the pinned EC2 setup, signed-in operator context, one-shot dispatch and product UI separate. Define how a future optional reference would authenticate results, handle abuse, protect users' egress metadata and limit costs before proposing a service.
+
+## Historical backend plan
+
+The remainder preserves the original FastAPI milestones and their **then-current** validation status. References to missing CI, pending Docker acceptance or future observability below describe those stages only. Current operation and remaining acceptance gaps are in the [handover](handover.md).
 
 ## Repository assessment
 

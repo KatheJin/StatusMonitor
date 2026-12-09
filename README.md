@@ -1,11 +1,15 @@
 # Status Monitor
 
-A FastAPI and PostgreSQL service for recording website availability checks.
-An incremental backend/SWE/operations portfolio project with manual and scheduled
-checks, Prometheus scraping, and Grafana with an automatically provisioned data source.
-The provisioned Status Monitor Overview dashboard summarizes process and check metrics.
+Status Monitor helps a Windows user investigate a slow or failing network connection. Start on the loopback **Network diagnostics** page on port 8770, inspect the connection or run the selected bounded test, then read the observed outcome, supporting evidence and next check. Saved history, rules and reviewed runbooks work locally. Remote comparison and model advice are optional. A standalone Windows installer is on the roadmap.
 
-## Architecture
+| Start here | What you will find |
+| --- | --- |
+| [Development handover](docs/handover.md) | What is running, how the product evolved, what the experiments established and where to start Task 019 |
+| [Windows network diagnostics](docs/active-network-diagnostics.md) | Start the development UI, choose a path and interpret a result |
+| [Daily operator commands](docs/windows-runtime.md) | Recover, inspect or stop an **existing** operator installation |
+| [Product roadmap](docs/development-plan.md) | Acceptance criteria for the optional remote reference, read-only MCP, Windows packaging and release |
+
+## HTTP monitoring architecture
 
 `HTTP client -> FastAPI routes -> shared checker / SQLAlchemy -> PostgreSQL`
 
@@ -15,19 +19,19 @@ The provisioned Status Monitor Overview dashboard summarizes process and check m
 - `app/checker.py`: HTTP check execution and persistence, shared by API and worker.
 - `app/worker.py`: standalone serial scheduler with a fixed 60-second cycle.
 - `app/schemas.py`: request validation and explicit response contracts.
-- `app/models.py`: Monitor and CheckResult tables.
+- `app/models.py`: monitors and check history. `app/incident_models.py`: incident evidence and dry-run decisions.
 - `app/database.py`, `app/config.py`: sessions and environment configuration.
 - `alembic/`: versioned database migrations; no automatic create_all at startup.
 - `tests/test_api.py`: isolated API regression tests with simulated HTTP outcomes.
 - `tests/test_worker.py`: SQLite persistence and mocked scheduling/shutdown tests.
 - `Dockerfile`, `.dockerignore`: shared non-root Python 3.12 application image.
-- `compose.yaml`: PostgreSQL 16, one-shot migrations, API, worker and Prometheus.
+- `compose.yaml`: PostgreSQL 16, one-shot core migrations, API, worker, Prometheus and Grafana. The Shadow deployment has its own Compose project.
 - `prometheus/prometheus.yml`: scrape the API through the Compose network every 15 seconds.
 - `scripts/verify-docker.ps1`: real Docker acceptance checks in an isolated project.
 
-## Docker runtime (Stage 3)
+## Docker setup for a separate monitoring installation
 
-For daily use of the installed Windows deployment, see the [Start, Status and Stop commands](docs/windows-runtime.md).
+For daily use of the installed Windows deployment, use the [Start, Status and Stop commands](docs/windows-runtime.md). The following setup and lifecycle examples are for developers provisioning a separate environment. Select an isolated Compose project, ports and volumes before running them on a machine with an existing deployment.
 
 Use Docker Desktop with Linux containers and Docker Compose v2. From the repository
 root, copy `.env.example` to `.env` **only if you do not already have `.env`**, then
@@ -42,9 +46,9 @@ docker compose logs migrate
 Invoke-RestMethod http://127.0.0.1:8000/db-health
 ```
 
-Stop any locally running API/worker first to avoid port collisions and duplicate
-checks. Use the same repository directory/Compose project name as before to reuse
-your existing `${project}_postgres_data` volume. The volume key `postgres_data`
+Allocate free host ports and run one worker per installation to avoid collisions and
+duplicate checks. Use an installation's original Compose project name to reuse
+its existing `${project}_postgres_data` volume. The volume key `postgres_data`
 is unchanged; the old fixed container name has been removed so independent
 projects can coexist. Do not change project names when trying to reuse old data.
 
@@ -213,11 +217,11 @@ checks. Serial execution is intended for a small number of targets; it does not
 guarantee an exact 60-second interval per target when checks are slow. Shutdown
 waits for an in-flight HTTP/database operation; there is no hard shutdown deadline.
 
-### Verify against your local Docker PostgreSQL
+### Verify against a disposable local Docker PostgreSQL
 
-These are manual PostgreSQL integration checks, separate from pytest. Stages 1
-and 2 have been verified by the user against Windows Docker PostgreSQL; the
-containerized Stage 3 runtime still needs the acceptance check above.
+These examples create monitors and send requests. Use an isolated project and an
+authorized test target. Stages 1 and 2 were verified on Windows Docker PostgreSQL.
+For a new installation, use the clean-volume acceptance check above.
 
 First prepare the database, then run terminal A and terminal B as above:
 
@@ -302,7 +306,8 @@ HTTP 200 from the API; its result describes the target's health.
 History is retained: deactivate monitors with `{"is_active": false}` instead of
 deleting ones with results. Manual checks remain available for inactive monitors;
 the worker skips them. Editing a URL retains history under the same
-monitor ID; results do not yet snapshot the URL at check time.
+monitor ID. New checks capture the URL and configuration revision at check time.
+Migrated legacy rows have unverified provenance. See the [incident and provenance contract](docs/persisted-incidents.md).
 
 ## Metrics
 
@@ -553,9 +558,10 @@ Currently intended for trusted local development. The API has no authentication
 or target-network restrictions: accepting URLs enables requests from the server's
 network, including private addresses. Do not expose it as a public write API.
 Before deployment, add access controls and an explicit outbound network policy.
-Application containers are included for local reproducible setup. Production
-deployment instructions and observability remain future increments.
-See [development plan](docs/development-plan.md).
+The installed single-operator environment includes Prometheus, Grafana, an independent
+Shadow Worker and a read-only Dashboard. Its operator permissions and snapshot bridge
+are specific to that installation. The [handover](docs/handover.md) distinguishes
+this deployment from the Windows product and the isolated test environments.
 
 ## Worker reliability assessment (Stage 5a)
 
@@ -634,7 +640,7 @@ synthetic evaluation and explicitly authorized one-shot Responses API requests.
 Use the [continuous evidence guide](docs/continuous-evidence.md) to retain Windows host samples,
 correlate historical HTTP events and run the resumable, budgeted synthetic evaluation suite.
 The [network and host observability guide](docs/network-host-observability.md) covers independent path probes,
-process and interface counters, isolated acceptance and the read contract for a future dashboard.
+process and interface counters, isolated acceptance and the original Dashboard read contract.
 Run `python -m reporting.local_network --minutes 5` to inspect recent physical interface readings
 and optionally compare archived target and control probes from the same observation point.
 Add `--knowledge` to a local report to show cited runbook checks alongside its evidence.
