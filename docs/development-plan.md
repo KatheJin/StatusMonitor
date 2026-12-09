@@ -18,6 +18,10 @@ The local-result review step is implemented. The [8770 reference workflow](activ
 2. Obtain independently justified UTC error bounds on both observers, tied to the actual sampling intervals. If either bound is unavailable, show the measurements independently. Review any change to the installed guard before authorizing a paired comparison.
 3. Keep the pinned EC2 setup, signed-in operator context, one-shot dispatch and product UI separate. Define how a future optional reference would authenticate results, handle abuse, protect users' egress metadata and limit costs before proposing a service.
 
+### Task 021A portable Alpha
+
+The [desktop runbook](windows-desktop.md) covers the Windows x64 portable archive, private SQLite history and explicitly authorized modes. Windows CI launches the extracted EXE and records the rendered application and measurements. Task 021B covers the installer, upgrade, recovery tooling and uninstall. Clean-PC and operator coexistence checks remain separate from hosted CI.
+
 ## Historical backend plan
 
 The remainder preserves the original FastAPI milestones and their **then-current** validation status. References to missing CI, pending Docker acceptance or future observability below describe those stages only. Current operation and remaining acceptance gaps are in the [handover](handover.md).

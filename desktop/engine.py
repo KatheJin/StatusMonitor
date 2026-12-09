@@ -1,0 +1,193 @@
+"""Local network workspace for the Windows application. The native window owns stdin."""
+import asyncio
+from contextlib import closing, contextmanager
+import hmac
+import json
+import os
+import errno
+from pathlib import Path
+import re
+import shutil
+import socket
+import sqlite3
+import sys
+import subprocess
+import threading
+
+from fastapi.responses import JSONResponse
+import uvicorn
+
+from dashboard.api import BASE, create_app
+from dashboard.diagnostic_journal import private_root
+from dashboard.network_reference import load_references
+from dashboard.network_runs import APP_ID, FILES, Runs
+from reporting.active_network import perform
+from reporting.host_monitor import writer_lock
+from reporting.local_network import local_file
+
+ROOT = Path(__file__).resolve().parents[1]
+CAPACITY = 32 * 1024 * 1024
+MODES = ("lab", "gateway", "internet-once")
+
+
+class DesktopPolicy:
+    endpoints = ()
+
+    def choices(self):
+        return ["standard"]
+
+    def plan(self, mode):
+        if mode not in MODES:
+            raise ValueError("Unknown desktop mode")
+        return mode
+
+
+class DesktopRuns(Runs):
+    def __init__(self, path):
+        super().__init__(path, "lab", perform, DesktopPolicy())
+        self.public_used = False
+        self.approval_lock = threading.Lock()
+
+    def setup(self):
+        if self.path.exists() and self.path.stat().st_size > CAPACITY:
+            raise ValueError("Archive exceeds limit")
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            app_id = db.execute("PRAGMA application_id").fetchone()[0]
+            if version == app_id == 0 and not db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
+                db.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, profile TEXT, observer TEXT, started TEXT, "
+                           "epoch REAL, state TEXT, evidence TEXT)")
+                db.execute(f"PRAGMA application_id={APP_ID}")
+                db.execute("PRAGMA user_version=1")
+            elif version != 1 or app_id != APP_ID:
+                raise ValueError("Unsupported desktop history version")
+            if db.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+                raise ValueError("Damaged desktop history")
+            db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
+
+    @contextmanager
+    def db(self):
+        with super().db() as db:
+            page = db.execute("PRAGMA page_size").fetchone()[0]
+            db.execute(f"PRAGMA max_page_count={CAPACITY // page}")
+            yield db
+
+    def start(self, path="lab"):
+        if shutil.disk_usage(self.path.parent).free < CAPACITY:
+            raise OSError("Insufficient space")
+        with self.approval_lock:
+            if path == "internet-once" and self.public_used:
+                from dashboard.network_runs import Busy
+                raise Busy()
+            key = super().start(path)
+            if path == "internet-once":
+                self.public_used = True
+            return key
+
+    @contextmanager
+    def read_db(self):
+        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA query_only=ON")
+            if db.execute("PRAGMA application_id").fetchone()[0] != APP_ID or db.execute("PRAGMA user_version").fetchone()[0] != 1:
+                raise ValueError("Unsupported desktop history version")
+            yield db
+
+    def history(self):
+        return super().history() | {"desktop_public_used": self.public_used}
+
+
+@contextmanager
+def history(directory):
+    path = local_file(directory / "network.db")
+    private_root(directory, create=not directory.exists(), allowed_files=FILES)
+    with writer_lock(directory / "network"):
+        runs = DesktopRuns(path)
+        try:
+            runs.setup()
+            yield runs
+        finally:
+            runs.pool.shutdown(wait=True)
+
+
+def application(runs, port, token, references):
+    app = create_app(None, port=port, network=runs, dist=ROOT / "ui", network_references=references)
+
+    @app.middleware("http")
+    async def window_only(request, next_handler):
+        supplied = request.headers.get("x-status-window", "")
+        if not supplied.isascii() or not hmac.compare_digest(token, supplied):
+            return JSONResponse({"error": "window_required"}, 403)
+        path = request.url.path
+        if path.startswith("/api/") and not path.startswith(BASE + "/network-"):
+            return JSONResponse({"error": "unknown_route"}, 404)
+        if path == BASE + "/network-start" and request.method == "POST":
+            mode = request.query_params.get("path")
+            if mode not in MODES or (mode != "lab" and request.headers.get("x-status-consent") != mode):
+                return JSONResponse({"error": "confirmation_required"}, 403)
+        return await next_handler(request)
+    return app
+
+
+async def serve(channel):
+    token = channel.readline(128).strip()
+    if not re.fullmatch("[0-9a-f]{64}", token):
+        raise ValueError("Invalid window session")
+    # These values arrive on the native parent's private pipe. No file selector exists in HTTP.
+    grant = json.loads(channel.readline(32768))
+    if not isinstance(grant, list) or len(grant) not in (0, 1, 2):
+        raise ValueError("Invalid saved reference")
+    paths = [Path(item) for item in grant]
+    references = load_references(pilot=paths[0] if len(paths) == 1 else None,
+                                 pair=paths if len(paths) == 2 else None)
+    directory = Path(os.environ["LOCALAPPDATA"]) / "StatusMonitor Desktop Alpha" / "History"
+    with history(directory) as runs, closing(socket.socket()) as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(16)
+        port = listener.getsockname()[1]
+        app = application(runs, port, token, references)
+        server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None, log_level="error",
+                                               loop="asyncio", http="h11", ws="none", lifespan="on",
+                                               proxy_headers=False, timeout_keep_alive=2, limit_concurrency=24))
+        task = asyncio.create_task(server.serve(sockets=[listener]))
+        while not server.started and not task.done():
+            await asyncio.sleep(.02)
+        if not server.started:
+            await task
+            raise RuntimeError("Server unavailable")
+        print(port, flush=True)
+        def closed():
+            channel.readline()
+            server.should_exit = True
+        threading.Thread(target=closed, daemon=True).start()
+        await task
+
+
+def startup_error(exc):
+    if isinstance(exc, sqlite3.Error):
+        code = getattr(exc, "sqlite_errorcode", 0) & 255
+        if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            return "history_locked"
+        if code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB):
+            return "history_damaged"
+        if code == sqlite3.SQLITE_FULL:
+            return "storage_full"
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+        return "storage_full"
+    if isinstance(exc, (PermissionError, subprocess.SubprocessError)):
+        return "history_access"
+    if isinstance(exc, ValueError):
+        return {"Damaged desktop history": "history_damaged",
+                "Unsupported desktop history version": "history_version"}.get(str(exc), "history_access")
+    return "history_unavailable"
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(serve(sys.stdin))
+    except (OSError, sqlite3.Error, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        print("ERR " + startup_error(exc), flush=True)
+        sys.exit(2)

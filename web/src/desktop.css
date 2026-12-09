@@ -1,0 +1,8 @@
+.desktop-shell { max-width: 1050px; padding: 0 clamp(18px, 5vw, 60px) 48px; margin: 0 auto; }
+.desktop-shell > header { display: flex; justify-content: space-between; align-items: center; min-height: 70px; border-bottom: 1px solid #b9c4c9; }
+.desktop-brand { display: flex; gap: 10px; align-items: center; font-size: 17px; font-weight: 650; }
+.desktop-shell h1 { margin: 30px 0 8px; font-size: clamp(26px, 4vw, 38px); }
+.desktop-intro { margin: 0 0 24px; }
+.desktop-mode { display: inline-flex; gap: 8px; align-items: center; }
+.desktop-export { margin-top: 18px; }
+.desktop-shell select, .desktop-shell button { min-height: 32px; }

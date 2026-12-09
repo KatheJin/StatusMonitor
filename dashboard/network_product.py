@@ -7,8 +7,7 @@ import sqlite3
 import subprocess
 import sys
 
-from dashboard.diagnostic_evidence import Changed
-from dashboard.diagnostic_journal import Journal, private_root
+from dashboard.diagnostic_journal import Changed, Journal, private_root
 from dashboard.network_runs import APP_ID, FILES, Runs
 from reporting.local_network import local_file
 from reporting.network_plan import build

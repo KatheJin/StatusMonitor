@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from time import monotonic
 import unittest
 from unittest.mock import patch
 
@@ -119,6 +120,8 @@ $script:effective = $settings[5]
     def test_native_signature_gate_refuses_unsigned_repository_script(self):
         # Measure the loader's verdict on a cold hosted Windows image. Short
         # diagnostic deadlines are tested separately and remain in production.
+        started = monotonic()
         with patch.dict(os.environ, PSExecutionPolicyPreference="AllSigned"):
             with self.assertRaisesRegex(ps.ScriptFailure, "^script_execution_denied$"):
-                ps.output("network-route.ps1", {"Mode": "route"}, 45)
+                ps.output("network-route.ps1", {"Mode": "route"}, 150)
+        print(f"Unsigned collector denied after {monotonic() - started:.1f}s")

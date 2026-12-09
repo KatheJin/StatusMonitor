@@ -1,0 +1,133 @@
+"""Build an x64 alpha in a new output directory on Windows. No installation or publishing."""
+import argparse
+import hashlib
+import importlib.metadata as metadata
+import json
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from urllib.request import urlopen
+from zipfile import ZipFile, ZIP_DEFLATED
+
+ROOT = Path(__file__).resolve().parents[1]
+PYTHON = "3.14.11"
+PYTHON_HASH = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
+WEBVIEW = "1.0.3537.50"
+MODULES = {
+    "app": "http_status",
+    "dashboard": "api data diagnostic_journal network_reference network_runs network_product",
+    "desktop": "engine",
+    "reporting": ("active_network connection_environment correlation evidence grounded host host_history host_monitor "
+                  "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
+                  "network_fixture network_path network_plan network_resolver openai_provider paired_preflight path_history provider "
+                  "proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
+}
+SCRIPTS = ("network-route.ps1", "path-adapter.ps1", "windows-samples.ps1")
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def fetch(url, target):
+    with urlopen(url, timeout=90) as source, target.open("xb") as dest:
+        shutil.copyfileobj(source, dest)
+
+
+def build(output):
+    if os.name != "nt" or sys.version_info[:2] != (3, 14):
+        raise SystemExit("Build on Windows x64 with CPython 3.14")
+    output.mkdir(parents=True, exist_ok=False)
+    app = output / "StatusMonitor"
+    runtime = app / "runtime"
+    runtime.mkdir(parents=True)
+    notices = app / "notices"
+    notices.mkdir()
+    with tempfile.TemporaryDirectory() as temp:
+        scratch = Path(temp)
+        embed = scratch / "python.zip"
+        fetch(f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip", embed)
+        if digest(embed) != PYTHON_HASH:
+            raise ValueError("Python archive checksum mismatch")
+        with ZipFile(embed) as archive:
+            archive.extractall(runtime)
+        (runtime / "python314._pth").write_text("python314.zip\n.\nsite\n../application\n", encoding="ascii")
+        # Install wheels at build time. The embedded runtime never invokes pip or user site packages.
+        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps", "--no-compile",
+                        "--target", runtime / "site", "-r", ROOT / "desktop/requirements-win64.txt"], check=True)
+        sdk = scratch / "webview.nupkg"
+        fetch(f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW}/microsoft.web.webview2.{WEBVIEW}.nupkg", sdk)
+        sdk_hash = digest(sdk)
+        if sdk_hash != "5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa":
+            raise ValueError("WebView2 SDK archive checksum mismatch")
+        with ZipFile(sdk) as archive:
+            for filename in ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll"):
+                (app / filename).write_bytes(archive.read("lib/net462/" + filename))
+            (app / "WebView2Loader.dll").write_bytes(archive.read("runtimes/win-x64/native/WebView2Loader.dll"))
+            license_name = next(n for n in archive.namelist() if n.lower() == "license.txt")
+            (notices / "WebView2.txt").write_bytes(archive.read(license_name))
+    source = app / "application"
+    for package, names in MODULES.items():
+        folder = source / package
+        folder.mkdir(parents=True)
+        for name in names.split():
+            shutil.copyfile(ROOT / package / (name + ".py"), folder / (name + ".py"))
+    (source / "scripts").mkdir()
+    for name in SCRIPTS:
+        shutil.copyfile(ROOT / "scripts" / name, source / "scripts" / name)
+    for group in ("", "network"):
+        original = ROOT / "knowledge" / group
+        target = source / "knowledge" / group
+        target.mkdir(parents=True, exist_ok=True)
+        for file in [original / "manifest.json", *original.glob("K-*.v1.json")]:
+            shutil.copyfile(file, target / file.name)
+    ui = source / "ui"
+    shutil.copytree(ROOT / "web/dist-desktop", ui)
+    (ui / "desktop.html").rename(ui / "index.html")
+    for package in ("react", "react-dom", "scheduler", "lucide-react"):
+        pkg = ROOT / "web/node_modules" / package
+        license_file = next(p for p in pkg.iterdir() if p.name.lower() in ("license", "license.md", "license.txt"))
+        shutil.copyfile(license_file, notices / (package + ".txt"))
+    shutil.copyfile(ROOT / "docs/windows-desktop.md", app / "README.md")
+    inventory = sorted((d.metadata["Name"], d.version, d.metadata.get("License-Expression") or d.metadata.get("License"))
+                       for d in metadata.distributions(path=[runtime / "site"]))
+    (notices / "dependencies.json").write_text(json.dumps(inventory, ensure_ascii=True, indent=2), encoding="utf-8")
+    csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    subprocess.run([csc, "/nologo", "/codepage:65001", "/platform:x64", "/target:winexe", "/optimize+",
+                    "/out:" + str(app / "StatusMonitor.exe"), "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
+                    "/r:System.Web.Extensions.dll", "/r:" + str(app / "Microsoft.Web.WebView2.Core.dll"),
+                    "/r:" + str(app / "Microsoft.Web.WebView2.WinForms.dll"),
+                    ROOT / "desktop/Window.cs", ROOT / "desktop/Job.cs"], check=True)
+    subprocess.run([runtime / "python.exe", "-I", "-B", "-c",
+                    "from desktop.engine import application; from reporting.retrieval import Index; assert Index.load().sections"],
+                   cwd=output, check=True)
+    files = sorted(p for p in app.rglob("*") if p.is_file())
+    for f in files:
+        # Public CA roots shipped by the pinned certifi wheel are required by httpx.
+        if f == runtime / "site/certifi/cacert.pem" and digest(f) == "9cc2a774b5198dcff14d9be1e66091f538975d867ce029a96bce15a55dfd730f":
+            continue
+        if f.suffix.lower() in {".db",".sqlite",".pem",".dpapi",".pcap",".env"} or ".git" in f.parts:
+            raise ValueError("Unexpected private material")
+    manifest = "".join(digest(f) + "  " + f.relative_to(app).as_posix() + "\n" for f in files)
+    (app / "SHA256SUMS.txt").write_text(manifest, encoding="utf-8")
+    zipfile = output / "StatusMonitor-win-x64.zip"
+    with ZipFile(zipfile, "x", ZIP_DEFLATED, compresslevel=6) as archive:
+        for f in sorted(app.rglob("*")):
+            if f.is_file():
+                archive.write(f, f.relative_to(output))
+    report = dict(source=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
+                  python=PYTHON, python_zip_sha256=PYTHON_HASH, webview_sdk=WEBVIEW, webview_nupkg_sha256=sdk_hash,
+                  files=len(files)+1, unpacked_bytes=sum(f.stat().st_size for f in app.rglob("*") if f.is_file()),
+                  zip_bytes=zipfile.stat().st_size, sha256=digest(zipfile))
+    (output / "build.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (output / "SHA256SUMS.txt").write_text(report["sha256"] + "  " + zipfile.name + "\n", encoding="ascii")
+    print(json.dumps(report))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("output", type=Path)
+    build(parser.parse_args().output.resolve())

@@ -1,0 +1,204 @@
+// Windows CI only. Drive the WebView2 rendered by the actual unpacked executable.
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import { createInterface } from "node:readline";
+import fs from "node:fs/promises";
+import net from "node:net";
+import { DatabaseSync } from "node:sqlite";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium, expect } from "@playwright/test";
+
+const [exe, evidence] = process.argv.slice(2);
+if (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true") throw Error("Disposable Windows runner required");
+const base = path.join(process.env.LOCALAPPDATA, "StatusMonitor Desktop Alpha");
+await assert.rejects(fs.access(base), {code: "ENOENT"});
+await fs.mkdir(evidence, {recursive:true});
+const ps = path.join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe");
+const shell = script => {
+  const p = spawnSync(ps, ["-NoProfile", "-NonInteractive", "-Command", script], {encoding:"utf8", windowsHide:true});
+  if (p.status !== 0) throw Error("Process inventory or window action failed: " + p.status);
+  return p.stdout.trim();
+};
+const inventory = pid => JSON.parse(shell(
+  "$all=@(Get-CimInstance Win32_Process); $ids=@("+pid+"); do { $more=@($all | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object ProcessId); $ids+=$more } while($more.Count); ConvertTo-Json -Compress -InputObject @($all | Where-Object ProcessId -in $ids | Select-Object ProcessId,Name,WorkingSetSize,UserModeTime,KernelModeTime)"
+));
+const bytes = rows => rows.reduce((sum,r)=>sum+Number(r.WorkingSetSize),0);
+const clock = () => performance.now();
+const sentinel = net.createServer(sock=>sock.end("operator-port-fixture"));
+await new Promise((resolve,reject)=>sentinel.once("error",reject).listen(8766,"127.0.0.1",resolve));
+const clean = {};
+for (const k of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA","APPDATA","ProgramFiles","ProgramFiles(x86)","ProgramW6432","SystemDrive","ComSpec","PSExecutionPolicyPreference"])
+  if (process.env[k]) clean[k] = process.env[k];
+clean.PATH = path.join(process.env.SystemRoot,"System32");
+const measures = {};
+const historyFile = path.join(base,"History","network.db");
+let child, browser, page, development, testEngine;
+async function developerHistory() {
+  const res = await fetch("http://127.0.0.1:8770/api/dashboard/v1/network-history",
+    {headers:{"X-Dashboard-Client":"dashboard-v1"},signal:AbortSignal.timeout(2000)});
+  assert.equal(res.status,200);
+  return res.json();
+}
+function nativeAction(action, value) {
+  console.log("Native window",action,action==="capture" ? path.basename(value) : value);
+  const p = spawnSync(ps, ["-NoProfile","-NonInteractive","-STA","-File",
+    path.resolve("desktop/acceptance-window.ps1"),String(child.pid),action,value],
+    {encoding:"utf8",windowsHide:true,timeout:115000});
+  if (p.status !== 0) throw Error("Native window " + action + " failed: " + (p.stderr || p.error || p.status));
+}
+function launch() {
+  child = spawn(exe, [], {cwd:path.dirname(exe),env:clean,stdio:["ignore","ignore","inherit"]});
+}
+async function openBrowserReport() {
+  // Separate test client of the real packaged engine, using only the closed, disposable Alpha store.
+  const token=randomBytes(32).toString("hex");
+  testEngine=spawn(path.join(path.dirname(exe),"runtime","python.exe"),["-I","-B","-m","desktop.engine"],
+    {env:clean,cwd:path.dirname(exe),stdio:["pipe","pipe","inherit"],windowsHide:true});
+  const lines=createInterface({input:testEngine.stdout});
+  const ready=once(lines,"line",{signal:AbortSignal.timeout(45000)});
+  testEngine.stdin.write(token+"\n[]\n");
+  const [port]=await ready;
+  lines.close();
+  assert.match(port,/^[0-9]+$/);
+  assert.notEqual(port,"8770");
+  const origin="http://127.0.0.1:"+port;
+  browser=await chromium.launch({channel:"msedge"});
+  const context=await browser.newContext({viewport:{width:1050,height:760}});
+  await context.route("**/*",route=>{
+    if(new URL(route.request().url()).origin!==origin) return route.abort();
+    return route.continue({headers:{...route.request().headers(),"X-Status-Window":token}});
+  });
+  page=await context.newPage();
+  await page.goto(origin);
+  await page.locator(".lang select").selectOption("en-US");
+  await expect(page.locator(".net-profile")).toBeVisible();
+  return origin;
+}
+async function close(abrupt = false) {
+  const tracked = inventory(child.pid);
+  const done=once(child,"exit");
+  if (abrupt) child.kill();
+  else assert.equal(shell("(Get-Process -Id "+child.pid+").CloseMainWindow()"),"True");
+  await Promise.race([done,delay(10000,undefined,{ref:false}).then(()=>{throw Error("Window did not exit")})]);
+  await expect.poll(()=>shell("@(Get-Process -Id "+tracked.map(r=>r.ProcessId).join(",")+" -ErrorAction SilentlyContinue).Count"),{timeout:15000}).toBe("0");
+  child=undefined;
+}
+try {
+  // Allocate a fresh private acceptance fixture with the actual user SID as owner.
+  // The 8770 launcher independently checks its ordinary owner/DACL; no flag or mock bypasses it.
+  shell("$ErrorActionPreference='Stop'; $p=Join-Path $env:RUNNER_TEMP 'coexist-8770'; if(Test-Path -LiteralPath $p){throw 'Fixture exists'}; "
+    +"$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User; $acl=New-Object Security.AccessControl.DirectorySecurity; "
+    +"$acl.SetOwner($sid); $acl.SetAccessRuleProtection($true,$false); "
+    +"$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')); "
+    +"[IO.Directory]::CreateDirectory($p,$acl) | Out-Null");
+  development = spawn(path.join(process.env.pythonLocation, "python.exe"),
+    ["-B", "-m","dashboard","--port","8770","--network-mode","lab","--network-state",path.join(process.env.RUNNER_TEMP,"coexist-8770")],
+    {cwd:process.cwd(),windowsHide:true,stdio:["ignore","ignore","inherit"]});
+  await expect.poll(async()=>{
+    if (development.exitCode !== null) throw Error("Isolated 8770 exited");
+    try { return (await developerHistory()).profile; } catch { return ""; }
+  },{timeout:55000}).toBe("lab");
+  const before8770 = await developerHistory();
+  assert.deepEqual(before8770.items,[]);
+  const start=clock();
+  launch();
+  nativeAction("wait","No tests recorded yet.");
+  nativeAction("wait","Start test");
+  measures.ready_ms=Math.round(clock()-start);
+  measures.ready_working_set_bytes=bytes(inventory(child.pid));
+  nativeAction("capture",path.join(evidence,"desktop-first-run.png"));
+  const second=spawnSync(exe,[],{env:clean,cwd:path.dirname(exe),timeout:5000});
+  assert.equal(second.status,0);
+  nativeAction("invoke","Start test");
+  nativeAction("wait","Review local checks");
+  nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
+  const rows=inventory(child.pid);
+  measures.processes_after_test=rows.length;
+  measures.after_test_working_set_bytes=bytes(rows);
+  measures.after_test_cpu_seconds=rows.reduce((s,r)=>s+(Number(r.UserModeTime)+Number(r.KernelModeTime))/1e7,0);
+  await close();
+  const saved=new DatabaseSync(historyFile,{readOnly:true});
+  let id;
+  try {
+    const records=saved.prepare("SELECT id,state,profile,evidence FROM runs").all();
+    assert.equal(records.length,1);
+    assert.equal(records[0].state,"completed");
+    assert.equal(records[0].profile,"lab");
+    id=records[0].id;
+    const observed=JSON.parse(records[0].evidence);
+    assert.equal(observed.target.status,200);
+    assert.equal(observed.control.status,200);
+  } finally { saved.close(); }
+  const reopen=clock();
+  launch();
+  nativeAction("wait","Review local checks");
+  measures.reopen_ms=Math.round(clock()-reopen);
+  await close(true);
+  launch();
+  nativeAction("wait","Review local checks");
+  await close();
+  // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
+  const fixtureId = "00000000000000000000000000000052";
+  const at = "2026-01-01T00:00:00+00:00";
+  const sample = {method:"HEAD",zone:"loopback",started:at,ended:at,observed_utc:at,quality:"observed"};
+  const evidenceRow = {target:{...sample,target:"fixture-A",outcome:"http_status_error",status:503},
+    control:{...sample,target:"fixture-B",outcome:"http_ok",status:200}};
+  const archive = new DatabaseSync(path.join(base,"History","network.db"));
+  try {
+    archive.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?,?)").run(fixtureId,"lab","synthetic",at,0,"completed",JSON.stringify(evidenceRow));
+  } finally { archive.close(); }
+  const origin=await openBrowserReport();
+  const requests=[];
+  page.on("request",r=>requests.push([r.method(),new URL(r.url()).hostname,new URL(r.url()).pathname]));
+  const select=page.locator(".desktop-mode select");
+  for (const mode of ["gateway","internet-once"]) {
+    await select.selectOption(mode);
+    await expect(page.locator(".net-primary")).toBeDisabled();
+    await expect(page.locator(".net-launch input[type=checkbox]")).not.toBeChecked();
+  }
+  await expect(page.locator(".net-launch")).toContainText("dns.google");
+  await select.selectOption("lab");
+  const forbidden=await fetch(new URL("/api/dashboard/v1/network-history",origin));
+  assert.equal(forbidden.status,403);
+  await expect(page.locator(".net-history option")).toHaveCount(2);
+  await page.locator(".net-history select").selectOption(id);
+  await expect(page.locator(".net-verdict")).toBeVisible();
+  const record=await page.evaluate(async id=>(await fetch("/api/dashboard/v1/network-run?id="+id,{headers:{"X-Dashboard-Client":"dashboard-v1"}})).json(),id);
+  assert.equal(record.assessment.root_cause,"unknown");
+  const preview=await page.evaluate(async id=>(await fetch("/api/dashboard/v1/network-ai-preview?model=gpt-5.4-mini-2026-03-17&id="+id,{headers:{"X-Dashboard-Client":"dashboard-v1"}})).json(),id);
+  assert.equal(preview.enabled,false); assert.equal(preview.configured,false);
+  for(const lang of ["zh-CN","ja-JP","en-US"]){
+    await page.locator(".lang select").selectOption(lang);
+    await expect(page.locator("html")).toHaveAttribute("lang",lang);
+    await expect(page.locator(".net-verdict")).toBeVisible();
+  }
+  await page.locator(".net-history select").selectOption(fixtureId);
+  await page.getByRole("button",{name:"Review local checks"}).click();
+  const advice=page.locator(".net-advice");
+  await expect(advice).toContainText("K-HTTP@1#origin");
+  await advice.getByLabel("Simulation scenario").selectOption("unavailable");
+  await advice.getByRole("button",{name:"Run offline simulation"}).click();
+  await expect(advice.getByRole("heading",{name:"Simulated AI analysis · Model unavailable"})).toBeVisible();
+  await expect(advice).toContainText("K-HTTP@1#origin");
+  await expect(page.locator(".net-verdict")).toBeVisible();
+  assert.deepEqual(requests.filter(([m])=>m==="POST").map(r=>r[2]),["/api/dashboard/v1/network-simulate"]);
+  assert.ok(requests.every(([,h])=>h==="127.0.0.1"));
+  await browser.close(); browser=undefined;
+  const ended=once(testEngine,"exit",{signal:AbortSignal.timeout(10000)});
+  testEngine.stdin.end();
+  assert.equal((await ended)[0],0); testEngine=undefined;
+  assert.ok(sentinel.listening);
+  assert.deepEqual(await developerHistory(),before8770);
+  measures.coexisting_lab_port = 8770;
+  await fs.writeFile(path.join(evidence,"acceptance.json"),JSON.stringify(measures,null,2));
+  console.log("DESKTOP_ACCEPTANCE "+JSON.stringify(measures));
+} finally {
+  if(child && child.exitCode===null) child.kill();
+  if(development && development.exitCode===null) development.kill();
+  sentinel.close();
+  if(testEngine && testEngine.exitCode===null) testEngine.kill();
+  if(browser?.isConnected()) await browser.close();
+}

@@ -19,6 +19,8 @@ An ordinary Windows user should be able to open one application, investigate a c
 
 ## Environments and their data flows
 
+The downloadable [desktop Alpha](windows-desktop.md) has its own window, app-local runtime, dynamic loopback port and isolated history. Its workflow produces a portable ZIP, checksums and screenshots. The installed services below retain their recorded identities.
+
 | Environment | Entry point and flow | Persistence and authority |
 | --- | --- | --- |
 | Installed operator monitoring | HTTP API or 60-second Worker → shared checker → core PostgreSQL. Independent Shadow Worker reads committed eligible checks → features → prediction and progress. Prometheus scrapes process metrics and Grafana queries Prometheus. | Operator-owned database and volumes. The established scope is Monitor 9, revision 1. Shadow is forward-only, one worker, `fixed:v1`. It has no power over the original checks, incidents or recovery. The incident detector is a separate optional process, outside the six running containers. |

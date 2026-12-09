@@ -57,6 +57,10 @@ foreach($acl in @($d)+@([IO.Directory]::GetFiles($p) | ForEach-Object {[IO.File]
     return path
 
 
+class Changed(ValueError):
+    """Another generation or a different local knowledge version now applies."""
+
+
 class Journal:
     app_id = APP_ID
 

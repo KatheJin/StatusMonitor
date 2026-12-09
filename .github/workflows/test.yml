@@ -89,7 +89,7 @@ jobs:
           python -m demo.faultlab.evaluate "$RUNNER_TEMP/fault-study"
 
   dashboard:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 import re
 
+from dashboard.diagnostic_journal import Changed
 from dashboard.live import Live
 from reporting import grounded, rag
 from reporting.evidence import Scope
@@ -12,10 +13,6 @@ from reporting.openai_provider import OUTPUT_TOKENS, RATES, URL, approval, body_
 MODEL = "gpt-5.4-mini-2026-03-17"
 LANGUAGES = ("zh-CN", "ja-JP", "en-US")
 EVENT = re.compile(r"(?:http_error|transport_error|slow_success|gap|shadow_anomaly|incident)-(?:[0-9]{1,12}|end)")
-
-
-class Changed(ValueError):
-    """Another generation or a different local knowledge version now applies."""
 
 
 @dataclass(frozen=True)

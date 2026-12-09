@@ -19,6 +19,10 @@ import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
 
 const words: Record<string, [string, string, string]> = {
+  modeSelect: ["选择本次检测", "今回の診断", "Choose a test"],
+  consent: ["允许上述网络请求，仅本次有效", "上記の通信を今回のみ許可する", "Allow the network requests described above for this test only"],
+  saveReport: ["导出报告", "レポートを書き出す", "Export report"],
+  exportNote: ["报告包含本机网络地址与测量详情。", "レポートには端末のアドレスと測定内容が含まれます。", "The export includes local network addresses and measurement details."],
   ...pathWords,
   ...referenceWords,
   ...assessmentWords,
@@ -194,6 +198,7 @@ type HistoryData = {
   endpoints?: string[];
   available_after: number;
   spent: boolean;
+  desktop_public_used?: boolean;
 };
 type Metric = { value: number | null; unit: string; quality: string };
 type Sample = PathEvidence & {
@@ -255,11 +260,12 @@ function stageIcon(key: string, r?: Sample) {
   return Check;
 }
 
-async function request<T>(path: string, method = "GET"): Promise<T> {
+async function request<T>(path: string, method = "GET", consent?: string): Promise<T> {
   const headers: Record<string, string> = {
     "X-Dashboard-Client": "dashboard-v1",
   };
   if (method === "POST") headers["X-Network-Action"] = "start-once";
+  if (consent) headers["X-Status-Consent"] = consent;
   const res = await fetch("/api/dashboard/v1/network-" + path, {
     method,
     headers,
@@ -273,10 +279,14 @@ async function request<T>(path: string, method = "GET"): Promise<T> {
 export function NetworkDiagnostics({
   lang,
   tick,
+  desktop = false,
 }: {
   lang: Lang;
   tick: number;
+  desktop?: boolean;
 }) {
+  const [desktopMode, setDesktopMode] = useState("lab");
+  const [consent, consentToTest] = useState(false);
   const [history, setHistory] = useState<HistoryData>(),
     [run, setRun] = useState<Run>();
   const [selected, setSelected] = useState(""),
@@ -330,35 +340,39 @@ export function NetworkDiagnostics({
     };
   }, [selected, refresh, tick]);
   async function start() {
-    if (sending.current) return;
+    if (sending.current || (desktop && desktopMode !== "lab" && !consent)) return;
     sending.current = true;
     setBusy(true);
     setError(false);
     try {
       const result = await request<{ id: string }>(
-        "start" +
+        desktop ? "start?path=" + encodeURIComponent(desktopMode) : "start" +
           (path === "standard" ? "" : "?path=" + encodeURIComponent(path)),
         "POST",
+        desktop && consent ? desktopMode : undefined,
       );
       setSelected(result.id);
       setRefresh((v) => v + 1);
     } catch {
       setError(true);
     } finally {
+      consentToTest(false);
       sending.current = false;
       setBusy(false);
     }
   }
+  const profile = desktop ? desktopMode : history?.profile;
   const mode =
-    history?.profile === "path-once"
+    profile === "path-once"
       ? "pathLive"
-      : history?.profile === "internet-once"
+      : profile === "internet-once"
         ? "public"
-        : history?.profile === "vpn-once" ? "vpn-once"
-        : history?.profile === "gateway"
+        : profile === "vpn-once" ? "vpn-once"
+        : profile === "gateway"
           ? "gateway"
           : "lab";
   const active = history?.items[0]?.state === "running";
+  const spent = history?.spent || (desktop && desktopMode === "internet-once" && history?.desktop_public_used);
   const wait = !!history && history.available_after * 1000 > clock;
   const e = run?.evidence ?? {},
     code = e.summary?.code ?? "insufficient";
@@ -495,6 +509,10 @@ export function NetworkDiagnostics({
         <div>
           <Route size={21} />
           <strong>{t("localCheck")}</strong>
+          {desktop && <label className="desktop-mode">{t("modeSelect")} <select value={desktopMode} disabled={busy || active}
+            onChange={event => { setDesktopMode(event.target.value); consentToTest(false); }}>
+            {["lab", "gateway", "internet-once"].map(m => <option key={m} value={m}>{t(m === "internet-once" ? "public" : m)}</option>)}
+          </select></label>}
           {history && <small className="net-profile">{t(mode)}</small>}
           {mode === "vpn-once" && <small>{t("expectedTunnel")} {history?.expected_vpn_index ?? "—"}</small>}
           {history &&
@@ -527,6 +545,8 @@ export function NetworkDiagnostics({
                   )}
             </p>
           )}
+          {desktop && desktopMode !== "lab" && <label><input type="checkbox" checked={consent}
+            onChange={event => consentToTest(event.target.checked)} /> {t("consent")}</label>}
           {path && path !== "standard" && path !== "inspect" && (
             <>
               {selectedKinds.includes("system") && <p>{t("system_hint")}</p>}
@@ -545,7 +565,7 @@ export function NetworkDiagnostics({
         <button
           className="net-primary"
           disabled={
-            !history || !path || busy || active || wait || history.spent
+            !history || !path || busy || active || wait || spent || (desktop && desktopMode !== "lab" && !consent)
           }
           onClick={start}
         >
@@ -553,7 +573,7 @@ export function NetworkDiagnostics({
           {t(
             active || busy
               ? "running"
-              : history?.spent
+                : spent
                 ? "spent"
                 : wait
                   ? "wait"
@@ -618,7 +638,7 @@ export function NetworkDiagnostics({
       {run && (
         <>
           {run.assessment && <NetworkAdvice key={run.id} id={run.id} lang={lang} translate={t}/>}
-          {run.assessment && <NetworkProductAdvice key={run.id+"-product"} id={run.id} lang={lang} translate={t}/>}
+          {run.assessment && <NetworkProductAdvice desktop={desktop} key={run.id+"-product"} id={run.id} lang={lang} translate={t}/>}
           <ol className="net-stages">
             {stages
               .filter((k) => k !== "summary")
@@ -649,6 +669,9 @@ export function NetworkDiagnostics({
             <summary>{t("rawEvidence")}</summary>
             <pre>{JSON.stringify(run, null, 2)}</pre>
           </details>
+          {desktop && run.state !== "running" && <div className="desktop-export"><p>{t("exportNote")}</p>
+            <button onClick={() => (window as Window & {chrome?: {webview?: {postMessage: (value: string) => void}}})
+              .chrome?.webview?.postMessage(JSON.stringify(run, null, 2))}>{t("saveReport")}</button></div>}
         </>
       )}
     </section>

@@ -1,0 +1,73 @@
+name: Desktop Alpha
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows-desktop:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.11'
+      - name: Compile the desktop frontend
+        working-directory: web
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build:network
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx --no-install vite build --config vite.desktop.mjs
+      - name: Package isolated Windows runtime
+        run: python desktop/build.py "$env:RUNNER_TEMP/portable"
+      - name: Prepare development Dashboard for coexistence rehearsal
+        run: python -m pip install -r requirements.txt
+      - name: Verify the Windows WebView2 prerequisite on the disposable Server image
+        shell: powershell
+        run: |
+          $pkg = "$env:RUNNER_TEMP/portable/StatusMonitor"
+          Add-Type -Path "$pkg/Microsoft.Web.WebView2.Core.dll"
+          [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($pkg)
+          try { $version = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString($null) }
+          catch { $version = $null }
+          if (!$version) {
+            $installer = "$env:RUNNER_TEMP/WebView2Bootstrapper.exe"
+            Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $sig = Get-AuthenticodeSignature -FilePath $installer
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WebView2 publisher verification failed' }
+            $install = Start-Process -FilePath $installer -ArgumentList '/silent','/install' -WindowStyle Hidden -PassThru -Wait
+            if ($install.ExitCode -ne 0) { throw "WebView2 setup failed: $($install.ExitCode)" }
+            $version = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString($null)
+          }
+          Write-Output "Runner WebView2: $version"
+      - name: Launch the extracted native window with developer tools absent from PATH
+        run: |
+          $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -DestinationPath $dir
+          node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StatusMonitor-win-x64
+          path: |
+            ${{ runner.temp }}/portable/StatusMonitor-win-x64.zip
+            ${{ runner.temp }}/portable/SHA256SUMS.txt
+            ${{ runner.temp }}/portable/build.json
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-screenshots-and-measurements
+          path: ${{ runner.temp }}/evidence
+          retention-days: 30
+          if-no-files-found: error

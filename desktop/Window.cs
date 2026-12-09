@@ -1,0 +1,247 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+internal sealed class DesktopWindow : Form
+{
+    const string Title = "Status Monitor";
+    readonly string install = AppDomain.CurrentDomain.BaseDirectory;
+    readonly string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    readonly WebView2 browser = new WebView2();
+    readonly Label status = new Label();
+    readonly string[] grant;
+    readonly Job engineJob = new Job();
+    Process engine;
+    bool closing;
+    Uri origin;
+    string reason = "data_directory";
+
+    static string Words(string en, string zh, string ja)
+    {
+        var lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        return lang == "zh" ? zh : lang == "ja" ? ja : en;
+    }
+
+    DesktopWindow(string[] reference)
+    {
+        grant = reference;
+        Text = Title;
+        StartPosition = FormStartPosition.CenterScreen;
+        Width = 1070; Height = 800; MinimumSize = new Size(650, 460);
+        status.TextAlign = ContentAlignment.MiddleCenter;
+        status.Dock = browser.Dock = DockStyle.Fill;
+        status.Font = new Font("Segoe UI", 13);
+        status.Text = Words("Opening local diagnostics…", "正在打开本地诊断…", "ローカル診断を開いています…");
+        Controls.Add(browser); Controls.Add(status);
+        Shown += async delegate { await Open(); };
+        FormClosing += delegate { closing = true; };
+    }
+
+    static void CheckLocalDirectory(string dir)
+    {
+        for (var p = new DirectoryInfo(dir); p != null; p = p.Parent)
+            if (p.Exists && (p.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("Redirected data directory");
+    }
+
+    static bool EnsurePrivateDirectory(string root, SecurityIdentifier user)
+    {
+        CheckLocalDirectory(root);
+        bool fresh = !Directory.Exists(root);
+        if (fresh)
+        {
+            var security = new DirectorySecurity();
+            security.SetOwner(user);
+            security.SetAccessRuleProtection(true, false);
+            security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            Directory.CreateDirectory(root, security);
+        }
+        var acl = Directory.GetAccessControl(root);
+        if (!acl.AreAccessRulesProtected || !acl.GetOwner(typeof(SecurityIdentifier)).Equals(user))
+            throw new IOException("Unexpected data directory owner");
+        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+            if (!rule.IdentityReference.Equals(user) && rule.IdentityReference.Value != "S-1-5-18")
+                throw new IOException("Unexpected data directory access");
+        return fresh;
+    }
+
+    string DataRoot()
+    {
+        var root = Path.Combine(local, "StatusMonitor Desktop Alpha");
+        var user = WindowsIdentity.GetCurrent().User;
+        EnsurePrivateDirectory(root, user);
+        string history = Path.Combine(root, "History");
+        if (EnsurePrivateDirectory(history, user))
+        {
+            // Elevated runner tokens can default new file ownership to Administrators.
+            // Set the creator SID at creation; never re-ACL an existing file or directory.
+            var owner = new FileSecurity();
+            owner.SetOwner(user);
+            owner.SetAccessRuleProtection(true, false);
+            owner.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+            foreach (string file in new[] {"network.db", "network.writer.lock"})
+                using (new FileStream(Path.Combine(history, file), FileMode.CreateNew, FileSystemRights.FullControl,
+                    FileShare.None, 4096, FileOptions.None, owner)) {}
+        }
+        CheckLocalDirectory(Path.Combine(root, "WebView"));
+        return root;
+    }
+
+    bool SameOrigin(string address)
+    {
+        Uri uri;
+        return Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.Scheme == "http"
+            && uri.Host == "127.0.0.1" && uri.Port == origin.Port && uri.UserInfo == "";
+    }
+
+    async Task Open()
+    {
+        try
+        {
+            string root = DataRoot();
+            reason = "starting_engine";
+            var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"), "-I -B -m desktop.engine");
+            start.WorkingDirectory = install;
+            start.UseShellExecute = false; start.CreateNoWindow = true;
+            start.RedirectStandardInput = true; start.RedirectStandardOutput = true;
+            start.EnvironmentVariables.Clear();
+            foreach (var name in new[] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","PSExecutionPolicyPreference"})
+                if (Environment.GetEnvironmentVariable(name) != null)
+                    start.EnvironmentVariables[name] = Environment.GetEnvironmentVariable(name);
+            start.EnvironmentVariables["LOCALAPPDATA"] = local;
+            start.EnvironmentVariables["PATH"] = Environment.SystemDirectory;
+            engine = Process.Start(start);
+            engineJob.Attach(engine);
+            var bytes = new byte[32];
+            using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
+            string token = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+            engine.StandardInput.WriteLine(token);
+            var json = new JavaScriptSerializer().Serialize(grant);
+            var escaped = new StringBuilder();
+            foreach (char c in json)
+                escaped.Append(c > 127 ? "\\u" + ((int)c).ToString("x4") : c.ToString());
+            engine.StandardInput.WriteLine(escaped);
+            var line = engine.StandardOutput.ReadLineAsync();
+            if (await Task.WhenAny(line, Task.Delay(45000)) != line) throw new IOException("Startup timeout");
+            int port;
+            string response = await line;
+            if (response != null && response.StartsWith("ERR ")) reason = response.Substring(4);
+            if (!int.TryParse(response, out port) || port <= 0 || port > 65535) throw new IOException("History unavailable");
+            origin = new Uri("http://127.0.0.1:" + port + "/");
+            if (closing) return;
+            var options = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-sync --no-first-run");
+            reason = "webview_runtime";
+            CoreWebView2Environment.SetLoaderDllFolderPath(install);
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView"), options);
+            await browser.EnsureCoreWebView2Async(env);
+            if (closing) return;
+            var core = browser.CoreWebView2;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.IsPasswordAutosaveEnabled = false;
+            core.Settings.IsGeneralAutofillEnabled = false;
+            core.NavigationStarting += (s, e) => { if (!SameOrigin(e.Uri)) e.Cancel = true; };
+            core.NewWindowRequested += (s, e) => { e.Handled = true; };
+            core.PermissionRequested += (s, e) => { e.State = CoreWebView2PermissionState.Deny; };
+            core.DownloadStarting += (s, e) => { e.Cancel = true; };
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += (s, e) => {
+                if (SameOrigin(e.Request.Uri)) e.Request.Headers.SetHeader("X-Status-Window", token);
+                else e.Response = env.CreateWebResourceResponse(null, 403, "Local only", "");
+            };
+            core.WebMessageReceived += (s, e) => {
+                if (!SameOrigin(e.Source)) return;
+                string report;
+                try { report = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
+                if (report == null || report.Length > 131072 || !report.StartsWith("{")) return;
+                using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", FileName="StatusMonitor-report.json"})
+                    if (dialog.ShowDialog(this) == DialogResult.OK)
+                        try { File.WriteAllText(dialog.FileName, report, new UTF8Encoding(false)); }
+                        catch (Exception ex) {
+                            if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
+                            MessageBox.Show(this, Words("Export failed.", "导出失败。", "書き出せませんでした。"));
+                        }
+            };
+            core.NavigationCompleted += (s,e) => { if (e.IsSuccess) status.Visible = false; else Failed(); };
+            core.ProcessFailed += (s,e) => { if (!closing) Failed(); };
+            engine.EnableRaisingEvents = true;
+            engine.Exited += (s,e) => { if (!closing && IsHandleCreated) BeginInvoke((Action)Failed); };
+            reason = "window_navigation";
+            core.Navigate(origin.AbsoluteUri);
+        }
+        catch (Exception ex) {
+            if (!closing) { Failed(); Text += " (" + ex.HResult.ToString("X8") + ")"; }
+        }
+    }
+
+    void Failed()
+    {
+        if (closing) return;
+        engineJob.Dispose();
+        Text = Title + " · " + reason;
+        status.Text = Words("Local diagnostics could not open. Close the window and check free space, history access and the Windows WebView2 Runtime. Your history is preserved.",
+            "本地诊断无法打开。请关闭窗口，检查可用磁盘空间、历史目录访问权限和 Windows WebView2。已有历史会保留。",
+            "診断を開けません。ウィンドウを閉じ、空き容量、履歴のアクセス権、Windows WebView2 を確認してください。履歴は保持されます。");
+        status.Visible = true; status.BringToFront();
+        switch (reason)
+        {
+            case "history_locked": status.Text = Words("History is busy. Close other readers and reopen the app.", "历史数据库正忙。请关闭其他读取工具后再打开应用。", "履歴を使用中です。他の閲覧ツールを閉じて再起動してください。"); break;
+            case "history_version": status.Text = Words("This history needs a compatible app version. Keep the database and open it with that version.", "此历史需要兼容版本。请保留数据库并使用对应版本打开。", "互換性のあるバージョンで履歴を開いてください。データベースは保管してください。"); break;
+            case "history_damaged": status.Text = Words("History failed its integrity check. Preserve the archive and restore a verified backup.", "历史未通过完整性检查。请保留原文件，使用已验证的备份恢复。", "履歴の整合性を確認できません。元ファイルを保管し、確認済みのバックアップを復元してください。"); break;
+            case "storage_full": status.Text = Words("Disk space is insufficient. Free space, then reopen the app.", "可用空间不足。请释放磁盘空间后重新打开。", "空き容量が不足しています。容量を確保してから開いてください。"); break;
+        }
+        Console.Error.WriteLine("Desktop startup status: " + reason);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        closing = true;
+        browser.Dispose();
+        if (engine != null)
+        {
+            try { engine.StandardInput.Close(); engine.WaitForExit(1800); } catch (InvalidOperationException) {} catch (IOException) {}
+        }
+        engineJob.Dispose();
+        if (engine != null) engine.Dispose();
+        base.OnFormClosed(e);
+    }
+
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [STAThread] static int Main(string[] args)
+    {
+        string[] reference = new string[0];
+        if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();
+        else if (args.Length == 3 && args[0] == "--reference-pair") reference = args.Skip(1).ToArray();
+        else if (args.Length != 0) return 2;
+        bool first;
+        string name = @"Local\StatusMonitor.Desktop.Alpha." + WindowsIdentity.GetCurrent().User.Value;
+        using (var mutex = new Mutex(true, name, out first))
+        {
+            if (!first) { SetForegroundWindow(FindWindow(null, Title)); return 0; }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new DesktopWindow(reference));
+            mutex.ReleaseMutex();
+        }
+        return 0;
+    }
+}

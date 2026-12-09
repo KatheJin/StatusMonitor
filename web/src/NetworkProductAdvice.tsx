@@ -4,6 +4,8 @@ import {languages, type Lang} from "./i18n";
 const models = ["gpt-5.4-mini-2026-03-17", "gpt-5.4-2026-03-05"];
 const strings:Record<string,[string,string,string]> = {
   title:["用自己的 OpenAI 密钥分析","自分の OpenAI キーで分析","Analyze with your OpenAI key"],
+  desktopTitle:["AI 请求预览","AI リクエストのプレビュー","AI request preview"],
+  desktopIntro:["仅在本机预览所选报告会发送的内容。桌面 Alpha 支持离线模拟，暂未提供密钥配置或发送功能。","選んだレポートから送信される内容を端末上で確認できます。デスクトップ Alpha ではオフライン模擬を利用でき、キーの登録や送信は未対応です。","Preview what this report would send. The desktop Alpha supports offline simulation. Key setup and sending are planned for a later version."],
   intro:["可选。模型只为本次检测选择排查步骤，测量结果和本地诊断始终可用。","任意です。モデルは今回の確認手順を選びます。測定結果とローカル診断はいつでも利用できます。","Optional. The model selects checks for this run. Measurements and local guidance remain available."],
   preview:["预览单次请求","1 回分の送信内容を確認","Preview one request"],
   payload:["查看完整发送内容","送信する本文を表示","Inspect exact request body"],
@@ -52,7 +54,7 @@ type Data = {enabled:boolean;configured:boolean;wire:string|null;body_sha256:str
 const base = "/api/dashboard/v1/network-ai-";
 const headers = {"X-Dashboard-Client":"dashboard-v1"};
 
-export function NetworkProductAdvice({id,lang,translate}:{id:string;lang:Lang;translate:(key:string)=>string}){
+export function NetworkProductAdvice({id,lang,translate,desktop=false}:{id:string;lang:Lang;desktop?:boolean;translate:(key:string)=>string}){
   const [model,setModel]=useState(models[0]), [data,setData]=useState<Data>(), [agree,setAgree]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const generation=useRef(0);
@@ -90,7 +92,7 @@ export function NetworkProductAdvice({id,lang,translate}:{id:string;lang:Lang;tr
     finally{if(seq===generation.current)setBusy(false);}
   }
   const p=data?.preview, s=data?.saved, r=s?.result;
-  return <section className="net-product"><h3>{t("title")}</h3><p>{t("intro")}</p>
+  return <section className="net-product"><h3>{t(desktop?"desktopTitle":"title")}</h3><p>{t(desktop?"desktopIntro":"intro")}</p>
     <label>{t("model")} <select aria-label={t("model")} value={model} disabled={busy} onChange={e=>{generation.current++;setModel(e.target.value);setData(undefined);setAgree(false);setError("");}}>
       {models.map(m=><option key={m}>{m}</option>)}</select></label> <button disabled={busy} onClick={()=>read(false)}>{t("preview")}</button>
     {busy && <p role="status">{t("waiting")}</p>}{error && <p role="alert">{t(error)}</p>}
@@ -98,7 +100,7 @@ export function NetworkProductAdvice({id,lang,translate}:{id:string;lang:Lang;tr
       <dl><dt>{t("target")}</dt><dd>{p.destination}</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd>
       <dt>{t("limits")}</dt><dd>{p.max_output_tokens} · {p.timeout_seconds} s · {p.retries}</dd></dl>
       <details><summary>{t("payload")} · {p.bytes} B</summary><pre>{data.wire}</pre><code>SHA-256 · {data.body_sha256}</code></details>
-      {!data.enabled ? <p>{t("disabled")}</p> : !data.configured && <p>{t("setup")} <code>python -m dashboard.network_sender configure</code></p>}
+      {!data.enabled ? !desktop && <p>{t("disabled")}</p> : !data.configured && <p>{t("setup")} <code>python -m dashboard.network_sender configure</code></p>}
       {!s && data.configured && <div><label><input type="checkbox" checked={agree} disabled={busy} onChange={e=>setAgree(e.target.checked)}/> {t("consent")}</label>
         <button disabled={!agree||busy} onClick={()=>read(true)}>{t("send")}</button></div>}</>}
       {s && <article aria-live="polite"><h4>{t("outcome")} · {t(s.status)}</h4>
