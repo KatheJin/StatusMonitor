@@ -109,16 +109,16 @@ class Runs:
             row = db.execute("SELECT * FROM runs WHERE id=?", (key,)).fetchone()
             if not row:
                 raise LookupError()
-            report = self._record(row)
+            report = self.record(row)
             if row["state"] != "running":
                 older = db.execute("SELECT * FROM runs WHERE profile=? AND observer=? AND state='completed' "
                                    "AND epoch<? ORDER BY epoch DESC LIMIT 19",
                                    (row["profile"],row["observer"],row["epoch"]))
-                report["assessment"] = assess(report, (self._record(r) for r in older))
+                report["assessment"] = assess(report, (self.record(r) for r in older))
         return report
 
     @staticmethod
-    def _record(row):
+    def record(row):
         profile = row["profile"]
         return dict(version=VERSION,id=row["id"],profile=profile,started=row["started"],state=row["state"],
                     stages=proxy_paths.stages(profile) if "/" in profile else STAGES,
