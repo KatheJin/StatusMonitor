@@ -64,11 +64,16 @@ function Get-NetIPInterface($AddressFamily,$ConnectionState) {
     [pscustomobject]@{InterfaceIndex=4; WeakHostSend=$(if ($env:CASE -eq 'weak') {'Enabled'} else {'Disabled'})}
 }
 """
-        for case in ("strong","weak","duplicate","physical"):
+        cases = ("strong", "weak", "duplicate", "physical")
+        # Hosted Windows can spend >20 s in cold PowerShell / signature initialization.
+        # Run the same guarded file four times in one host; keep runtime probe timeouts unchanged.
+        check_cases = "foreach ($env:CASE in @('strong','weak','duplicate','physical')) {\n" + command[-1] + "\n}"
+        result = subprocess.run([*command[:-1], fixtures + check_cases], env=env,
+                                capture_output=True, timeout=150, check=True)
+        rows = [ps.decode(line) for line in result.stdout.splitlines() if line.strip()]
+        self.assertEqual(len(rows), len(cases))
+        for case, row in zip(cases, rows):
             with self.subTest(case=case):
-                result = subprocess.run([*command[:-1], fixtures+command[-1]],
-                                        env={**env,"CASE":case},capture_output=True,timeout=20,check=True)
-                row = ps.decode(result.stdout)
                 self.assertEqual(row["address"], "1.0.0.1")
                 self.assertEqual(row["index"], 27)
                 self.assertEqual(row.get("source"), "10.72.0.2" if case=="strong" else None)
