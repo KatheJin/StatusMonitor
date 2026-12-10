@@ -22,7 +22,7 @@ The local-result review step is implemented. The [8770 reference workflow](activ
 
 ### Task 021A portable Alpha
 
-The [desktop runbook](windows-desktop.md) covers the Windows x64 portable archive, private SQLite history and explicitly authorized modes. Windows CI launches the extracted EXE and records the rendered application and measurements. Task 021B covers the installer, upgrade, recovery tooling and uninstall. Clean-PC and operator coexistence checks remain separate from hosted CI.
+The [desktop runbook](windows-desktop.md) covers the Windows x64 portable archive, private SQLite history and explicitly authorized modes. Windows CI launches the extracted EXE and records the rendered application and measurements. Task 021C covers the installer, upgrade, recovery tooling and uninstall. Clean-PC and operator coexistence checks remain separate from hosted CI.
 
 ## Historical backend plan
 

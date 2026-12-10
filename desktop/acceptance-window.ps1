@@ -95,4 +95,6 @@ do {
 } while ([datetime]::UtcNow -lt $deadline)
 $controls = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
 $kinds = $controls | ForEach-Object { $_.Current.ControlType.ProgrammaticName } | Sort-Object -Unique
-throw "Window control '$Value' did not become ready. Found control types: $($kinds -join ', ')"
+$known = @('Start test','Running','Test result','Review guidance','Waiting for the one-minute interval','Measurement stages','Refresh','Configure key','Replace key','Client stdio configuration','Operation unavailable. Check your selection and try again.')
+$visible = $controls | ForEach-Object { if ($_.Current.Name -in $known) { $_.Current.Name } } | Sort-Object -Unique
+throw "Window control '$Value' did not become ready. Known UI labels: $($visible -join ', '). Types: $($kinds -join ', ')"

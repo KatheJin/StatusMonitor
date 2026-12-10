@@ -20,6 +20,7 @@ public static class CredentialWindow {
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint relation);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h,uint message,IntPtr w,string text);
+    [DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr ButtonText(IntPtr h,uint message,IntPtr size,StringBuilder text);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
     static string Class(IntPtr h) { var s=new StringBuilder(120); GetClassName(h,s,120); return s.ToString(); }
     static string Caption(IntPtr h) { var s=new StringBuilder(120); GetWindowText(h,s,120); return s.ToString(); }
@@ -34,7 +35,12 @@ public static class CredentialWindow {
             EnumChildWindows(h,(c,y)=>{
                 string cls=Class(c).ToUpperInvariant();
                 if(cls.Contains("EDIT") && ((GetWindowLong(c,-16)&0x20)!=0 || SendMessage(c,0xd2,IntPtr.Zero,null)!=IntPtr.Zero)) edit=c;
-                if(cls.Contains("BUTTON") && Caption(c)==(remove?"OK":"Save")) button=c;
+                if (cls.Contains("BUTTON")) {
+                    // Cross-process GetWindowText only guarantees top-level captions. Read button labels only.
+                    var label = new StringBuilder(64);
+                    ButtonText(c,0x000d,(IntPtr)label.Capacity,label);
+                    if (label.ToString().Replace("&","")==(remove?"OK":"Save")) button=c;
+                }
                 return true;
             },IntPtr.Zero);
             if(button==IntPtr.Zero || (!remove && edit==IntPtr.Zero)) return true;

@@ -21,7 +21,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { languages, tr, type Lang } from "./i18n";
-import { networkWords, stageDetails } from "./NetworkDiagnostics";
+import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
@@ -59,6 +59,27 @@ const modes = ["lab", "gateway", "internet-once", "vpn-once", "proxy", "lab-prox
 const scopeKeys = ["labScope", "gatewayScope", "publicScope", "vpn-onceScope", "proxyScope", "proxyLabScope"];
 const preferred = (): Lang =>
   navigator.language.startsWith("zh") ? "zh-CN" : navigator.language.startsWith("ja") ? "ja-JP" : "en-US";
+
+function stageReading(key: string, sample: Sample, t: (key: string) => string) {
+  if (sample.samples)
+    return sample.samples.map((row) => (
+      <span key={row.target}>
+        {t(row.target)} · {t(row.outcome)} {row.status}
+      </span>
+    ));
+  if (key === "icmp" && sample.attempts != null)
+    return t("replies") + " · " + (sample.replies ?? "—") + " / " + sample.attempts;
+  if (key === "dns" && sample.targets)
+    return Object.entries(sample.targets).map(([target, row]) => (
+      <span key={target}>
+        {t(target)} · {t(row.outcome)}
+      </span>
+    ));
+  return (
+    t(sample.outcome ?? sample.quality ?? "completeStage") +
+    (sample.status == null ? "" : " · " + sample.status)
+  );
+}
 
 export function DesktopApp() {
   const [page, show] = useState<Page>("overview"),
@@ -110,6 +131,7 @@ export function DesktopApp() {
   useEffect(() => {
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let retryMs = 1200;
     async function load() {
       try {
         const data = await request<History>("history", stop.signal);
@@ -125,6 +147,7 @@ export function DesktopApp() {
         if (stop.signal.aborted) return;
         report(detail);
         fail(false);
+        retryMs = 1200;
         if (data.items[0]?.state === "running" || data.available_after * 1000 > Date.now())
           timer = setTimeout(
             load,
@@ -133,7 +156,11 @@ export function DesktopApp() {
               : Math.max(200, data.available_after * 1000 - Date.now() + 100),
           );
       } catch {
-        if (!stop.signal.aborted) fail(true);
+        if (!stop.signal.aborted) {
+          fail(true);
+          timer = setTimeout(load, retryMs);
+          retryMs = Math.min(8000, retryMs * 2);
+        }
       }
     }
     void load();
@@ -531,7 +558,7 @@ export function DesktopApp() {
                                     ? "both_local"
                                     : (measurement.code ?? "insufficient"),
                                 )
-                              : stageDetails(key, measurement, t)}
+                              : stageReading(key, measurement, t)}
                         </div>
                       </div>
                     );
@@ -539,6 +566,14 @@ export function DesktopApp() {
                 </details>
                 <details>
                   <summary>{t("technical")}</summary>
+                  {chosenRun.stages
+                    .filter((key) => key !== "summary" && chosenRun.evidence[key])
+                    .map((key) => (
+                      <details key={key}>
+                        <summary>{t(key)}</summary>
+                        <div className="stage-values">{stageDetails(key, chosenRun.evidence[key], t)}</div>
+                      </details>
+                    ))}
                   {chosenRun.assessment && <NetworkAssessment a={chosenRun.assessment} t={t} />}
                   <details>
                     <summary>{t("rawEvidence")}</summary>

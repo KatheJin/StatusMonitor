@@ -60,7 +60,7 @@ export async function request<T>(resource: string, signal?: AbortSignal, mode?: 
     method: mode ? "POST" : "GET",
     headers,
     cache: "no-store",
-    signal: signal ?? AbortSignal.timeout(7000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : AbortSignal.timeout(7000),
   });
   if (!r.ok) throw Error("request");
   return r.json();

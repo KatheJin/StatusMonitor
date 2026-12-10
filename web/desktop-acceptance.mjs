@@ -140,7 +140,16 @@ try {
   assert.equal(second.status,0);
   nativeAction("invoke","Choose a test");
   nativeAction("invoke","Start test");
-  nativeAction("wait","Review guidance");
+  try {
+    nativeAction("wait","Review guidance");
+  } catch (error) {
+    const db = new DatabaseSync(historyFile,{readOnly:true});
+    try {
+      console.error("Isolated run states:",db.prepare("SELECT profile,state,(SELECT count(*) FROM json_each(evidence)) AS stages FROM runs").all());
+    } finally { db.close(); }
+    nativeAction("capture",path.join(evidence,"diagnostic-failure.png"));
+    throw error;
+  }
   nativeAction("focus","Test result");
   nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
   for(const [name,file] of [["History","history"],["Overview","overview"],["Independent reference","reference"],["Settings","settings"]]) {
