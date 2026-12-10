@@ -1,5 +1,6 @@
 """Build an x64 alpha in a new output directory on Windows. No installation or publishing."""
 import argparse
+import brand
 import hashlib
 import importlib.metadata as metadata
 import json
@@ -18,8 +19,8 @@ PYTHON_HASH = "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"
 WEBVIEW = "1.0.3537.50"
 MODULES = {
     "app": "http_status",
-    "dashboard": "api data diagnostic_journal network_reference network_runs network_product",
-    "desktop": "engine",
+    "dashboard": "api data diagnostic_journal network_reference network_runs network_product network_key network_sender network_share network_mcp",
+    "desktop": "engine features sender mcp",
     "reporting": ("active_network connection_environment correlation evidence grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
                   "network_fixture network_path network_plan network_resolver openai_provider paired_preflight path_history provider "
@@ -58,6 +59,18 @@ def build(output):
         # Install wheels at build time. The embedded runtime never invokes pip or user site packages.
         subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps", "--no-compile",
                         "--target", runtime / "site", "-r", ROOT / "desktop/requirements-win64.txt"], check=True)
+        # The pinned SDK uses these Windows bindings for stdio and child ownership.
+        # Stage the needed files without registering COM or executing pywin32's .pth hooks.
+        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps", "--no-compile",
+                        "--target", scratch/"win-bindings", "pywin32==312"], check=True)
+        bindings = scratch/"win-bindings"
+        for name in ("win32api.pyd","win32job.pyd","_win32sysloader.pyd","pywintypes314.dll","pywintypes.py","win32con.py"):
+            matches = list(bindings.rglob(name))
+            if len(matches) != 1:
+                raise ValueError("Missing or ambiguous Windows stdio dependency: " + name)
+            shutil.copyfile(matches[0], runtime/name)
+        dist_info = next(bindings.glob("pywin32-*.dist-info"))
+        shutil.copytree(dist_info, runtime/"site"/dist_info.name)
         sdk = scratch / "webview.nupkg"
         fetch(f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW}/microsoft.web.webview2.{WEBVIEW}.nupkg", sdk)
         sdk_hash = digest(sdk)
@@ -87,6 +100,7 @@ def build(output):
     ui = source / "ui"
     shutil.copytree(ROOT / "web/dist-desktop", ui)
     (ui / "desktop.html").rename(ui / "index.html")
+    brand.write(app, ui)
     for package in ("react", "react-dom", "scheduler", "lucide-react"):
         pkg = ROOT / "web/node_modules" / package
         license_file = next(p for p in pkg.iterdir() if p.name.lower() in ("license", "license.md", "license.txt"))
@@ -98,11 +112,13 @@ def build(output):
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([csc, "/nologo", "/codepage:65001", "/platform:x64", "/target:winexe", "/optimize+",
                     "/out:" + str(app / "StatusMonitor.exe"), "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
+                    "/r:System.Security.dll", "/win32icon:" + str(app/"StatusMonitor.ico"),
+                    "/win32manifest:" + str(ROOT/"desktop/app.manifest"),
                     "/r:System.Web.Extensions.dll", "/r:" + str(app / "Microsoft.Web.WebView2.Core.dll"),
                     "/r:" + str(app / "Microsoft.Web.WebView2.WinForms.dll"),
-                    ROOT / "desktop/Window.cs", ROOT / "desktop/Job.cs"], check=True)
+                    ROOT / "desktop/Window.cs", ROOT / "desktop/Controls.cs", ROOT / "desktop/Job.cs"], check=True)
     subprocess.run([runtime / "python.exe", "-I", "-B", "-c",
-                    "from desktop.engine import application; from reporting.retrieval import Index; assert Index.load().sections"],
+                    "from dashboard.network_mcp import serve; from desktop.engine import application; from reporting.retrieval import Index; assert Index.load().sections"],
                    cwd=output, check=True)
     files = sorted(p for p in app.rglob("*") if p.is_file())
     for f in files:

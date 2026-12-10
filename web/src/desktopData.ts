@@ -1,0 +1,79 @@
+import type { Assessment } from "./NetworkAssessment";
+import type { Sample } from "./NetworkDiagnostics";
+import type { Lang } from "./i18n";
+
+export type Row = { id: string; profile: string; state: string; started: string; outcome?: string | null };
+export type Report = Row & {
+  assessment?: Assessment;
+  stages: string[];
+  evidence: Record<string, Sample>;
+};
+export type History = {
+  items: Row[];
+  shared: string[];
+  language: Lang | null;
+  available_after: number;
+  desktop_public_used: boolean;
+};
+export type NativeResult = {
+  error?: string;
+  cancelled?: boolean;
+  state?: string;
+  configured?: boolean;
+  simulation?: boolean;
+  adapters?: { index: number; up: boolean }[] | null;
+  client?: { command: string; args: string[] };
+};
+type Host = {
+  postMessage: (value: string) => void;
+  addEventListener: (type: "message", fn: (e: MessageEvent) => void) => void;
+  removeEventListener: (type: "message", fn: (e: MessageEvent) => void) => void;
+};
+const host = (window as Window & { chrome?: { webview?: Host } }).chrome?.webview;
+let sequence = 0;
+export function native(action: string, lang: Lang, value = ""): Promise<NativeResult> {
+  if (!host) return Promise.reject(Error("native_window_required"));
+  const bridge = host,
+    id = String(++sequence);
+  return new Promise((resolve, reject) => {
+    // A user-controlled picker can stay open; don't replay an unanswered action.
+    const receive = (e: MessageEvent) => {
+      if (e.data?.id !== id) return;
+      bridge.removeEventListener("message", receive);
+      if (e.data.result?.error) reject(Error("unavailable"));
+      else resolve(e.data.result);
+    };
+    bridge.addEventListener("message", receive);
+    bridge.postMessage(["native", lang, id, action, value].join("|"));
+  });
+}
+export function exportRun(run: Report) {
+  host?.postMessage(JSON.stringify(run, null, 2));
+}
+export async function request<T>(resource: string, signal?: AbortSignal, mode?: string): Promise<T> {
+  const headers: Record<string, string> = { "X-Dashboard-Client": "dashboard-v1" };
+  if (mode) {
+    headers["X-Network-Action"] = "start-once";
+    headers["X-Status-Consent"] = mode;
+  }
+  const r = await fetch("/api/dashboard/v1/network-" + resource, {
+    method: mode ? "POST" : "GET",
+    headers,
+    cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : AbortSignal.timeout(7000),
+  });
+  if (!r.ok) throw Error("request");
+  return r.json();
+}
+export const modeKey = (mode: string) =>
+  mode.startsWith("vpn-once")
+    ? "vpn"
+    : mode.startsWith("path-once/") || mode === "proxy"
+      ? "proxy"
+      : mode.startsWith("lab/") || mode === "lab-proxy"
+        ? "proxyLab"
+        : mode === "internet-once"
+          ? "internet"
+          : mode === "gateway"
+            ? "gatewayMode"
+            : "loop";

@@ -100,7 +100,7 @@ function Compared({trial, lab, t}: {trial: Case; lab: boolean; t: T}) {
   </>;
 }
 
-export function NetworkReference({t, tick}: {t: T; tick: number}) {
+export function NetworkReference({t, tick, expanded}: {t: T; tick: number; expanded?: boolean}) {
   const [data, setData] = useState<References>();
   const [failed, setFailed] = useState(false);
   const [index, setIndex] = useState(0);
@@ -117,7 +117,7 @@ export function NetworkReference({t, tick}: {t: T; tick: number}) {
     return () => { live = false; clearTimeout(timer); abort.abort(); };
   }, [tick]);
   const trial = data?.study.state === "lab" ? data.study.cases[index] : undefined;
-  return <details className="net-reference"><summary><Cloud size={19}/> {t("reference")}</summary>
+  return <details open={expanded} className="net-reference"><summary><Cloud size={19}/> {t("reference")}</summary>
     <p>{t("remoteNone")} {t("reviewScope")} {t("offlineOnly")}</p>
     {failed ? <p role="alert">{t("importFailed")}</p> : !data ? <p>{t("loading")}</p> : <>
       {data.pair?.state === "selected" && <section>

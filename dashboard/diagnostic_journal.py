@@ -64,15 +64,17 @@ class Changed(ValueError):
 class Journal:
     app_id = APP_ID
 
-    def __init__(self, root, *, create=False):
+    def __init__(self, root, *, create=False, initialize_empty=False):
         self.root = private_root(root, create)
         self.path = self.root/"runs.db"
-        if create:
+        if create or (initialize_empty and self.path.is_file() and self.path.stat().st_size == 0):
             with closing(sqlite3.connect(self.path)) as db:
                 db.executescript(f"""
+                    BEGIN IMMEDIATE;
                     PRAGMA application_id={self.app_id};
                     CREATE TABLE runs(ticket TEXT PRIMARY KEY, created REAL NOT NULL,
                       status TEXT NOT NULL, preview TEXT NOT NULL, started REAL, result TEXT);
+                    COMMIT;
                 """)
         with self.connect() as db:
             if db.execute("PRAGMA application_id").fetchone()[0] != self.app_id:

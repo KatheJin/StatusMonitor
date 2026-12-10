@@ -52,8 +52,9 @@ class Runs:
                 raise ValueError("Unexpected archive")
             db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
 
-    def start(self, path="standard"):
-        plan = self.policy.plan(path)
+    def start(self, path="standard", *, policy=None, vpn_index=None):
+        policy = self.policy if policy is None else policy
+        plan = policy.plan(path)
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             latest = db.execute("SELECT state,epoch FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()
@@ -67,14 +68,14 @@ class Runs:
             if self.profile in {"internet-once","path-once","vpn-once"}:
                 self.spent = True
             try:
-                self.pool.submit(self._run, key, plan)
+                self.pool.submit(self._run, key, plan, policy, self.vpn_index if vpn_index is None else vpn_index)
             except RuntimeError:
                 db.execute("UPDATE runs SET state='interrupted' WHERE id=?", (key,))
                 db.commit()
                 raise
             return key
 
-    def _run(self, key, plan):
+    def _run(self, key, plan, policy, vpn_index):
         results = {}
         def save(stage, data):
             results[stage] = {**data, "evidence_id": f"{key}/{stage}"}
@@ -82,10 +83,10 @@ class Runs:
                 db.execute("UPDATE runs SET evidence=? WHERE id=?", (json.dumps(results, allow_nan=False), key))
         try:
             if "/" in plan:
-                proxy_paths.perform(self.policy, plan, save)
+                proxy_paths.perform(policy, plan, save)
                 expected = proxy_paths.stages(plan)
             else:
-                self.execute(plan, save, **({"vpn_index": self.vpn_index} if self.profile == "vpn-once" else {}))
+                self.execute(plan, save, **({"vpn_index": vpn_index} if plan == "vpn-once" else {}))
                 expected = STAGES
             state = "completed" if tuple(results) == expected else "incomplete"
         except Exception:

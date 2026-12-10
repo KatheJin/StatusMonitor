@@ -253,7 +253,11 @@ def test_historical_audit_is_read_only_and_redacted(retained):
 
 def test_dashboard_pilot_stays_historical_and_detached_from_local_runs(retained):
     from dashboard.network_reference import load_references
+    from desktop.engine import control
+    selected = load_references()
+    assert control({"action":"reference", "paths":[str(retained)]}, None, selected) == {"state":"history"}
     reference = load_references(pilot=retained)["pilot"]
+    assert selected["pilot"] == reference and selected["pair"]["state"] == "not_configured"
     assert reference["state"] == "history" and reference["comparison"] == "missing_observer"
     assert reference["local"] is None and reference["remote"]["clock_error_ms"] is None
     assert reference["remote"]["status"] == 200 and reference["remote"]["utc"]

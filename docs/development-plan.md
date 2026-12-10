@@ -1,5 +1,7 @@
 # Product roadmap
 
+**021B** covers the desktop workspace, OpenAI BYOK, VPN/proxy scopes, native saved-reference selection and report-granted stdio sharing. **021C** covers the installer, upgrade, uninstall, backup and recovery. See the [desktop runbook and acceptance boundaries](windows-desktop.md).
+
 The Task 019 local reference review shipped in PR #50. Task 020 adds the [optional read-only MCP interface](active-network-diagnostics.md#optional-read-only-mcp-client) for explicitly selected saved runs. The remaining real Windows/EC2 paired trial requires operator approval. Task 021 is the next packaging milestone. Read the [component and evidence map](handover.md) before choosing a change.
 
 | Milestone | Smallest useful delivery | Evidence required to finish |
@@ -20,7 +22,7 @@ The local-result review step is implemented. The [8770 reference workflow](activ
 
 ### Task 021A portable Alpha
 
-The [desktop runbook](windows-desktop.md) covers the Windows x64 portable archive, private SQLite history and explicitly authorized modes. Windows CI launches the extracted EXE and records the rendered application and measurements. Task 021B covers the installer, upgrade, recovery tooling and uninstall. Clean-PC and operator coexistence checks remain separate from hosted CI.
+The [desktop runbook](windows-desktop.md) covers the Windows x64 portable archive, private SQLite history and explicitly authorized modes. Windows CI launches the extracted EXE and records the rendered application and measurements. Task 021C covers the installer, upgrade, recovery tooling and uninstall. Clean-PC and operator coexistence checks remain separate from hosted CI.
 
 ## Historical backend plan
 

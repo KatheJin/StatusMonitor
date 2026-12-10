@@ -16,7 +16,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-internal sealed class DesktopWindow : Form
+internal sealed partial class DesktopWindow : Form
 {
     const string Title = "Status Monitor";
     readonly string install = AppDomain.CurrentDomain.BaseDirectory;
@@ -24,9 +24,11 @@ internal sealed class DesktopWindow : Form
     readonly WebView2 browser = new WebView2();
     readonly Label status = new Label();
     readonly string[] grant;
+    readonly bool simulate;
     readonly Job engineJob = new Job();
     Process engine;
-    bool closing;
+    bool closing, closeReady;
+    TaskCompletionSource<bool> browserStopped;
     Uri origin;
     string reason = "data_directory";
 
@@ -36,19 +38,35 @@ internal sealed class DesktopWindow : Form
         return lang == "zh" ? zh : lang == "ja" ? ja : en;
     }
 
-    DesktopWindow(string[] reference)
+    DesktopWindow(string[] reference, bool simulateAi)
     {
+        simulate = simulateAi;
         grant = reference;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        AutoScaleMode = AutoScaleMode.Dpi;
         Text = Title;
         StartPosition = FormStartPosition.CenterScreen;
-        Width = 1070; Height = 800; MinimumSize = new Size(650, 460);
+        var workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+        MinimumSize = new Size(Math.Min(650, workArea.Width), Math.Min(460, workArea.Height));
+        Size = new Size(Math.Min(1070, workArea.Width), Math.Min(800, workArea.Height));
         status.TextAlign = ContentAlignment.MiddleCenter;
         status.Dock = browser.Dock = DockStyle.Fill;
         status.Font = new Font("Segoe UI", 13);
         status.Text = Words("Opening local diagnostics…", "正在打开本地诊断…", "ローカル診断を開いています…");
         Controls.Add(browser); Controls.Add(status);
         Shown += async delegate { await Open(); };
-        FormClosing += delegate { closing = true; };
+        FormClosing += async (sender, e) => {
+            if (closeReady || browserStopped == null) { closing = true; return; }
+            e.Cancel = true;
+            if (closing) return;
+            closing = true;
+            Hide();
+            browser.Dispose();
+            // Keep the UI message loop alive while the dedicated WebView environment releases its children.
+            await Task.WhenAny(browserStopped.Task, Task.Delay(4500));
+            closeReady = true;
+            BeginInvoke((Action)Close);
+        };
     }
 
     static void CheckLocalDirectory(string dir)
@@ -85,21 +103,31 @@ internal sealed class DesktopWindow : Form
         var root = Path.Combine(local, "StatusMonitor Desktop Alpha");
         var user = WindowsIdentity.GetCurrent().User;
         EnsurePrivateDirectory(root, user);
-        string history = Path.Combine(root, "History");
-        if (EnsurePrivateDirectory(history, user))
+        SetupStore(root, "History", user, "network.db", "network.writer.lock");
+        CheckLocalDirectory(Path.Combine(root, "WebView"));
+        return root;
+    }
+
+    static FileSecurity OwnerRights(SecurityIdentifier user)
+    {
+        var owner = new FileSecurity();
+        owner.SetOwner(user);
+        owner.SetAccessRuleProtection(true, false);
+        owner.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+        return owner;
+    }
+
+    static void SetupStore(string root, string name, SecurityIdentifier user, params string[] files)
+    {
+        string directory = Path.Combine(root, name);
+        if (EnsurePrivateDirectory(directory, user))
         {
             // Elevated runner tokens can default new file ownership to Administrators.
             // Set the creator SID at creation; never re-ACL an existing file or directory.
-            var owner = new FileSecurity();
-            owner.SetOwner(user);
-            owner.SetAccessRuleProtection(true, false);
-            owner.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
-            foreach (string file in new[] {"network.db", "network.writer.lock"})
-                using (new FileStream(Path.Combine(history, file), FileMode.CreateNew, FileSystemRights.FullControl,
-                    FileShare.None, 4096, FileOptions.None, owner)) {}
+            foreach (string file in files)
+                using (new FileStream(Path.Combine(directory, file), FileMode.CreateNew, FileSystemRights.FullControl,
+                    FileShare.None, 4096, FileOptions.None, OwnerRights(user))) {}
         }
-        CheckLocalDirectory(Path.Combine(root, "WebView"));
-        return root;
     }
 
     bool SameOrigin(string address)
@@ -114,13 +142,19 @@ internal sealed class DesktopWindow : Form
         try
         {
             string root = DataRoot();
+            try {
+                var sid = WindowsIdentity.GetCurrent().User;
+                SetupStore(root, simulate ? "Simulation" : "AI", sid, "runs.db", "invoker.writer.lock");
+                SetupStore(root, "Credentials", sid);
+            } catch (IOException) {} catch (UnauthorizedAccessException) {}
             reason = "starting_engine";
-            var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"), "-I -B -m desktop.engine");
+            var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"),
+                "-I -B -m desktop.engine" + (simulate ? " --simulate-ai" : ""));
             start.WorkingDirectory = install;
             start.UseShellExecute = false; start.CreateNoWindow = true;
             start.RedirectStandardInput = true; start.RedirectStandardOutput = true;
             start.EnvironmentVariables.Clear();
-            foreach (var name in new[] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","PSExecutionPolicyPreference"})
+            foreach (var name in new[] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","PSExecutionPolicyPreference","CI","GITHUB_ACTIONS"})
                 if (Environment.GetEnvironmentVariable(name) != null)
                     start.EnvironmentVariables[name] = Environment.GetEnvironmentVariable(name);
             start.EnvironmentVariables["LOCALAPPDATA"] = local;
@@ -145,11 +179,14 @@ internal sealed class DesktopWindow : Form
             origin = new Uri("http://127.0.0.1:" + port + "/");
             if (closing) return;
             var options = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-sync --no-first-run");
+            options.ExclusiveUserDataFolderAccess = true;
             reason = "webview_runtime";
             CoreWebView2Environment.SetLoaderDllFolderPath(install);
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView"), options);
             await browser.EnsureCoreWebView2Async(env);
             if (closing) return;
+            browserStopped = new TaskCompletionSource<bool>();
+            env.BrowserProcessExited += (s, e) => browserStopped.TrySetResult(true);
             var core = browser.CoreWebView2;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;
@@ -170,14 +207,22 @@ internal sealed class DesktopWindow : Form
                 if (!SameOrigin(e.Source)) return;
                 string report;
                 try { report = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
+                if (report != null && report.StartsWith("native|", StringComparison.Ordinal)) {
+                    // Modal dialogs need their own message loop after the WebView callback returns.
+                    BeginInvoke((Action)(async () => { if (!closing) await NativeRequest(report, root, core); }));
+                    return;
+                }
                 if (report == null || report.Length > 131072 || !report.StartsWith("{")) return;
-                using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", FileName="StatusMonitor-report.json"})
+                BeginInvoke((Action)(() => {
+                    if (closing) return;
+                    using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", FileName="StatusMonitor-report.json"})
                     if (dialog.ShowDialog(this) == DialogResult.OK)
                         try { File.WriteAllText(dialog.FileName, report, new UTF8Encoding(false)); }
                         catch (Exception ex) {
                             if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
                             MessageBox.Show(this, Words("Export failed.", "导出失败。", "書き出せませんでした。"));
                         }
+                }));
             };
             core.NavigationCompleted += (s,e) => { if (e.IsSuccess) status.Visible = false; else Failed(); };
             core.ProcessFailed += (s,e) => { if (!closing) Failed(); };
@@ -229,9 +274,10 @@ internal sealed class DesktopWindow : Form
     [STAThread] static int Main(string[] args)
     {
         string[] reference = new string[0];
+        bool simulate = args.Length == 1 && args[0] == "--simulate-ai";
         if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();
         else if (args.Length == 3 && args[0] == "--reference-pair") reference = args.Skip(1).ToArray();
-        else if (args.Length != 0) return 2;
+        else if (args.Length != 0 && !simulate) return 2;
         bool first;
         string name = @"Local\StatusMonitor.Desktop.Alpha." + WindowsIdentity.GetCurrent().User.Value;
         using (var mutex = new Mutex(true, name, out first))
@@ -239,7 +285,7 @@ internal sealed class DesktopWindow : Form
             if (!first) { SetForegroundWindow(FindWindow(null, Title)); return 0; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new DesktopWindow(reference));
+            Application.Run(new DesktopWindow(reference, simulate));
             mutex.ReleaseMutex();
         }
         return 0;

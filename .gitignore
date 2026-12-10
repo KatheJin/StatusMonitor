@@ -21,5 +21,6 @@ checks.jsonl
 /web/node_modules/
 /web/dist/
 /web/dist-network/
+/web/dist-desktop/
 /web/test-results/
 /web/playwright-report/

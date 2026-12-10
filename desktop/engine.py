@@ -21,7 +21,8 @@ from dashboard.api import BASE, create_app
 from dashboard.diagnostic_journal import private_root
 from dashboard.network_reference import load_references
 from dashboard.network_runs import APP_ID, FILES, Runs
-from reporting.active_network import perform
+from desktop.features import grant_reports, path_choice, product, root
+from reporting.active_network import connection_details, perform
 from reporting.host_monitor import writer_lock
 from reporting.local_network import local_file
 
@@ -64,6 +65,9 @@ class DesktopRuns(Runs):
                 raise ValueError("Unsupported desktop history version")
             if db.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
                 raise ValueError("Damaged desktop history")
+            db.execute("CREATE TABLE IF NOT EXISTS desktop_shares(id TEXT PRIMARY KEY)")
+            db.execute("CREATE TABLE IF NOT EXISTS desktop_preferences(name TEXT PRIMARY KEY, value TEXT)")
+            db.execute("DELETE FROM desktop_shares WHERE id NOT IN (SELECT id FROM runs)")
             db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
 
     @contextmanager
@@ -77,11 +81,13 @@ class DesktopRuns(Runs):
         if shutil.disk_usage(self.path.parent).free < CAPACITY:
             raise OSError("Insufficient space")
         with self.approval_lock:
-            if path == "internet-once" and self.public_used:
+            policy, choice, index = path_choice(path)
+            external = policy.profile in {"internet-once", "path-once", "vpn-once"}
+            if external and self.public_used:
                 from dashboard.network_runs import Busy
                 raise Busy()
-            key = super().start(path)
-            if path == "internet-once":
+            key = super().start(choice, policy=policy, vpn_index=index)
+            if external:
                 self.public_used = True
             return key
 
@@ -96,7 +102,15 @@ class DesktopRuns(Runs):
             yield db
 
     def history(self):
-        return super().history() | {"desktop_public_used": self.public_used}
+        view = super().history()
+        with self.read_db() as db:
+            codes = dict(db.execute("SELECT id, json_extract(evidence,'$.summary.code') FROM runs "
+                                    "WHERE json_valid(evidence) ORDER BY rowid DESC LIMIT 20"))
+            for row in view["items"]:
+                row["outcome"] = codes.get(row["id"])
+            shared = [r[0] for r in db.execute("SELECT id FROM desktop_shares INNER JOIN runs USING(id) LIMIT 8")]
+            lang = db.execute("SELECT value FROM desktop_preferences WHERE name='language'").fetchone()
+        return view | {"desktop_public_used": self.public_used, "shared": shared, "language": lang[0] if lang else None}
 
 
 @contextmanager
@@ -112,8 +126,8 @@ def history(directory):
             runs.pool.shutdown(wait=True)
 
 
-def application(runs, port, token, references):
-    app = create_app(None, port=port, network=runs, dist=ROOT / "ui", network_references=references)
+def application(runs, port, token, references, ai=None):
+    app = create_app(None, port=port, network=runs, dist=ROOT / "ui", network_references=references, network_product=ai)
 
     @app.middleware("http")
     async def window_only(request, next_handler):
@@ -125,13 +139,38 @@ def application(runs, port, token, references):
             return JSONResponse({"error": "unknown_route"}, 404)
         if path == BASE + "/network-start" and request.method == "POST":
             mode = request.query_params.get("path")
-            if mode not in MODES or (mode != "lab" and request.headers.get("x-status-consent") != mode):
+            try:
+                path_choice(mode)
+            except ValueError:
+                return JSONResponse({"error": "unknown_mode"}, 403)
+            if mode != "lab" and request.headers.get("x-status-consent") != mode:
                 return JSONResponse({"error": "confirmation_required"}, 403)
         return await next_handler(request)
     return app
 
 
-async def serve(channel):
+def control(command, runs, references):
+    if command.get("action") == "language" and command.get("language") in ("en-US","zh-CN","ja-JP"):
+        with runs.db() as db:
+            db.execute("INSERT OR REPLACE INTO desktop_preferences VALUES ('language', ?)", (command["language"],))
+        return {"saved": True}
+    if command.get("action") == "reference":
+        paths = command["paths"]
+        if not isinstance(paths, list) or len(paths) not in (1, 2) or any(not isinstance(p,str) for p in paths):
+            raise ValueError("Invalid selection")
+        selected = [Path(p) for p in paths]
+        key = "pilot" if len(selected) == 1 else "pair"
+        references[key] = load_references(**{key:selected[0] if key == "pilot" else selected})[key]
+        return {"state": references[key]["state"]}
+    if command.get("action") == "adapters":
+        return {"adapters": connection_details()["vpn_adapters"]}
+    if command.get("action") == "share":
+        grant_reports(runs, command["ids"])
+        return {"saved": True}
+    raise ValueError("Unknown desktop action")
+
+
+async def serve(channel, *, mock=False):
     token = channel.readline(128).strip()
     if not re.fullmatch("[0-9a-f]{64}", token):
         raise ValueError("Invalid window session")
@@ -142,13 +181,17 @@ async def serve(channel):
     paths = [Path(item) for item in grant]
     references = load_references(pilot=paths[0] if len(paths) == 1 else None,
                                  pair=paths if len(paths) == 2 else None)
-    directory = Path(os.environ["LOCALAPPDATA"]) / "StatusMonitor Desktop Alpha" / "History"
+    directory = root() / "History"
     with history(directory) as runs, closing(socket.socket()) as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         listener.bind(("127.0.0.1", 0))
         listener.listen(16)
         port = listener.getsockname()[1]
-        app = application(runs, port, token, references)
+        try:
+            ai = product(mock)
+        except (OSError, sqlite3.Error, ValueError, subprocess.SubprocessError):
+            ai = None
+        app = application(runs, port, token, references, ai)
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None, log_level="error",
                                                loop="asyncio", http="h11", ws="none", lifespan="on",
                                                proxy_headers=False, timeout_keep_alive=2, limit_concurrency=24))
@@ -160,8 +203,17 @@ async def serve(channel):
             raise RuntimeError("Server unavailable")
         print(port, flush=True)
         def closed():
-            channel.readline()
-            server.should_exit = True
+            try:
+                for line in iter(lambda: channel.readline(32769), ""):
+                    if len(line) > 32768 or not line.endswith("\n"):
+                        break
+                    try:
+                        answer = control(json.loads(line), runs, references)
+                    except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error, subprocess.SubprocessError):
+                        answer = {"error":"unavailable"}
+                    print(json.dumps(answer, ensure_ascii=True), flush=True)
+            finally:
+                server.should_exit = True
         threading.Thread(target=closed, daemon=True).start()
         await task
 
@@ -187,7 +239,9 @@ def startup_error(exc):
 
 if __name__ == "__main__":
     try:
-        asyncio.run(serve(sys.stdin))
+        if sys.argv[1:] not in ([], ["--simulate-ai"]):
+            sys.exit(2)
+        asyncio.run(serve(sys.stdin, mock=sys.argv[1:] == ["--simulate-ai"]))
     except (OSError, sqlite3.Error, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print("ERR " + startup_error(exc), flush=True)
         sys.exit(2)
