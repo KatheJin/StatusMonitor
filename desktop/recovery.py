@@ -1,6 +1,7 @@
 """Offline logical archives. No SQL, API credentials or executable grants in backups."""
 from contextlib import closing
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -14,6 +15,8 @@ import time
 from dashboard.diagnostic_journal import TTL, private_root
 from dashboard.network_product import ProductJournal
 from dashboard.network_runs import APP_ID, FILES
+from dashboard.network_share import saved_record, utc
+from reporting.network_assessment import assess
 from desktop.features import root
 
 LIMIT = 48 * 1024 * 1024
@@ -64,10 +67,12 @@ def validate(archive):
         require(isinstance(key, str) and re.fullmatch(r"[0-9a-f]{32}", key) and key not in seen)
         seen.add(key)
         require(all(isinstance(x, str) and 0 < len(x) <= 256 for x in (profile, observer, started)))
-        from datetime import datetime
-        datetime.fromisoformat(started.replace("Z", "+00:00"))
+        require(utc(started) is not None)
         require(finite(epoch, 32503680000) and state in ("completed", "incomplete", "interrupted"))
-        require(isinstance(evidence, str) and len(evidence) <= 2 * 1024 * 1024 and isinstance(json.loads(evidence), dict))
+        require(isinstance(evidence, str) and len(evidence) <= 2 * 1024 * 1024)
+        run = saved_record(dict(zip(COLUMNS.split(","), row, strict=True)))
+        require(isinstance(run["evidence"], dict) and all(isinstance(v, dict) for v in run["evidence"].values()))
+        assess(run)  # Reject records the product cannot read before changing history.
     seen.clear()
     for r in receipts:
         require(isinstance(r, dict) and set(r) == RECEIPT_KEYS)
@@ -118,6 +123,11 @@ def file_target(file, base):
     return file
 
 
+def seal(data):
+    encoded = json.dumps(data, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return {**data, "content_sha256": hashlib.sha256(encoded).hexdigest()}
+
+
 def save(base, file):
     file = file_target(file, base)
     receipts = check(base)
@@ -130,7 +140,7 @@ def save(base, file):
                 receipts.setdefault(record, json.loads(data))
     data = validate(dict(format=FORMAT, runs=rows, language=language[0] if language else None,
                          accounting=list(receipts.values())))
-    payload = json.dumps(data, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    payload = json.dumps(seal(data), allow_nan=False, ensure_ascii=False).encode("utf-8")
     require(len(payload) <= LIMIT)
     # Publish only complete new backups. Refuse to replace user files.
     with tempfile.NamedTemporaryFile(dir=file.parent, delete=False) as tmp:
@@ -158,7 +168,12 @@ def restore(base, file):
     with file.open("rb") as stream:
         payload = stream.read(LIMIT + 1)
     require(len(payload) <= LIMIT)
-    archive = validate(json.loads(payload))
+    document = json.loads(payload)
+    require(isinstance(document, dict))
+    checksum = document.pop("content_sha256", None)
+    require(isinstance(checksum, str) and checksum.isascii()
+            and hmac.compare_digest(checksum, seal(document)["content_sha256"]))
+    archive = validate(document)
     check(base)
     with closing(database(base / "History" / "network.db", write=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
@@ -173,6 +188,11 @@ def restore(base, file):
                 db.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?)", row)
             db.execute("INSERT OR IGNORE INTO desktop_restored VALUES (?)", (row[0],))
         require(db.execute("SELECT count(*) FROM runs").fetchone()[0] <= 20)
+        # Runs uses insertion order for its latest observation and retention. An older
+        # imported run must never become the current observation by virtue of restoration.
+        ordered = db.execute("SELECT " + COLUMNS + " FROM runs ORDER BY epoch,rowid").fetchall()
+        db.execute("DELETE FROM runs")
+        db.executemany("INSERT INTO runs VALUES(?,?,?,?,?,?,?)", ordered)
         for r in archive["accounting"]:
             db.execute("INSERT OR IGNORE INTO desktop_accounting VALUES (?,?)", (r["record"], json.dumps(r)))
         require(db.execute("SELECT count(*) FROM desktop_accounting").fetchone()[0] <= 1024)
@@ -195,5 +215,5 @@ def main(args):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except (ValueError, OSError, TypeError, RecursionError, RuntimeError, sqlite3.Error):
+    except (ValueError, OSError, TypeError, KeyError, AttributeError, RecursionError, RuntimeError, sqlite3.Error):
         sys.exit(3)

@@ -28,11 +28,12 @@ def test_restore_cannot_resurrect_approvals_and_rolls_back_conflicts(tmp_path, m
     with pytest.raises(FileExistsError):
         recovery.save(base, file)
     archive = json.loads(file.read_bytes())
-    assert set(archive) == {"format", "runs", "accounting", "language"} and archive["language"] == "ja-JP"
+    assert set(archive) == {"format", "runs", "accounting", "language", "content_sha256"} and archive["language"] == "ja-JP"
+    archive.pop("content_sha256")
     archive["runs"].insert(0, [second, *row[1:]])
     archive["runs"][1][2] = "other"
     bad = tmp_path / "conflict.smbackup"
-    bad.write_text(json.dumps(archive))
+    bad.write_text(json.dumps(recovery.seal(archive)))
     with pytest.raises(ValueError):
         recovery.restore(base, bad)
     with runs.db() as db:

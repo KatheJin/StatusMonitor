@@ -44,9 +44,9 @@ def run():
         results.append(name)
         (evidence / "installation.json").write_text(json.dumps(results, indent=2))
         print("INSTALLATION PASS " + name, flush=True)
-    def batch(image, *args, success=True):
+    def batch(image, *args, expected=0):
         result = subprocess.run([image, "--batch", *args], capture_output=True, text=True, timeout=180)
-        if (result.returncode == 0) != success:
+        if result.returncode != expected:
             raise AssertionError(f"{image.name} {args[0]} returned {result.returncode} {result.stderr[-300:]}")
     def ui(child, action, text):
         subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File", "desktop/acceptance-window.ps1",
@@ -85,7 +85,7 @@ def run():
     child = subprocess.Popen([app])
     try:
         ui(child, "wait", "Open report")
-        batch(exe, "install", dest, "desktop", success=False)
+        batch(exe, "install", dest, "desktop", expected=23)
         ui(child, "invoke", "Choose a test")
         ui(child, "invoke", "Start test")
         ui(child, "wait", "Review guidance")
@@ -95,18 +95,16 @@ def run():
     record("Installed window completed a loopback run and blocked a simultaneous upgrade")
     batch(exe, "backup", backup)
     saved = json.loads(backup.read_bytes())
-    assert saved["accounting"] and set(saved) == {"format","language","runs","accounting"}
+    assert saved["accounting"] and set(saved) == {"format","language","runs","accounting","content_sha256"}
     sentinel = "d" * 64
     sql(ai, "INSERT INTO runs VALUES(?,1,'uncertain','{}',1,NULL)", (sentinel,))
     before_ai = sql(ai, "SELECT * FROM runs")
     # Exercise the very same free-space guard with the actual volume and an impossible requirement.
-    subprocess.run(["powershell.exe","-NoProfile","-Command",
-        "$a=[Reflection.Assembly]::LoadFile($env:SM_TEST_BUNDLE);$m=$a.GetType('Guard').GetMethod('Location','Static,NonPublic');"
-        "try{$m.Invoke($null,@($env:SM_TEST_PATH,[long]::MaxValue));exit 1}catch{if($_.Exception.GetBaseException().Message -ne 'space'){exit 2}}"],
-        env={**os.environ, "SM_TEST_BUNDLE":str(exe), "SM_TEST_PATH":str(dest)}, check=True)
+    pressure = subprocess.run([broken, "--check-space", dest], capture_output=True, timeout=30)
+    assert pressure.returncode == 20, f"Expected the space guard, received {pressure.returncode}"
     sql(hist, "PRAGMA user_version=99")
     try:
-        batch(exe, "install", dest, "desktop", success=False)
+        batch(exe, "install", dest, "desktop", expected=21)
         assert registered() == "0.2.99"
     finally:
         sql(hist, "PRAGMA user_version=1")
@@ -117,7 +115,7 @@ def run():
     lock = api.CreateFileW(str(dest/"application/desktop/features.py"), 0x80000000, 0, None, 3, 0, None)
     assert lock != wintypes.HANDLE(-1).value
     try:
-        batch(exe, "install", dest, "desktop", success=False)
+        batch(exe, "install", dest, "desktop", expected=24)
     finally:
         api.CloseHandle(lock)
     record("Insufficient space, incompatible schema and in-use file rejected before upgrade")
@@ -127,7 +125,7 @@ def run():
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         assert client.stdout.readline().strip() == "SHARED"
-        batch(exe, "install", dest, "desktop", success=False)
+        batch(exe, "install", dest, "desktop", expected=23)
         sql(hist, "DELETE FROM desktop_shares")
         reply, _ = client.communicate("revoked\n", timeout=30)
         assert reply.strip() == "REVOKED" and client.returncode == 0
@@ -138,7 +136,7 @@ def run():
     record("Connected read-only MCP session blocks changes and releases guard on disconnect")
 
     prior = digest(dest / "StatusMonitorMaintenance.exe")
-    batch(broken, "install", dest, "desktop", success=False)
+    batch(broken, "install", dest, "desktop", expected=40)
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
@@ -147,7 +145,7 @@ def run():
     record("Deferred MSI failure rolled back the old product, files and registration")
     batch(exe, "install", dest, "desktop")
     assert registered() == "0.3.0" and digest(dest / "StatusMonitorMaintenance.exe") != prior
-    batch(old, "install", dest, "desktop", success=False)
+    batch(old, "install", dest, "desktop", expected=25)
     expected = digest(dest / "README.md")
     (dest / "README.md").write_text("disposable damaged file")
     batch(exe, "install", dest, "desktop")
@@ -164,7 +162,7 @@ def run():
     sql(hist, "INSERT OR REPLACE INTO desktop_shares VALUES(?)", (saved["runs"][-1][0],))
     alternate = temp / "invalid.smbackup"
     alternate.write_text('{"format":"unknown"}')
-    batch(exe, "restore", alternate, success=False)
+    batch(exe, "restore", alternate, expected=28)
     assert sql(hist, "SELECT id FROM desktop_shares")
     batch(exe, "restore", backup)
     assert sql(hist, "SELECT id FROM runs WHERE id=?", (key,)) == [(key,)]
@@ -172,7 +170,7 @@ def run():
     assert sql(hist, "SELECT id FROM desktop_restored WHERE id=?", (key,)) == [(key,)]
     assert sql(hist, "SELECT count(*) FROM desktop_accounting")[0][0] == len(saved["accounting"])
     assert sql(ai, "SELECT * FROM runs") == before_ai
-    batch(exe, "uninstall", "delete-confirmed", success=False)
+    batch(exe, "uninstall", "delete-confirmed", expected=28)
     assert registered() == "0.3.0"
     record("Logical backup and atomic restore, revoked grants, inert accounting, retained uncertain dispatch")
     subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",

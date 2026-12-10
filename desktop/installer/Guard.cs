@@ -10,6 +10,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 internal sealed class Guard : IDisposable
 {
@@ -185,6 +186,28 @@ internal sealed class Guard : IDisposable
         }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileInfoNative {
+        public uint Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Modified;
+        public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern SafeFileHandle CreateFile(string path,uint access,uint sharing,IntPtr acl,uint mode,uint flags,IntPtr template);
+    [DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool GetFileInformationByHandle(SafeFileHandle handle,out FileInfoNative info);
+
+    static void CheckRemovable(FileSystemInfo item)
+    {
+        // Query metadata and DELETE access only. The credential contents are never opened for reading.
+        if ((item.Attributes & FileAttributes.ReadOnly) != 0) throw new IOException("private");
+        using (var handle=CreateFile(item.FullName,0x10000,7,IntPtr.Zero,3,0x00200000,IntPtr.Zero)) {
+            FileInfoNative info;
+            if (handle.IsInvalid || !GetFileInformationByHandle(handle,out info) || info.Links != 1 ||
+                (info.Attributes & (uint)FileAttributes.ReparsePoint) != 0) throw new IOException("private");
+        }
+    }
+
     static void Walk(DirectoryInfo folder, bool remove)
     {
         NoRedirect(folder.FullName);
@@ -192,7 +215,7 @@ internal sealed class Guard : IDisposable
             if ((item.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("private");
             var dir = item as DirectoryInfo;
             if (dir != null) Walk(dir, remove);
-            else if (remove) item.Delete();
+            else { CheckRemovable(item); if (remove) item.Delete(); }
         }
         if (remove) folder.Delete(false);
     }

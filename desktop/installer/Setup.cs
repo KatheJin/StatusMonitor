@@ -29,7 +29,7 @@ internal class Setup : Form
     static string Explain(string code)
     {
         switch (code) {
-        case "busy": return T("Close Status Monitor, its AI sender and shared MCP sessions, then retry.", "请关闭桌面窗口、AI 发送进程和 MCP 共享会话后重试。", "アプリ、AI 送信処理、MCP セッションを閉じて再試行してください。");
+        case "locked": case "busy": return T("Close Status Monitor, its AI sender and shared MCP sessions, then retry.", "请关闭桌面窗口、AI 发送进程和 MCP 共享会话后重试。", "アプリ、AI 送信処理、MCP セッションを閉じて再試行してください。");
         case "webview": return T("Microsoft Edge WebView2 Runtime is required. Setup stays offline.", "需要 Microsoft Edge WebView2 Runtime。安装程序保持离线。", "Microsoft Edge WebView2 Runtime が必要です。セットアップはオフラインです。");
         case "windows": return T("Windows 11 x64 is required.", "需要 Windows 11 x64。", "Windows 11 x64 が必要です。");
         case "space": return T("Setup requires 320 MiB free on each working drive.", "安装涉及的各个驱动器均需至少 320 MiB 可用空间。", "使用する各ドライブに 320 MiB の空き容量が必要です。");
@@ -144,14 +144,15 @@ internal class Setup : Form
     static void Unlocked(string location)
     {
         using(var files=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("program-files.txt"))) {
-        string line;
-        while((line=files.ReadLine())!=null) {
-            if(line.Length<67 || line.Substring(64,2)!="  ")throw new IOException("location");
-            var path=Path.GetFullPath(Path.Combine(location,line.Substring(66)));
-            Guard.NoRedirect(path);
-            if(!Guard.Within(path,location))throw new IOException("location");
-            if(File.Exists(path))using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){}
-        }
+            string line;
+            while((line=files.ReadLine())!=null) {
+                if(line.Length<67 || line.Substring(64,2)!="  ")throw new IOException("location");
+                var path=Path.GetFullPath(Path.Combine(location,line.Substring(66)));
+                Guard.NoRedirect(path);
+                if(!Guard.Within(path,location))throw new IOException("location");
+                try { if(File.Exists(path))using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){} }
+                catch(IOException){throw new IOException("locked");}
+            }
         }
     }
 
@@ -194,7 +195,7 @@ internal class Setup : Form
         }
     }
 
-    static void Detached(string[] args)
+    static void Detached()
     {
         // Load our maintenance UI into memory, so the installed executable can be removed normally.
         string ps=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
@@ -209,6 +210,12 @@ internal class Setup : Form
     [STAThread] public static int Main(string[] args)
     {
         try {
+#if ROLLBACK_REHEARSAL
+            if(args.Length==2 && args[0]=="--check-space" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
+                Guard.Location(args[1],Int64.MaxValue);
+                return 0;
+            }
+#endif
             if(args.Length>0 && args[0]=="--batch"){
                 if(args.Length==4 && args[1]=="install" && Bundle && (args[3]=="desktop"||args[3]=="start"))
                     Operate("install",args[2],args[3]=="desktop",null);
@@ -218,10 +225,16 @@ internal class Setup : Form
                 else return 2;
                 return 0;
             }
-            if(!Bundle && (args.Length==0 || args.SequenceEqual(new[]{"--uninstall"}))){Detached(args);return 0;}
+            if(!Bundle && (args.Length==0 || args.SequenceEqual(new[]{"--uninstall"}))){Detached();return 0;}
             if(args.Length!=0 && !args.SequenceEqual(new[]{"--memory-ui"}))return 2;
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Setup());return 0;
-        }catch(Exception ex){Console.Error.WriteLine("Maintenance stopped: "+ (ex is IOException ? ex.Message : ex.GetType().Name));return 3;}
+        }catch(Exception ex){
+            string[] reasons={"space","schema","journal","busy","locked","version","location","private","archive","webview","windows"};
+            int index=Array.IndexOf(reasons,ex.Message);
+            if(index>=0){Console.Error.WriteLine("Maintenance stopped: "+reasons[index]);return 20+index;}
+            if(ex.Message.StartsWith("MSI ",StringComparison.Ordinal)){Console.Error.WriteLine(ex.Message);return 40;}
+            Console.Error.WriteLine("Maintenance stopped: "+ex.GetType().Name);return 3;
+        }
     }
 }
