@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -64,6 +65,8 @@ internal class Setup : Form
         panel.Controls.Add(folder,0,2); panel.Controls.Add(browse,1,2);
         browse.Enabled=!folder.ReadOnly; browse.AutoSize=true;
         browse.Click+=(s,e)=>{using(var d=new FolderBrowserDialog()) if(d.ShowDialog(this)==DialogResult.OK) folder.Text=d.SelectedPath;};
+        if (Bundle && Guard.Registered("ProductCode") != null)
+            option.Checked = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Status Monitor.lnk"));
         option.AutoSize=true; panel.Controls.Add(option,0,3); panel.SetColumnSpan(option,2);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
         foreach(var button in new[]{execute,backup,restore}) {button.AutoSize=true; actions.Controls.Add(button);}
@@ -177,20 +180,44 @@ internal class Setup : Form
             if(code!=null)Unlocked(dir);
             using(var payload=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.msi")) {
                 if(payload==null)throw new IOException("location");
-                string temp=Path.Combine(Path.GetTempPath(),"StatusMonitor-"+Guid.NewGuid().ToString("N")+".msi");
+                // Windows Installer registers the source package name. Recreate that same
+                // offline source for repair, including a repair after the first setup exited.
+                byte[] hash;
+                using (var sha = SHA256.Create()) hash = sha.ComputeHash(payload);
+                payload.Position = 0;
+                string stage = Path.Combine(Path.GetTempPath(), "StatusMonitor-" + BitConverter.ToString(hash).Replace("-", ""));
+                Guard.NoRedirect(stage);
+                Directory.CreateDirectory(stage);
+                string temp = Path.Combine(stage, "StatusMonitor.msi");
+                string writing = Path.Combine(stage, Guid.NewGuid().ToString("N") + ".tmp");
+                bool verified = false;
                 try {
-                    using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) payload.CopyTo(output);
-                    string args="REBOOT=ReallySuppress INSTALLFOLDER="+Quote(Path.GetFullPath(dir))+
-                        " ADDLOCAL="+(flag?"Application,DesktopLink":"Application");
-                    if(Guard.Registered("DisplayVersion")==BuildText)args+=" REINSTALL=Application REINSTALLMODE=vamus";
+                    Guard.NoRedirect(temp);
+                    if (!File.Exists(temp)) {
+                        using (var output=new FileStream(writing,FileMode.CreateNew,FileAccess.Write,FileShare.None)) payload.CopyTo(output);
+                        File.Move(writing,temp);
+                    }
+                    using (var source=File.Open(temp,FileMode.Open,FileAccess.Read,FileShare.Read))
+                    using (var sha=SHA256.Create()) {
+                        if (!sha.ComputeHash(source).SequenceEqual(hash)) throw new IOException("location");
+                        verified = true;
+                        string args="REBOOT=ReallySuppress INSTALLFOLDER="+Quote(Path.GetFullPath(dir));
+                        if (Guard.Registered("DisplayVersion")==BuildText)
+                            args+=" REINSTALL=Application REINSTALLMODE=vamus"+(flag?" ADDLOCAL=DesktopLink":" REMOVE=DesktopLink");
+                        else args+=" ADDLOCAL="+(flag?"Application,DesktopLink":"Application");
 #if ROLLBACK_REHEARSAL
                     if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new IOException("location");
                     if(MsiEnableLog(0x1fff,Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"),"rollback.log"),0)!=0)
                         throw new IOException("fixture");
 #endif
-                    uint rc=MsiInstallProduct(temp,args);
-                    if(rc!=0)throw new IOException("MSI "+rc);
-                } finally {File.Delete(temp);}
+                        uint rc=MsiInstallProduct(temp,args);
+                        if(rc!=0)throw new IOException("MSI "+rc);
+                    }
+                } finally {
+                    File.Delete(writing);
+                    if (verified) File.Delete(temp);
+                    if (!Directory.EnumerateFileSystemEntries(stage).Any()) Directory.Delete(stage,false);
+                }
             }
         }
     }

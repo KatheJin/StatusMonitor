@@ -145,11 +145,13 @@ def run():
     record("Deferred MSI failure rolled back the old product, files and registration")
     batch(exe, "install", dest, "desktop")
     assert registered() == "0.3.0" and digest(dest / "StatusMonitorMaintenance.exe") != prior
+    record("Upgrade committed and the installed maintenance executable changed version")
     batch(old, "install", dest, "desktop", expected=25)
     expected = digest(dest / "README.md")
     (dest / "README.md").write_text("disposable damaged file")
     batch(exe, "install", dest, "desktop")
     assert digest(dest / "README.md") == expected
+    assert shortcut.is_file() and sql(ai, "SELECT * FROM runs") == before_ai
     record("Major upgrade, downgrade rejection and same-version file repair")
     child = subprocess.Popen([app])
     try:
