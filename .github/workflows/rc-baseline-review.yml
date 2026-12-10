@@ -1,0 +1,33 @@
+name: Previous desktop distribution review
+on: pull_request
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 16431981035,16430367882
+          github-token: ${{ github.token }}
+          run-id: 48600547861
+          path: prior
+      - name: Inspect baseline notices, payload and first-run documentation image
+        shell: python
+        run: |
+          from pathlib import Path
+          import json, zipfile, base64, hashlib
+          root = Path("prior")
+          dist = next(root.rglob("StatusMonitor-Portable-x64.zip"))
+          assert hashlib.sha256(dist.read_bytes()).hexdigest() == "8104a705044fda679519caa2132f8857fb54824b02c11de1bf9c6bfe4b4600a9"
+          for wheel in json.loads(next(root.rglob("wheel-files.json")).read_bytes()):
+              print("WHEEL", wheel["distribution"], str(wheel["declared_license"])[:75], wheel["license_classifiers"], wheel["files"])
+          print(next(root.rglob("WebView2.txt")).read_text(encoding="utf-8-sig", errors="replace")[:14000])
+          with zipfile.ZipFile(dist) as archive:
+              print("EXTRANEOUS", [n for n in archive.namelist() if any(p in n.lower().split("/") for p in ("tests","test","bin","scripts"))][:120])
+              print("RUNTIME", [n for n in archive.namelist() if n.startswith("StatusMonitor/runtime/") and n.count("/")==2])
+          image = next(root.rglob("desktop-first-run.png")).read_bytes()
+          print("IMAGE-SHA",hashlib.sha256(image).hexdigest())
+          for i in range(0,len(image),1200):
+              print("PRODUCT-DOC-IMAGE",i,base64.b64encode(image[i:i+1200]).decode())
