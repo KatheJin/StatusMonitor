@@ -30,6 +30,27 @@ public static class ProductWindow {
         },IntPtr.Zero);
         return found;
     }
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent,Each f,IntPtr state);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder name,int length);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]
+    static extern IntPtr SetText(IntPtr h,uint msg,IntPtr count,string value);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]
+    static extern IntPtr ReadText(IntPtr h,uint msg,IntPtr count,StringBuilder value);
+    public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
+        bool ready=false;
+        EnumChildWindows(parent,(h,p)=>{
+            int owner; GetWindowThreadProcessId(h,out owner);
+            if (owner!=pid || !IsWindowVisible(h)) return true;
+            var name=new StringBuilder(256); GetClassName(h,name,name.Capacity);
+            if (!name.ToString().StartsWith("WindowsForms10.EDIT.",StringComparison.OrdinalIgnoreCase)) return true;
+            var value=new StringBuilder(path.Length+2);
+            SetText(h,0x000c,IntPtr.Zero,path);
+            ReadText(h,0x000d,(IntPtr)value.Capacity,value);
+            ready=value.ToString()==path;
+            return !ready;
+        },IntPtr.Zero);
+        return ready;
+    }
     public static string Dimensions(IntPtr h) {
         Rect r;
         if (!GetWindowRect(h,out r) || !IsWindowVisible(h)) throw new InvalidOperationException("Window bounds unavailable");
@@ -121,11 +142,11 @@ if ($Action -eq 'share-first') {
 }
 if ($Action -eq 'capture') {
     if ($setupCapture) {
-        # Render a generic local choice for the release screenshot.
-        $editType = New-Object System.Windows.Automation.PropertyCondition (
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit)
-        $edit = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$editType)
-        $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('C:\\Apps\\StatusMonitor')
+        # Wait for the native edit control and verify its displayed value before capturing.
+        while (![ProductWindow]::SetSetupFolder($handle,$WindowPid,'C:\Apps\StatusMonitor')) {
+            if ([datetime]::UtcNow -ge $deadline) { throw 'Setup folder control did not become ready' }
+            Start-Sleep -Milliseconds 200
+        }
     }
     Add-Type @'
 using System;
