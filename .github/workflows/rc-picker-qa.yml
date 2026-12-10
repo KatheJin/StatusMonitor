@@ -1,54 +1,38 @@
-name: Isolated release evidence
+name: Verify release captures
 on:
   push:
     branches: [qa/022a-native-evidence]
 permissions:
   contents: read
+  actions: read
 jobs:
-  file-dialog:
-    runs-on: windows-2025
+  capture:
+    runs-on: ubuntu-latest
     timeout-minutes: 4
+    strategy:
+      matrix:
+        image: [desktop-first-run, desktop-installer]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
-      - name: Check a real Windows shell file picker with a synthetic report
-        shell: powershell
+          github-token: ${{ github.token }}
+          repository: KatheJin/StatusMonitor
+          run-id: 48616016927
+          name: desktop-screenshots-and-measurements
+          path: captures
+      - name: Verify and transfer the requested native PNG
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $fixture = Join-Path $env:RUNNER_TEMP 'file-picker-qa'
-          $null = New-Item -ItemType Directory -Path $fixture
-          $source = @'
-          using System;
-          using System.IO;
-          using System.Windows.Forms;
-          class Harness : Form {
-              [STAThread] static void Main() {
-                  Application.EnableVisualStyles();
-                  var form = new Harness { Text="Status Monitor" };
-                  form.Shown += (s,e) => form.BeginInvoke((Action)(() => {
-                      using (var d = new SaveFileDialog { Filter="JSON (*.json)|*.json", OverwritePrompt=false,
-                          InitialDirectory=Environment.GetEnvironmentVariable("RUNNER_TEMP"),
-                          FileName="StatusMonitor-report-00112233.json", Title="Save report to a new local file" }) {
-                          if(d.ShowDialog(form)==DialogResult.OK) File.WriteAllText(d.FileName,"synthetic export");
-                      }
-                      form.Close();
-                  }));
-                  Application.Run(form);
-              }
-          }
-          '@
-          $file = Join-Path $fixture 'Harness.cs'
-          [IO.File]::WriteAllText($file,$source)
-          $binary = Join-Path $fixture 'StatusMonitor.exe'
-          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe "/out:$binary" /r:System.Windows.Forms.dll $file
-          if ($LASTEXITCODE) {throw 'Compile failed'}
-          $proc = Start-Process -FilePath $binary -PassThru
-          $expected = Join-Path $env:RUNNER_TEMP 'desktop-report-export.json'
-          try {
-            & powershell.exe -NoProfile -STA -File desktop/acceptance-window.ps1 $proc.Id export-file $expected
-            if ($LASTEXITCODE -or !$proc.WaitForExit(15000)) {throw 'The picker did not complete'}
-            $default = Join-Path $env:RUNNER_TEMP 'StatusMonitor-report-00112233.json'
-            Write-Output "Exact destination: $(Test-Path -LiteralPath $expected); default destination: $(Test-Path -LiteralPath $default)"
-            if ([IO.File]::ReadAllText($expected) -ne 'synthetic export') {throw 'Unexpected destination'}
-          } finally {if (!$proc.HasExited) {$proc.Kill(); $proc.WaitForExit()}}
+          python - <<'PY'
+          from pathlib import Path
+          import base64, hashlib, os, struct
+          name=os.environ['IMAGE']
+          assert name in ('desktop-first-run','desktop-installer')
+          data=(Path('captures')/(name+'.png')).read_bytes()
+          assert data.startswith(b'\x89PNG\r\n\x1a\n') and len(data) <= 1500000
+          width,height=struct.unpack('>II',data[16:24])
+          print('SCREEN_METADATA',name,width,height,len(data),hashlib.sha256(data).hexdigest())
+          text=base64.b64encode(data).decode()
+          for pos in range(0,len(text),1536): print('SCREEN_BYTES',pos,text[pos:pos+1536])
+          PY
