@@ -41,7 +41,8 @@ jobs:
         with:
           python-version: '3.14.11'
       - name: Resolve exact Windows wheel hashes for the RC lock
-        run: python -m pip download --only-binary=:all: --no-deps -r source/desktop/requirements-win64.txt pywin32==312 -d wheels
+        run: |
+          python -m pip download --only-binary=:all: --no-deps -r source/desktop/requirements-win64.txt pywin32==312 -d wheels
       - shell: python
         run: |
           import hashlib, pathlib
