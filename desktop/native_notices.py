@@ -25,9 +25,10 @@ def notices(archive):
         path = PurePosixPath(member.name)
         if not member.isfile() or path.is_absolute() or ".." in path.parts:
             continue
-        if member.size > 1024 * 1024 or not re.fullmatch(
-                r"(licen[cs]e|copying|copyright|notice|third[-_]party)([.-][\w.-]+)?",
-                path.name, re.IGNORECASE):
+        in_license_dir = any(part.lower() in {"licenses", "licences"} for part in path.parts[1:-1])
+        if member.size > 1024 * 1024 or not (in_license_dir or re.fullmatch(
+                r"(licen[cs]e|copying|copyright|notice|authors|third[-_]party)([.-][\w.-]+)?",
+                path.name, re.IGNORECASE)):
             continue
         result["/".join(path.parts[1:])] = archive.extractfile(member).read()
     return result
@@ -87,4 +88,6 @@ def collect(destination, versions, openssl_versions):
                      "This is a conservative notice inventory, not a binary linkage claim.",
                      sources=sources, cargo_packages=records)
         output.writestr("inventory.json", json.dumps(index, indent=2))
+    print("Native source digests:", json.dumps(sources))
+    print("Native license expressions:", sorted({str(record["license"]) for record in records}))
     print("Native distribution notices:", len(crates), "locked crate versions; OpenSSL", sorted(set(openssl_versions)))

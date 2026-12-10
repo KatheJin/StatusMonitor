@@ -2,7 +2,7 @@
 
 ## Desktop distribution milestone
 
-Task 021B-2 delivered the compact workspace in PR #54. Task 021C adds an offline per-user setup, repair, transactional upgrade and desktop-only recovery. The Windows workflow exercises real installation on its disposable runner. Clean Windows 11 acceptance and a public licensing decision remain release gates. See [Windows desktop maintenance](windows-desktop.md#install-repair-or-remove-the-desktop-app).
+Task 022A qualifies the Windows 0.3.1 Beta candidate from PR #55. The owner selected MIT for project-owned work and unsigned distribution as a pre-release. The [release audit and publication checklist](release-candidate.md) identifies the artifacts, evidence classes, outstanding user trials and publication decision.
 
 **021B** covers the desktop workspace, OpenAI BYOK, VPN/proxy scopes, native saved-reference selection and report-granted stdio sharing. **021C** covers the installer, upgrade, uninstall, backup and recovery. See the [desktop runbook and acceptance boundaries](windows-desktop.md).
 

@@ -102,7 +102,7 @@ internal sealed partial class DesktopWindow
                     result=KeyDialog(lang,root,parts[3]=="forget"); break;
                 case "export":
                     if (!Regex.IsMatch(parts[4], @"\A[0-9a-f]{32}\z")) throw new ArgumentException();
-                    using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json",
+                    using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", OverwritePrompt=false,
                         FileName="StatusMonitor-report-" + parts[4].Substring(0,8) + ".json",
                         Title=Localized(lang,"Save report to a new local file","保存到新的本地文件","新しいローカルファイルに保存")}) {
                         result=new {cancelled=true};

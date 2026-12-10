@@ -58,6 +58,7 @@ export const desktopCopy: Record<string, [string, string, string]> = {
   state: ["完成状态", "実行状態", "Run status"],
   chooseMode: ["选择检测模式", "検査方法を選択", "Select a test mode"],
   scope: ["本次通信范围", "今回の通信範囲", "Request scope"],
+  unknownMode: ["检测模式未知", "検査方法は不明", "Unknown test mode"],
   loop: ["本机回环演示", "端末内のデモ", "Loopback demo"],
   gatewayMode: ["本地网关", "ローカルゲートウェイ", "Local gateway"],
   internet: ["默认网络路径", "既定のネットワーク経路", "Default internet path"],

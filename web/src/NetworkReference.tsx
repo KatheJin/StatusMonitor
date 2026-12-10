@@ -21,6 +21,7 @@ export const referenceWords: Record<string, [string, string, string]> = {
   selectedTrial: ["所选 Ticket 的检测结果", "選択したチケットの観測結果", "Observations for the selected ticket"],
   ticket_local: ["该票 Windows 端", "このチケットの Windows 側", "Windows on this ticket"],
   ticket_remote: ["该票 EC2 端", "このチケットの EC2 側", "EC2 on this ticket"],
+  archiveScope: ["已核对所选文件中的回执、请求和时间。AWS 实例身份未经独立核实。", "選択したファイルの記録・要求・時刻を照合しました。AWS インスタンスの身元は独立に確認していません。", "The saved receipt, request and times agree. The AWS instance identity has no independent verification."],
   historyPilot: ["历史 EC2 观测", "過去の EC2 観測", "Historical EC2 observation"],
   noArchive: ["尚未导入历史回执。", "過去の記録は読み込まれていません。", "No historical receipt imported."],
   importFailed: ["参考证据不可用，无法核验记录。", "参照記録を検証できないため表示できません。", "Reference evidence is unavailable or could not be verified."],
@@ -130,6 +131,7 @@ export function NetworkReference({t, tick, expanded}: {t: T; tick: number; expan
       <h3>{t("historyPilot")}</h3>
       {data.pilot.state === "history" ? <>
         <Seen row={data.pilot.remote} t={t}/>
+        <p>{t("archiveScope")}</p>
         <p>{t("missingLocal")} · {t("historicOnly")} {t("rootUnknown")}</p>
       </> : <p>{t(data.pilot.state === "unavailable" ? "importFailed" : "noArchive")}</p>}
       {data.study.state === "unavailable" && <p>{t("labCompare")} · {t("importFailed")}</p>}

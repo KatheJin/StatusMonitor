@@ -75,4 +75,4 @@ export const modeKey = (mode: string) =>
           ? "internet"
           : mode === "gateway"
             ? "gatewayMode"
-            : "loop";
+            : mode === "lab" ? "loop" : "unknownMode";
