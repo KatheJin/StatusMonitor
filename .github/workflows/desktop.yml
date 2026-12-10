@@ -51,6 +51,7 @@ jobs:
           }
           Write-Output "Runner WebView2: $version"
       - name: Launch the extracted native window with developer tools absent from PATH
+        id: native
         run: |
           $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -DestinationPath $dir
@@ -73,6 +74,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.native.outcome != 'skipped' }}
         with:
           name: desktop-screenshots-and-measurements
           path: ${{ runner.temp }}/evidence

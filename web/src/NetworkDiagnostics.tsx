@@ -201,7 +201,7 @@ type HistoryData = {
   desktop_public_used?: boolean;
 };
 type Metric = { value: number | null; unit: string; quality: string };
-type Sample = PathEvidence & {
+export type Sample = PathEvidence & {
   quality?: string;
   scope?: string;
   readings?: Record<string, Metric>;
@@ -274,6 +274,101 @@ async function request<T>(path: string, method = "GET", consent?: string): Promi
   });
   if (!res.ok) throw new Error("request");
   return res.json();
+}
+
+export function stageDetails(key: string, r: Sample, t: (key: string) => string) {
+  const metric = (m: Metric) => {
+    if (m.value == null) return t(m.quality);
+    if (m.unit === "B") return numeric(m.value / 2 ** 30, 2) + " GiB";
+    if (m.unit === "B/s" && m.value >= 1024)
+      return numeric(m.value / 1024, 1) + " KiB/s";
+    return numeric(m.value) + " " + m.unit;
+  };
+  if (key === "environment" || r.samples)
+    return <PathDetails stage={key} r={r} t={t} />;
+  if (key === "resources")
+    return (
+      <>
+        {!Object.keys(r.readings ?? {}).length && t(r.quality ?? "missing")}
+        {Object.entries(r.readings ?? {}).map(([k, m]) => (
+          <span key={k}>
+            {t(k)} <b>{metric(m)}</b>
+          </span>
+        ))}
+        {Object.entries(r.interfaces ?? {}).map(([nic, i]) => (
+          <span key={nic}>
+            {t("physical")} <code>{nic}</code> ·{" "}
+            {t("link_up")} {t(i.measurements.link_up?.quality !== "ok" ? "unknown"
+              : i.measurements.link_up.value === 1 ? "linkConnected"
+              : i.measurements.link_up.value === 0 ? "linkDisconnected" : "unknown")} ·{" "}
+            {["rx", "tx"]
+              .map(
+                (k) =>
+                  t(k) +
+                  " " +
+                  (i.measurements[k] ? metric(i.measurements[k]) : "—"),
+              )
+              .join(" / ")}
+          </span>
+        ))}
+      </>
+    );
+  if (key === "route")
+    return <>
+      {r.gateway ? <span>
+        {t("interface")} {r.interface_index} · {t("gateway")}{" "}
+        <b>{r.gateway}</b>
+      </span> : t(r.quality ?? "missing")}
+      {r.connection && <PathDetails stage="environment" r={{...r.connection, route:r}} t={t}/>}
+    </>;
+  if (key === "icmp" && r.scope === "vpn_no_echo") return <span>{t("vpn_no_echo")}</span>;
+  if (key === "icmp")
+    return (
+      <>
+        <span>
+          {t(r.scope ?? "gateway")} · {t("replies")}{" "}
+          <b>
+            {r.replies ?? "—"} / {r.attempts ?? "—"}
+          </b>
+        </span>
+        <span>
+          {t("loss")} {numeric(r.echo_loss_pct)} % · {t("rtt")}{" "}
+          {numeric(r.median_rtt_ms)} ms
+        </span>
+        {r.unreachable
+          ? t("icmp_unreachable")
+          : r.replies === 0
+            ? t("no_echo")
+            : t(r.quality ?? "missing")}
+      </>
+    );
+  if (key === "dns")
+    return Object.entries(r.targets ?? {}).map(([id, v]) => (
+      <span key={id}>
+        {t(id)} · {t(v.outcome)}{" "}
+        {v.resolved_ipv4 && <code>{v.resolved_ipv4} · </code>}
+        {v.elapsed_ms != null && numeric(v.elapsed_ms) + " ms"}
+      </span>
+    ));
+  return (
+    <>
+      <span>
+        {t(r.target ?? key)} ·{" "}
+        <b>
+          {t(r.outcome ?? "missing")} {r.status ?? ""}
+        </b>
+      </span>
+      {r.route_check && <span>{t("routeBeforeHead")} · <code>{r.route_check.resolved_ipv4}</code>
+        {" · "}{t("interface")} {r.route_check.selected_index ?? "—"} · {t(r.route_check.result)} · {r.route_check.checked_utc}</span>}
+      {([["peerPin", r.peer_matches_pin], ["sourceBind", r.source_matches_bind]] as const).map(([label, match]) =>
+        match !== undefined && <span key={label}>{t(label)} · {t(match === null ? "unknownStage" : match ? "matches" : "differs")}</span>)}
+      {Object.entries(r.timings ?? {}).map(([k, v]) => (
+        <span key={k}>
+          {t(k)} <b>{numeric(v)} ms</b>
+        </span>
+      ))}
+    </>
+  );
 }
 
 export function NetworkDiagnostics({
@@ -409,100 +504,6 @@ export function NetworkDiagnostics({
       : code === "insufficient" || code === "vpn_withheld"
         ? "advice_missing"
         : "advice_path";
-  const metric = (m: Metric) => {
-    if (m.value == null) return t(m.quality);
-    if (m.unit === "B") return numeric(m.value / 2 ** 30, 2) + " GiB";
-    if (m.unit === "B/s" && m.value >= 1024)
-      return numeric(m.value / 1024, 1) + " KiB/s";
-    return numeric(m.value) + " " + m.unit;
-  };
-  function detail(key: string, r: Sample) {
-    if (key === "environment" || r.samples)
-      return <PathDetails stage={key} r={r} t={t} />;
-    if (key === "resources")
-      return (
-        <>
-          {!Object.keys(r.readings ?? {}).length && t(r.quality ?? "missing")}
-          {Object.entries(r.readings ?? {}).map(([k, m]) => (
-            <span key={k}>
-              {t(k)} <b>{metric(m)}</b>
-            </span>
-          ))}
-          {Object.entries(r.interfaces ?? {}).map(([nic, i]) => (
-            <span key={nic}>
-              {t("physical")} <code>{nic}</code> ·{" "}
-              {t("link_up")} {t(i.measurements.link_up?.quality !== "ok" ? "unknown"
-                : i.measurements.link_up.value === 1 ? "linkConnected"
-                : i.measurements.link_up.value === 0 ? "linkDisconnected" : "unknown")} ·{" "}
-              {["rx", "tx"]
-                .map(
-                  (k) =>
-                    t(k) +
-                    " " +
-                    (i.measurements[k] ? metric(i.measurements[k]) : "—"),
-                )
-                .join(" / ")}
-            </span>
-          ))}
-        </>
-      );
-    if (key === "route")
-      return <>
-        {r.gateway ? <span>
-          {t("interface")} {r.interface_index} · {t("gateway")}{" "}
-          <b>{r.gateway}</b>
-        </span> : t(r.quality ?? "missing")}
-        {r.connection && <PathDetails stage="environment" r={{...r.connection, route:r}} t={t}/>}
-      </>;
-    if (key === "icmp" && r.scope === "vpn_no_echo") return <span>{t("vpn_no_echo")}</span>;
-    if (key === "icmp")
-      return (
-        <>
-          <span>
-            {t(r.scope ?? "gateway")} · {t("replies")}{" "}
-            <b>
-              {r.replies ?? "—"} / {r.attempts ?? "—"}
-            </b>
-          </span>
-          <span>
-            {t("loss")} {numeric(r.echo_loss_pct)} % · {t("rtt")}{" "}
-            {numeric(r.median_rtt_ms)} ms
-          </span>
-          {r.unreachable
-            ? t("icmp_unreachable")
-            : r.replies === 0
-              ? t("no_echo")
-              : t(r.quality ?? "missing")}
-        </>
-      );
-    if (key === "dns")
-      return Object.entries(r.targets ?? {}).map(([id, v]) => (
-        <span key={id}>
-          {t(id)} · {t(v.outcome)}{" "}
-          {v.resolved_ipv4 && <code>{v.resolved_ipv4} · </code>}
-          {v.elapsed_ms != null && numeric(v.elapsed_ms) + " ms"}
-        </span>
-      ));
-    return (
-      <>
-        <span>
-          {t(r.target ?? key)} ·{" "}
-          <b>
-            {t(r.outcome ?? "missing")} {r.status ?? ""}
-          </b>
-        </span>
-        {r.route_check && <span>{t("routeBeforeHead")} · <code>{r.route_check.resolved_ipv4}</code>
-          {" · "}{t("interface")} {r.route_check.selected_index ?? "—"} · {t(r.route_check.result)} · {r.route_check.checked_utc}</span>}
-        {([["peerPin", r.peer_matches_pin], ["sourceBind", r.source_matches_bind]] as const).map(([label, match]) =>
-          match !== undefined && <span key={label}>{t(label)} · {t(match === null ? "unknownStage" : match ? "matches" : "differs")}</span>)}
-        {Object.entries(r.timings ?? {}).map(([k, v]) => (
-          <span key={k}>
-            {t(k)} <b>{numeric(v)} ms</b>
-          </span>
-        ))}
-      </>
-    );
-  }
   return (
     <section className="net-console">
       <div className="net-launch">
@@ -657,7 +658,7 @@ export function NetworkDiagnostics({
                       <summary><b>{t(k === "route" && e[k]?.connection ? "routeEnvironment" : k)}</b><span>{t(state)} {e[k]?.status}</span></summary>
                       <div className="net-values">
                         {e[k]
-                          ? detail(k, e[k])
+                          ? stageDetails(k, e[k], t)
                           : t(run.state === "running" ? "pending" : "missing")}
                       </div>
                     </details>

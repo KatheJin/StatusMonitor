@@ -27,7 +27,8 @@ internal sealed partial class DesktopWindow : Form
     readonly bool simulate;
     readonly Job engineJob = new Job();
     Process engine;
-    bool closing;
+    bool closing, closeReady;
+    TaskCompletionSource<bool> browserStopped;
     Uri origin;
     string reason = "data_directory";
 
@@ -52,7 +53,18 @@ internal sealed partial class DesktopWindow : Form
         status.Text = Words("Opening local diagnostics…", "正在打开本地诊断…", "ローカル診断を開いています…");
         Controls.Add(browser); Controls.Add(status);
         Shown += async delegate { await Open(); };
-        FormClosing += delegate { closing = true; };
+        FormClosing += async (sender, e) => {
+            if (closeReady || browserStopped == null) { closing = true; return; }
+            e.Cancel = true;
+            if (closing) return;
+            closing = true;
+            Hide();
+            browser.Dispose();
+            // Keep the UI message loop alive while the dedicated WebView environment releases its children.
+            await Task.WhenAny(browserStopped.Task, Task.Delay(4500));
+            closeReady = true;
+            BeginInvoke((Action)Close);
+        };
     }
 
     static void CheckLocalDirectory(string dir)
@@ -165,11 +177,14 @@ internal sealed partial class DesktopWindow : Form
             origin = new Uri("http://127.0.0.1:" + port + "/");
             if (closing) return;
             var options = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-sync --no-first-run");
+            options.ExclusiveUserDataFolderAccess = true;
             reason = "webview_runtime";
             CoreWebView2Environment.SetLoaderDllFolderPath(install);
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "WebView"), options);
             await browser.EnsureCoreWebView2Async(env);
             if (closing) return;
+            browserStopped = new TaskCompletionSource<bool>();
+            env.BrowserProcessExited += (s, e) => browserStopped.TrySetResult(true);
             var core = browser.CoreWebView2;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;

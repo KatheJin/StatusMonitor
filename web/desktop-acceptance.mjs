@@ -23,14 +23,14 @@ const shell = script => {
   return p.stdout.trim();
 };
 const inventory = pid => JSON.parse(shell(
-  "$all=@(Get-CimInstance Win32_Process); $ids=@("+pid+"); do { $more=@($all | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object ProcessId); $ids+=$more } while($more.Count); ConvertTo-Json -Compress -InputObject @($all | Where-Object ProcessId -in $ids | Select-Object ProcessId,Name,WorkingSetSize,UserModeTime,KernelModeTime)"
+  "$all=@(Get-CimInstance Win32_Process); $ids=@("+pid+"); do { $more=@($all | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object ProcessId); $ids+=$more } while($more.Count); ConvertTo-Json -Compress -InputObject @($all | Where-Object ProcessId -in $ids | Select-Object ProcessId,Name,@{n='Born';e={$_.CreationDate.ToUniversalTime().Ticks.ToString()}},WorkingSetSize,UserModeTime,KernelModeTime)"
 ));
 const bytes = rows => rows.reduce((sum,r)=>sum+Number(r.WorkingSetSize),0);
 const clock = () => performance.now();
 const sentinel = net.createServer(sock=>sock.end("operator-port-fixture"));
 await new Promise((resolve,reject)=>sentinel.once("error",reject).listen(8766,"127.0.0.1",resolve));
 const clean = {};
-for (const k of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA","APPDATA","ProgramFiles","ProgramFiles(x86)","ProgramW6432","SystemDrive","ComSpec","PSExecutionPolicyPreference"])
+for (const k of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA","APPDATA","ProgramFiles","ProgramFiles(x86)","ProgramW6432","SystemDrive","ComSpec","PSExecutionPolicyPreference","CI","GITHUB_ACTIONS"])
   if (process.env[k]) clean[k] = process.env[k];
 clean.PATH = path.join(process.env.SystemRoot,"System32");
 const measures = {};
@@ -102,7 +102,13 @@ async function close(abrupt = false) {
   if (abrupt) child.kill();
   else assert.equal(shell("(Get-Process -Id "+child.pid+").CloseMainWindow()"),"True");
   await Promise.race([done,delay(10000,undefined,{ref:false}).then(()=>{throw Error("Window did not exit")})]);
-  await expect.poll(()=>shell("@(Get-Process -Id "+tracked.map(r=>r.ProcessId).join(",")+" -ErrorAction SilentlyContinue).Count"),{timeout:15000}).toBe("0");
+  const identities = new Set(tracked.map(row => row.ProcessId + "/" + row.Born));
+  const filter = tracked.map(row => "ProcessId=" + Number(row.ProcessId)).join(" OR ");
+  await expect.poll(() => {
+    const live = JSON.parse(shell("ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter '" + filter +
+      "' | Select-Object ProcessId,Name,@{n='Born';e={$_.CreationDate.ToUniversalTime().Ticks.ToString()}})"));
+    return live.filter(row => identities.has(row.ProcessId + "/" + row.Born)).map(row => row.Name);
+  }, {timeout:15000, message:"Every tracked application process must exit"}).toEqual([]);
   child=undefined;
 }
 try {
@@ -135,6 +141,7 @@ try {
   nativeAction("invoke","Choose a test");
   nativeAction("invoke","Start test");
   nativeAction("wait","Review guidance");
+  nativeAction("focus","Test result");
   nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
   for(const [name,file] of [["History","history"],["Overview","overview"],["Independent reference","reference"],["Settings","settings"]]) {
     nativeAction("invoke",name);nativeAction("capture",path.join(evidence,"desktop-"+file+".png"));

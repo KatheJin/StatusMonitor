@@ -1,11 +1,12 @@
 import type { Assessment } from "./NetworkAssessment";
+import type { Sample } from "./NetworkDiagnostics";
 import type { Lang } from "./i18n";
 
 export type Row = { id: string; profile: string; state: string; started: string; outcome?: string | null };
 export type Report = Row & {
   assessment?: Assessment;
   stages: string[];
-  evidence: Record<string, Record<string, unknown>>;
+  evidence: Record<string, Sample>;
 };
 export type History = {
   items: Row[];

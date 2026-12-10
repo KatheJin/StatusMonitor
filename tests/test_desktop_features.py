@@ -40,6 +40,47 @@ def test_desktop_passes_only_approved_path_to_worker(tmp_path, mode, expected, a
         runs.pool.shutdown()
 
 
+def test_desktop_loopback_proxy_mode_measures_each_selected_path(tmp_path, monkeypatch):
+    from reporting import active_network, proxy_paths
+
+    monkeypatch.setattr(proxy_paths, "environment", lambda: {})
+    monkeypatch.setattr(active_network, "resolve_a", lambda *_: pytest.fail("Unexpected OS lookup"))
+    runs = DesktopRuns(tmp_path / "network.db")
+    try:
+        runs.setup()
+        key = runs.start("lab-proxy")
+    finally:
+        runs.pool.shutdown(wait=True)
+    report = runs.report(key)
+    assert report["state"] == "completed"
+    assert report["assessment"]["root_cause"] == "unknown"
+    for kind in ("system", "http", "socks5h"):
+        sample, = report["evidence"][kind]["samples"]
+        assert (sample["zone"], sample["status"]) == ("loopback", 200)
+        if kind != "system":
+            assert sample["proxy_peer"] and sample["dns"]["outcome"] == "delegated"
+    assert not runs.history()["desktop_public_used"]
+
+
+def test_evicted_report_no_longer_authorizes_mcp(tmp_path):
+    runs = DesktopRuns(tmp_path / "network.db")
+    key = "d" * 32
+    try:
+        runs.setup()
+        with runs.db() as db:
+            db.execute("INSERT INTO runs VALUES (?, 'lab','synthetic','2026-01-01T00:00:00Z',0,'completed','{}')", (key,))
+        grant_reports(runs, [key])
+        reader = DesktopShare(tmp_path)
+        assert reader.grants() == (key,)
+        with runs.db() as db:
+            db.execute("DELETE FROM runs WHERE id=?", (key,))
+        assert reader.grants() == ()
+        with pytest.raises(ReadError, match="sharing_disabled"):
+            reader.read("list_network_runs", {}, Event(), monotonic() + 3)
+    finally:
+        runs.pool.shutdown()
+
+
 def test_revoking_existing_mcp_reader_works_without_restarting(tmp_path):
     runs=DesktopRuns(tmp_path/"network.db")
     ids = ["a"*32,"b"*32]

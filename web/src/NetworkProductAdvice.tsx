@@ -6,6 +6,7 @@ const strings:Record<string,[string,string,string]> = {
   title:["用自己的 OpenAI 密钥分析","自分の OpenAI キーで分析","Analyze with your OpenAI key"],
   desktopTitle:["AI 请求预览","AI リクエストのプレビュー","AI request preview"],
   desktopIntro:["先查看发送内容与费用估算，再决定是否授权一次。","送信内容と概算費用を確認してから、1回の送信を許可できます。","Review the exact payload and estimated cost before approving one request."],
+  desktopUnavailable:["此设备的 AI 调用台账暂不可用。仍可查看请求预览和本地排障建议。","この端末の AI 呼び出し記録を利用できません。プレビューとローカルの確認手順は引き続き利用できます。","The desktop AI journal is unavailable. Request previews and local guidance are still available."],
   desktopSetup:["请在设置中配置 OpenAI 密钥。","設定で OpenAI キーを登録してください。","Configure your OpenAI key in Settings."],
   intro:["可选。模型只为本次检测选择排查步骤，测量结果和本地诊断始终可用。","任意です。モデルは今回の確認手順を選びます。測定結果とローカル診断はいつでも利用できます。","Optional. The model selects checks for this run. Measurements and local guidance remain available."],
   preview:["预览单次请求","1 回分の送信内容を確認","Preview one request"],
@@ -101,7 +102,7 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false}:{id:strin
       <dl><dt>{t("target")}</dt><dd>{p.destination}</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd>
       <dt>{t("limits")}</dt><dd>{p.max_output_tokens} · {p.timeout_seconds} s · {p.retries}</dd></dl>
       <details><summary>{t("payload")} · {p.bytes} B</summary><pre>{data.wire}</pre><code>SHA-256 · {data.body_sha256}</code></details>
-      {!data.enabled ? !desktop && <p>{t("disabled")}</p> : !data.configured && <p>{desktop?t("desktopSetup"): <>{t("setup")} <code>python -m dashboard.network_sender configure</code></>}</p>}
+      {!data.enabled ? <p>{t(desktop?"desktopUnavailable":"disabled")}</p> : !data.configured && <p>{desktop?t("desktopSetup"): <>{t("setup")} <code>python -m dashboard.network_sender configure</code></>}</p>}
       {!s && data.configured && <div><label><input type="checkbox" checked={agree} disabled={busy} onChange={e=>setAgree(e.target.checked)}/> {t("consent")}</label>
         <button disabled={!agree||busy} onClick={()=>read(true)}>{t("send")}</button></div>}</>}
       {s && <article aria-live="polite"><h4>{t("outcome")} · {t(s.status)}</h4>

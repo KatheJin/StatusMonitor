@@ -21,7 +21,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { languages, tr, type Lang } from "./i18n";
-import { networkWords } from "./NetworkDiagnostics";
+import { networkWords, stageDetails } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
@@ -517,23 +517,25 @@ export function DesktopApp() {
                   <summary>
                     {t("stagesTitle")} · {Object.keys(chosenRun.evidence).length}/{chosenRun.stages.length}
                   </summary>
-                  {chosenRun.stages.map((key) => (
-                    <div className="stage" key={key}>
-                      <span>{t(key)}</span>
-                      <span>
-                        {chosenRun.evidence[key]
-                          ? t(
-                              String(
-                                chosenRun.evidence[key].outcome ??
-                                  chosenRun.evidence[key].quality ??
-                                  "completeStage",
-                              ),
-                            )
-                          : t(chosenRun.state === "running" ? "pending" : "missing")}{" "}
-                        {String(chosenRun.evidence[key]?.status ?? "")}
-                      </span>
-                    </div>
-                  ))}
+                  {chosenRun.stages.map((key) => {
+                    const measurement = chosenRun.evidence[key];
+                    return (
+                      <div className="stage" key={key}>
+                        <b>{t(key)}</b>
+                        <div className="stage-values">
+                          {!measurement
+                            ? t(chosenRun.state === "running" ? "pending" : "missing")
+                            : key === "summary"
+                              ? t(
+                                  measurement.code === "both_responded" && chosenRun.profile === "lab"
+                                    ? "both_local"
+                                    : (measurement.code ?? "insufficient"),
+                                )
+                              : stageDetails(key, measurement, t)}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </details>
                 <details>
                   <summary>{t("technical")}</summary>

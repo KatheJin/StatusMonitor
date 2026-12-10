@@ -3,11 +3,13 @@ from contextlib import closing
 import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
+from time import monotonic
 
 from dashboard.network_product import Product, ProductJournal
-from dashboard.network_share import MAX_RUNS, RUN_ID, ReadError, SharedHistory
+from dashboard.network_share import MAX_RUNS, ROW_BYTES, RUN_ID, SECONDS, ReadError, SharedHistory
 from reporting.active_network import check_vpn_profile
 from reporting.proxy_paths import Policy, proxy_endpoint
 
@@ -72,17 +74,24 @@ class DesktopShare(SharedHistory):
     def __init__(self, directory):
         self.file = Path(directory) / "network.db"
 
-    def grants(self):
+    def grants(self, stop=None, deadline=None):
+        deadline = monotonic() + SECONDS if deadline is None else deadline
         with closing(self.database()) as db:
+            db.set_progress_handler(lambda: monotonic() >= deadline or (stop is not None and stop.is_set()), 100)
+            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, ROW_BYTES)
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA trusted_schema=OFF")
-            return tuple(row[0] for row in db.execute("SELECT id FROM desktop_shares ORDER BY id LIMIT 9"))
+            kinds = {r[1]: r[2] for r in db.execute("PRAGMA main.table_list") if r[1] in ("desktop_shares", "runs")}
+            if kinds != {"desktop_shares": "table", "runs": "table"} or db.execute("PRAGMA user_version").fetchone()[0] != 1:
+                raise ReadError("archive_unavailable")
+            # Evicted reports cease to authorize an SDK client even while the window is open.
+            return tuple(row[0] for row in db.execute("SELECT id FROM desktop_shares INNER JOIN runs USING(id) ORDER BY id LIMIT 9"))
 
     def read(self, name, args, stop, deadline):
-        ids = self.grants()
+        ids = self.grants(stop, deadline)
         if not ids:
             raise ReadError("sharing_disabled")
         result = SharedHistory(self.file.parent, ids).read(name, args, stop, deadline)
-        if ids != self.grants():
+        if ids != self.grants(stop, deadline):
             raise ReadError("sharing_changed")
         return result

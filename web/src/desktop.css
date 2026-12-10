@@ -638,3 +638,9 @@ article {
   justify-content: space-between;
   margin-bottom: 12px;
 }
+
+.stage-values {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
