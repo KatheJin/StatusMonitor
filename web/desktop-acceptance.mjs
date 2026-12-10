@@ -69,8 +69,8 @@ async function credential(operation, button) {
     assert.equal(check.status,0);
   }
 }
-function launch() {
-  child = spawn(exe, ["--simulate-ai"], {cwd:path.dirname(exe),env:clean,stdio:["ignore","ignore","inherit"]});
+function launch(simulation = false) {
+  child = spawn(exe, simulation ? ["--simulate-ai"] : [], {cwd:path.dirname(exe),env:clean,stdio:["ignore","ignore","inherit"]});
 }
 async function openBrowserReport() {
   // Separate test client of the real packaged engine, using only the closed, disposable Alpha store.
@@ -250,7 +250,7 @@ try {
   const ended=once(testEngine,"exit",{signal:AbortSignal.timeout(10000)});
   testEngine.stdin.end();
   assert.equal((await ended)[0],0); testEngine=undefined;
-  launch();
+  launch(true);
   nativeAction("wait","Open report");
   nativeAction("invoke","Troubleshooting");
   nativeAction("invoke","Preview one request");
@@ -275,7 +275,13 @@ try {
   nativeAction("invoke","Stop sharing");
   await expect.poll(()=>{
     const reader=new DatabaseSync(historyFile,{readOnly:true});
-    try{return reader.prepare("SELECT count(*) AS n FROM desktop_shares").get().n;}finally{reader.close();}
+    try {
+      reader.exec("PRAGMA busy_timeout=750");
+      return reader.prepare("SELECT count(*) AS n FROM desktop_shares").get().n;
+    } catch (error) {
+      if ([5,6].includes(error.errcode & 255)) return "write in progress";
+      throw error;
+    } finally { reader.close(); }
   }).toBe(0);
   mcpClient.stdin.end("revoked\n");
   assert.equal((await channel.next()).value,"REVOKED");
@@ -285,6 +291,9 @@ try {
   nativeAction("narrow","");nativeAction("invoke","Overview");nativeAction("capture",path.join(evidence,"desktop-compact.png"));
   nativeAction("restore","");
   await close();
+  const liveLedger = new DatabaseSync(path.join(base,"AI","runs.db"),{readOnly:true});
+  try { assert.equal(liveLedger.prepare("SELECT count(*) AS n FROM runs").get().n,0); }
+  finally { liveLedger.close(); }
   assert.ok(sentinel.listening);
   assert.deepEqual(await developerHistory(),before8770);
   measures.coexisting_lab_port = 8770;
