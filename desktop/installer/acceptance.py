@@ -17,6 +17,8 @@ def run():
         raise RuntimeError("Disposable GitHub-hosted Windows runner required")
     version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
     temp = Path(os.environ["RUNNER_TEMP"])
+    from verify import verify
+    verify(temp / "distribution", subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
     exe = temp / "distribution/StatusMonitor-Setup-x64.exe"
     old = temp / "msi-fixtures/old.exe"
     broken = temp / "msi-fixtures/interrupted.exe"

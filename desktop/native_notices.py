@@ -62,6 +62,9 @@ def crate_record(item):
         files = notices(archive)
         custom = meta.get("license-file")
         if custom and custom not in files:
+            path = PurePosixPath(custom)
+            if path.is_absolute() or ".." in path.parts or chr(92) in custom:
+                raise ValueError("Invalid native notice path in " + prefix)
             files[custom] = archive.extractfile(prefix + "/" + custom).read()
         if not files:
             files = repository_notices(archive, prefix, meta)
@@ -99,7 +102,7 @@ def collect(destination, versions, openssl_versions):
                 for path, data in files.items():
                     output.writestr(f"crates/{record['name']}-{record['version']}/{path}", data)
         for version in sorted(set(openssl_versions)):
-            if not re.fullmatch(r"3\.\d+\.\d+", version):
+            if not re.fullmatch(r"[34]\.\d+\.\d+", version):
                 raise ValueError("Review OpenSSL version " + version)
             url = f"https://raw.githubusercontent.com/openssl/openssl/openssl-{version}/LICENSE.txt"
             data = read(url)

@@ -291,7 +291,11 @@ try {
   nativeAction("capture",path.join(evidence,"desktop-ai-settings.png"));
   await credential("save","Configure key");
   await credential("replace","Replace key");
+  // A crash between encryption and replacement can leave two encrypted copies of the dummy key.
+  const stagedKey = path.join(base, "Credentials", "openai.new");
+  await fs.copyFile(path.join(base, "Credentials", "openai.dpapi"), stagedKey);
   await credential("forget","Remove key");
+  await assert.rejects(fs.access(stagedKey), {code:"ENOENT"});
   nativeAction("share-first","");
   nativeAction("invoke","Save sharing scope");
   nativeAction("wait","Stop sharing");
