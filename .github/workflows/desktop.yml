@@ -8,7 +8,7 @@ permissions:
 jobs:
   windows-desktop:
     runs-on: windows-2025
-    timeout-minutes: 18
+    timeout-minutes: 36
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,6 +56,17 @@ jobs:
           $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -DestinationPath $dir
           node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
+      - name: Build offline installer, portable distribution and isolated upgrade fixtures
+        run: python desktop/installer/build.py "$env:RUNNER_TEMP/portable" "$env:RUNNER_TEMP/distribution" --fixtures "$env:RUNNER_TEMP/msi-fixtures"
+      - name: Exercise Windows Installer transactions and recovery on the disposable runner
+        run: python desktop/installer/acceptance.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StatusMonitor-Windows-distribution
+          path: ${{ runner.temp }}/distribution/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: StatusMonitor-open-after-extract

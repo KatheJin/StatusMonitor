@@ -611,6 +611,7 @@ export function DesktopApp() {
                 <NetworkProductAdvice
                   key={chosenRun.id + "product"}
                   desktop
+                  readOnly={chosenRun.restored}
                   id={chosenRun.id}
                   lang={lang}
                   translate={t}

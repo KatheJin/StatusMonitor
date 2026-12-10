@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import sys
+from desktop.activity import active
 import httpx
 from dashboard.network_key import load
 from dashboard.network_product import ProductJournal, SavedHistory
@@ -18,15 +19,24 @@ def fixture(request):
                    "content":[{"type":"output_text","text":json.dumps({"plan":["P1"]})}]}]})
 
 
+class DispatchHistory(SavedHistory):
+    def report(self, key):
+        with self.db() as db:
+            if db.execute("SELECT 1 FROM desktop_restored WHERE id=?", (key,)).fetchone():
+                raise ValueError("Restored report is read-only")
+        return super().report(key)
+
+
 def main(args):
     if len(args) != 2 or args[0] not in ("mock","openai") or os.name != "nt":
         return 2
     mock = args[0] == "mock"
     journal = ProductJournal(root()/("Simulation" if mock else "AI"))
-    asyncio.run(consume(journal, SavedHistory(root()/"History"), args[1], lambda: load(root()/"Credentials"),
+    asyncio.run(consume(journal, DispatchHistory(root()/"History"), args[1], lambda: load(root()/"Credentials"),
                         transport=httpx.MockTransport(fixture) if mock else None))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    with active():
+        sys.exit(main(sys.argv[1:]))

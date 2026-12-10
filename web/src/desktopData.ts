@@ -5,6 +5,7 @@ import type { Lang } from "./i18n";
 export type Row = { id: string; profile: string; state: string; started: string; outcome?: string | null };
 export type Report = Row & {
   assessment?: Assessment;
+  restored?: boolean;
   stages: string[];
   evidence: Record<string, Sample>;
 };

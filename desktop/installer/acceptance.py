@@ -1,0 +1,198 @@
+"""Exercise actual setup and MSI transactions only inside a disposable hosted Windows runner."""
+import ctypes
+from ctypes import wintypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+import winreg
+
+
+def run():
+    if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise RuntimeError("Disposable GitHub-hosted Windows runner required")
+    temp = Path(os.environ["RUNNER_TEMP"])
+    exe = temp / "distribution/StatusMonitor-Setup-x64.exe"
+    old = temp / "msi-fixtures/old.exe"
+    broken = temp / "msi-fixtures/interrupted.exe"
+    dest = temp / "Installed 日本語 桌面"
+    desktop = Path(os.environ["LOCALAPPDATA"]) / "StatusMonitor Desktop Alpha"
+    hist = desktop / "History/network.db"
+    ai = desktop / "AI/runs.db"
+    backup = temp / "history.smbackup"
+    evidence = temp / "evidence"
+    results = []
+    arp = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\StatusMonitorDesktop"
+    def registered():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, arp) as key:
+                return winreg.QueryValueEx(key, "DisplayVersion")[0]
+        except FileNotFoundError:
+            return None
+    def sql(path, statement, args=()):
+        db = sqlite3.connect(path, timeout=3)
+        try:
+            with db:
+                return db.execute(statement, args).fetchall()
+        finally:
+            db.close()
+    def record(name):
+        results.append(name)
+        (evidence / "installation.json").write_text(json.dumps(results, indent=2))
+        print("INSTALLATION PASS " + name, flush=True)
+    def batch(image, *args, expected=0):
+        result = subprocess.run([image, "--batch", *args], capture_output=True, text=True, timeout=180)
+        if result.returncode != expected:
+            raise AssertionError(f"{image.name} {args[0]} returned {result.returncode} {result.stderr[-300:]}")
+    def ui(child, action, text):
+        subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File", "desktop/acceptance-window.ps1",
+                        str(child.pid), action, str(text)], check=True, timeout=115)
+    def close(child):
+        subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                        f"if (!(Get-Process -Id {child.pid}).CloseMainWindow()) {{exit 1}}"], check=True)
+        assert child.wait(timeout=20) == 0
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    from ctypes import windll
+    buf = ctypes.create_unicode_buffer(260)
+    def shell_folder(csidl):
+        assert windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf) == 0
+        return Path(buf.value)
+    start = shell_folder(2) / "Status Monitor.lnk"
+    shortcut = shell_folder(16) / "Status Monitor.lnk"
+    assert not dest.exists() and registered() is None and not backup.exists()
+    assert hist.is_file() and ai.is_file() and not start.exists() and not shortcut.exists()
+    previous = sql(hist, "SELECT id FROM runs ORDER BY id")
+    assert previous and not sql(ai, "SELECT ticket FROM runs")
+    sibling = temp / "coexist-8770/network.db"
+    boundary = digest(sibling)
+    popup = subprocess.Popen([exe])
+    try:
+        ui(popup, "capture", evidence / "desktop-installer.png")
+    finally:
+        close(popup)
+    batch(old, "install", dest, "desktop")
+    assert registered() == "0.2.99" and start.is_file() and shortcut.is_file()
+    assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
+    record("Per-user first install, start/desktop shortcuts and portable history continuity")
+
+    app = dest / "StatusMonitor.exe"
+    child = subprocess.Popen([app])
+    try:
+        ui(child, "wait", "Open report")
+        batch(exe, "install", dest, "desktop", expected=23)
+        ui(child, "invoke", "Choose a test")
+        ui(child, "invoke", "Start test")
+        ui(child, "wait", "Review guidance")
+    finally:
+        close(child)
+    assert len(sql(hist, "SELECT id FROM runs WHERE profile='lab' AND state='completed'")) >= 2
+    record("Installed window completed a loopback run and blocked a simultaneous upgrade")
+    batch(exe, "backup", backup)
+    saved = json.loads(backup.read_bytes())
+    assert saved["accounting"] and set(saved) == {"format","language","runs","accounting","content_sha256"}
+    sentinel = "d" * 64
+    sql(ai, "INSERT INTO runs VALUES(?,1,'uncertain','{}',1,NULL)", (sentinel,))
+    before_ai = sql(ai, "SELECT * FROM runs")
+    # Exercise the very same free-space guard with the actual volume and an impossible requirement.
+    pressure = subprocess.run([broken, "--check-space", dest], capture_output=True, timeout=30)
+    assert pressure.returncode == 20, f"Expected the space guard, received {pressure.returncode}"
+    sql(hist, "PRAGMA user_version=99")
+    try:
+        batch(exe, "install", dest, "desktop", expected=21)
+        assert registered() == "0.2.99"
+    finally:
+        sql(hist, "PRAGMA user_version=1")
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    api.CreateFileW.argtypes=(wintypes.LPCWSTR,wintypes.DWORD,wintypes.DWORD,wintypes.LPVOID,wintypes.DWORD,wintypes.DWORD,wintypes.HANDLE)
+    api.CreateFileW.restype=wintypes.HANDLE
+    api.CloseHandle.argtypes=(wintypes.HANDLE,)
+    lock = api.CreateFileW(str(dest/"application/desktop/features.py"), 0x80000000, 0, None, 3, 0, None)
+    assert lock != wintypes.HANDLE(-1).value
+    try:
+        batch(exe, "install", dest, "desktop", expected=24)
+    finally:
+        api.CloseHandle(lock)
+    record("Insufficient space, incompatible schema and in-use file rejected before upgrade")
+    shared = saved["runs"][0][0]
+    sql(hist, "INSERT INTO desktop_shares VALUES(?)", (shared,))
+    client = subprocess.Popen([dest / "runtime/python.exe", "-I", "-B", str(Path("desktop/acceptance-mcp.py").resolve())],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert client.stdout.readline().strip() == "SHARED"
+        batch(exe, "install", dest, "desktop", expected=23)
+        sql(hist, "DELETE FROM desktop_shares")
+        reply, _ = client.communicate("revoked\n", timeout=30)
+        assert reply.strip() == "REVOKED" and client.returncode == 0
+    finally:
+        if client.poll() is None:
+            client.terminate()
+            client.wait(timeout=10)
+    record("Connected read-only MCP session blocks changes and releases guard on disconnect")
+
+    prior = digest(dest / "StatusMonitorMaintenance.exe")
+    batch(broken, "install", dest, "desktop", expected=40)
+    raw = (temp / "rollback.log").read_bytes()
+    log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
+    assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
+    assert registered() == "0.2.99" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert sql(ai, "SELECT * FROM runs") == before_ai
+    record("Deferred MSI failure rolled back the old product, files and registration")
+    batch(exe, "install", dest, "desktop")
+    assert registered() == "0.3.0" and digest(dest / "StatusMonitorMaintenance.exe") != prior
+    record("Upgrade committed and the installed maintenance executable changed version")
+    batch(old, "install", dest, "desktop", expected=25)
+    expected = digest(dest / "README.md")
+    (dest / "README.md").write_text("disposable damaged file")
+    batch(exe, "install", dest, "desktop")
+    assert digest(dest / "README.md") == expected
+    assert shortcut.is_file() and sql(ai, "SELECT * FROM runs") == before_ai
+    record("Major upgrade, downgrade rejection and same-version file repair")
+    child = subprocess.Popen([app])
+    try:
+        ui(child, "wait", "Open report")
+    finally:
+        close(child)
+
+    key = saved["runs"][0][0]
+    sql(hist, "DELETE FROM runs WHERE id=?", (key,))
+    sql(hist, "INSERT OR REPLACE INTO desktop_shares VALUES(?)", (saved["runs"][-1][0],))
+    alternate = temp / "invalid.smbackup"
+    alternate.write_text('{"format":"unknown"}')
+    batch(exe, "restore", alternate, expected=28)
+    assert sql(hist, "SELECT id FROM desktop_shares")
+    batch(exe, "restore", backup)
+    assert sql(hist, "SELECT id FROM runs WHERE id=?", (key,)) == [(key,)]
+    assert not sql(hist, "SELECT * FROM desktop_shares")
+    assert sql(hist, "SELECT id FROM desktop_restored WHERE id=?", (key,)) == [(key,)]
+    assert sql(hist, "SELECT count(*) FROM desktop_accounting")[0][0] == len(saved["accounting"])
+    assert sql(ai, "SELECT * FROM runs") == before_ai
+    batch(exe, "uninstall", "delete-confirmed", expected=28)
+    assert registered() == "0.3.0"
+    record("Logical backup and atomic restore, revoked grants, inert accounting, retained uncertain dispatch")
+    subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",
+                    "desktop/installer/maintenance-ui.ps1", str(dest)], check=True, timeout=150)
+    remnants = {"registration": registered(), "program": app.exists(), "start": start.exists(), "desktop": shortcut.exists()}
+    assert not any(remnants.values()), f"Keep-data uninstall remnants: {remnants}"
+    record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
+    assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
+    batch(exe, "install", dest, "start")
+    assert start.exists() and not shortcut.exists()
+    # Only this synthetic unresolved row can be cleared in the disposable fixture.
+    assert sql(ai, "SELECT ticket,status FROM runs") == [(sentinel,"uncertain")]
+    sql(ai, "DELETE FROM runs WHERE ticket=? AND status='uncertain'", (sentinel,))
+    batch(exe, "uninstall", "delete-confirmed")
+    assert not desktop.exists(), "Private desktop root survived explicit removal"
+    assert not dest.exists(), "Installed program directory survived removal"
+    assert registered() is None and not start.exists() and not shortcut.exists()
+    assert backup.is_file() and digest(sibling) == boundary
+    record("Keep-data uninstall, reinstall, explicit private-data removal and 8770 isolation")
+
+
+if __name__ == "__main__":
+    run()
