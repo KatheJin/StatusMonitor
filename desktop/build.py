@@ -147,7 +147,7 @@ def build(output):
     files = sorted(p for p in app.rglob("*") if p.is_file())
     for f in files:
         # Public CA roots shipped by the pinned certifi wheel are required by httpx.
-        if f == runtime / "site/certifi/cacert.pem" and digest(f) == "9cc2a774b5198dcff14d9be1e66091f538975d867ce029a96bce15a55dfd730f":
+        if f == runtime / "site/certifi/cacert.pem" and digest(f) == "bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1":
             continue
         if (f.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".pem", ".key", ".pfx", ".p12", ".dpapi",
                                 ".pcap", ".pcapng", ".smbackup", ".map"} or f.name.startswith(".env")

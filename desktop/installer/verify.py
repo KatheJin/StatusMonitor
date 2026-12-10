@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import ssl
 from zipfile import ZipFile
 
 
@@ -43,6 +44,12 @@ def verify(directory, source):
             with archive.open("StatusMonitor/" + path) as file:
                 if hashlib.file_digest(file, "sha256").hexdigest() != digest:
                     raise ValueError("Portable content differs for " + path)
+        trust = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        trust.load_verify_locations(cadata=archive.read("StatusMonitor/runtime/site/certifi/cacert.pem").decode("ascii"))
+        names = {value for cert in trust.get_ca_certs() for group in cert["subject"]
+                 for key, value in group if key == "commonName"}
+        if not names or "emSign ECC Root CA - G3" in names:
+            raise ValueError("Unexpected bundled TLS trust roots")
         product = json.loads(archive.read("StatusMonitor/version.json"))
     if (product["source"] != source or receipt["source"] != source or receipt["portable_build"]["source"] != source
             or product["version"] != receipt["version"] or product["signed"] is not False or receipt["signed"] is not False
