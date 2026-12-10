@@ -110,6 +110,8 @@ internal sealed partial class DesktopWindow
                             result=await Pipe(new {action="export",id=parts[4],file=dialog.FileName});
                     }
                     break;
+                case "listNodes": case "saveNode": case "deleteNode": case "testNode": case "compareWebsite":
+                    result=await Pipe(new {action=parts[3],value=parts[4]}); break;
                 case "share":
                     result=await Pipe(new {action="share",ids=codec.Deserialize<string[]>(parts[4])}); break;
                 case "adapters": result=await Pipe(new {action="adapters"}); break;

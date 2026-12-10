@@ -21,11 +21,11 @@ WEBVIEW = "1.0.3537.50"
 MODULES = {
     "app": "http_status",
     "dashboard": "api data diagnostic_journal network_reference network_runs network_product network_key network_sender network_share network_mcp",
-    "desktop": "engine features sender mcp activity recovery",
+    "desktop": "engine features sender mcp activity recovery comparison node_transport",
     "reporting": ("active_network connection_environment correlation evidence grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
                   "network_fixture network_path network_plan network_resolver openai_provider paired_preflight path_history provider "
-                  "proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
+                  "observer_gateway proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
 }
 SCRIPTS = ("network-route.ps1", "path-adapter.ps1", "windows-samples.ps1")
 

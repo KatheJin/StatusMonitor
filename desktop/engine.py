@@ -12,6 +12,8 @@ import socket
 import sqlite3
 import sys
 from desktop.activity import active
+from desktop import comparison
+from dashboard.network_runs import Busy
 import subprocess
 import threading
 
@@ -67,6 +69,7 @@ class DesktopRuns(Runs):
                 raise ValueError("Damaged desktop history")
             db.execute("CREATE TABLE IF NOT EXISTS desktop_shares(id TEXT PRIMARY KEY)")
             db.execute("CREATE TABLE IF NOT EXISTS desktop_preferences(name TEXT PRIMARY KEY, value TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS desktop_nodes(id TEXT PRIMARY KEY, config TEXT NOT NULL)")
             schema(db)
             db.execute("DELETE FROM desktop_restored WHERE id NOT IN (SELECT id FROM runs)")
             db.execute("DELETE FROM desktop_shares WHERE id NOT IN (SELECT id FROM runs)")
@@ -154,6 +157,31 @@ def application(runs, port, token, references, ai=None):
 
 
 def control(command, runs, references):
+    action = command.get("action")
+    if action in {"listNodes","saveNode","deleteNode","testNode","compareWebsite"}:
+        data = json.loads(command.get("value") or "null")
+        if action == "listNodes":
+            with runs.read_db() as db:
+                return {"nodes": comparison.nodes(db)}
+        if action in {"saveNode","deleteNode"}:
+            with runs.db() as db:
+                return comparison.configure(db,action,data)
+        if action == "testNode":
+            node = comparison.node_for(runs,data)
+            if not node:
+                raise ValueError("Select a node")
+            comparison.transport.hello(node)
+            return {"connected":True}
+        if set(data) != {"url","node","bound","consent"} or data["consent"] is not True:
+            raise ValueError("Explicit approval required")
+        selection = comparison.Selection(data["url"], comparison.node_for(runs,data["node"]), data["bound"])
+        if shutil.disk_usage(runs.path.parent).free < CAPACITY:
+            raise OSError("Insufficient space")
+        try:
+            key = Runs.start(runs,policy=selection,worker=lambda *args: comparison.execute(runs,*args))
+        except Busy:
+            return {"error":"cooldown"}
+        return {"run":key}
     if command.get("action") == "language" and command.get("language") in ("en-US","zh-CN","ja-JP"):
         with runs.db() as db:
             db.execute("INSERT OR REPLACE INTO desktop_preferences VALUES ('language', ?)", (command["language"],))

@@ -52,7 +52,7 @@ class Runs:
                 raise ValueError("Unexpected archive")
             db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
 
-    def start(self, path="standard", *, policy=None, vpn_index=None):
+    def start(self, path="standard", *, policy=None, vpn_index=None, worker=None):
         policy = self.policy if policy is None else policy
         plan = policy.plan(path)
         with self.lock, self.db() as db:
@@ -68,7 +68,7 @@ class Runs:
             if self.profile in {"internet-once","path-once","vpn-once"}:
                 self.spent = True
             try:
-                self.pool.submit(self._run, key, plan, policy, self.vpn_index if vpn_index is None else vpn_index)
+                self.pool.submit(worker or self._run, key, plan, policy, self.vpn_index if vpn_index is None else vpn_index)
             except RuntimeError:
                 db.execute("UPDATE runs SET state='interrupted' WHERE id=?", (key,))
                 db.commit()
@@ -122,7 +122,7 @@ class Runs:
     def record(row):
         profile = row["profile"]
         return dict(version=VERSION,id=row["id"],profile=profile,started=row["started"],state=row["state"],
-                    stages=proxy_paths.stages(profile) if "/" in profile else STAGES,
+                    stages=("comparison","summary") if profile in {"website","paired"} else proxy_paths.stages(profile) if "/" in profile else STAGES,
                     vantage=row["observer"], evidence=json.loads(row["evidence"]))
 
     def read_db(self):

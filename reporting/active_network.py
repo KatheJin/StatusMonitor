@@ -170,7 +170,7 @@ def usable_public(address):
         ip = ipaddress.IPv4Address(address)
     except ValueError:
         return False
-    return ip.is_global and not ip.is_multicast and not ip.is_reserved
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved and str(ip) != "168.63.129.16"
 
 
 def destination_check(address, expected_index):
