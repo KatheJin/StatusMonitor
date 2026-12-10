@@ -156,7 +156,7 @@ try {
   for(const [name,file,content] of [
     ["History","history","Browse the last 20 tests saved on this device."],
     ["Overview","overview","Latest observation"],
-    ["Remote tests","reference","Test website"],
+    ["Remote tests","reference","Manage nodes"],
     ["Settings","settings","Configure key"],
   ]) {
     nativeAction("invoke",name);

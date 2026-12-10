@@ -298,6 +298,11 @@ export function DesktopApp() {
     );
   }
   const chosenRun = run && (!selected || run.id === selected) ? run : undefined;
+  const dnsRows=Object.values(chosenRun?.evidence.dns?.targets??{});
+  const pathsSkipped=["target","control"].every(k=>chosenRun?.evidence[k]?.quality==="skipped");
+  const dnsHint=pathsSkipped && dnsRows.length>0 ?
+    dnsRows.every(r=>r.outcome==="resolver_timeout")?"dnsDeadlineHint":
+    dnsRows.every(r=>r.outcome==="unavailable")?"dnsWorkerHint":null:null;
   return (
     <div className="shell">
       <aside>
@@ -366,6 +371,15 @@ export function DesktopApp() {
                   ? date(latest) + " · " + t(modeKey(latest.profile)) + " · " + t(latest.state)
                   : t(h ? "notMeasured" : "working")}
               </p>
+              <div className="vitals">{([
+                ["latencyMetric",chosenRun?.evidence.icmp?.median_rtt_ms,"ms"],
+                ["lossMetric",chosenRun?.evidence.icmp?.echo_loss_pct,"%"],
+                ["responseMetric",chosenRun?.evidence.target?.timings?.first_byte_ms,"ms"],
+              ] as const).map(([name,n,unit])=><figure key={name}>
+                <figcaption>{t(name)}</figcaption><strong>{typeof n==="number"?n.toLocaleString(lang,{maximumFractionDigits:1}):"—"} <small>{unit}</small></strong>
+                {typeof n==="number" && unit==="%" ? <meter aria-label={t(name)} min={0} max={100} value={n}/> :
+                  <small>{typeof n==="number"?t("lastMeasured"):t("notMeasured")}</small>}
+              </figure>)}</div>
               <dl className="readings">
                 {(latest?.profile.includes("/") && chosenRun?.id === latest.id
                   ? chosenRun.stages.filter((key) => !["environment", "summary"].includes(key))
@@ -517,13 +531,14 @@ export function DesktopApp() {
               <section className="panel result">
                 <div className="section-title">
                   <h2>{t("result")}</h2>
-                  <span className="state">{t(chosenRun.state)}</span>
+                  <span className="state" data-kind={chosenRun.state}>{t(chosenRun.state)}</span>
                 </div>
                 <PairResults report={chosenRun} lang={lang} t={t}/>
                 <p className="meta">
                   {date(chosenRun)} · {t(modeKey(chosenRun.profile))}
                 </p>
                 <h3>{chosenRun.assessment ? t(chosenRun.assessment.summary) : t(chosenRun.state)}</h3>
+                {dnsHint&&<p className="notice">{t(dnsHint)}</p>}
                 {chosenRun.profile.startsWith("lab") && <p>{t("offlineLimit")}</p>}
                 {chosenRun.assessment && (
                   <>

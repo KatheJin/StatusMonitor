@@ -1,4 +1,6 @@
 """Draw the original two-track S mark at each Windows icon size, with no imaging dependency."""
+import json
+from pathlib import Path
 import math
 import struct
 import zlib
@@ -10,14 +12,18 @@ def segment(x, y, a, b):
     return math.hypot(x-a[0]-t*dx, y-a[1]-t*dy)
 
 
+PALETTE = json.loads(Path(__file__).with_name("theme.json").read_text(encoding="ascii"))
+INDIGO = bytes.fromhex(PALETTE["accent"][1:])
+TRACK = ((45,17),(27,17),(15,29),(20,34),(43,34),(48,39),(38,49),(18,49))
+
+
 def color(x, y):
-    if math.hypot(max(0, abs(x-32)-18), max(0, abs(y-32)-18)) > 12:
+    if math.hypot(max(0,abs(x-32)-20),max(0,abs(y-32)-20)) > 10:
         return (0,0,0,0)
-    for points, ink in [([(16,34),(24,21),(45,21)], (158,250,209)),
-                        ([(20,43),(40,43),(49,29)], (247,255,251))]:
-        if any(segment(x,y,a,b) < 3.9 for a,b in zip(points,points[1:])):
-            return (*ink,255)
-    return (14,78+int((64-y)/6),76+int(x/8),255)
+    ends = min(math.hypot(x-a,y-b) for a,b in (TRACK[0], TRACK[-1]))
+    if ends < 5 or any(segment(x,y,a,b)<2.8 for a,b in zip(TRACK,TRACK[1:])):
+        return (255,255,255,255)
+    return (*INDIGO,255)
 
 
 def png(n):

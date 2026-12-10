@@ -90,13 +90,13 @@ def run():
         close(popup)
     previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"
     if previous_setup.exists():
-        assert digest(previous_setup) == "d7e82598a25ee5a8a8847dac0d2ab735b10cda378546e8f2653219880c48c2b1"
+        assert digest(previous_setup) == "6638322fe01d640d89292f5de1f2c4cf6a694ac6b1109e66b00ef5580422c08a"
         old = previous_setup
-        record("Verified original 0.3.0 setup from PR #55")
+        record("Verified original 0.3.1 setup from PR #56")
     else:
-        record("Using the generated 0.3.0 upgrade fixture")
+        record("Using the generated 0.3.1 upgrade fixture")
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.0" and start.is_file() and shortcut.is_file()
+    assert registered() == "0.3.1" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
     record("Per-user first install, start/desktop shortcuts and portable history continuity")
 
@@ -124,7 +124,7 @@ def run():
     sql(hist, "PRAGMA user_version=99")
     try:
         batch(exe, "install", dest, "desktop", expected=21)
-        assert registered() == "0.3.0"
+        assert registered() == "0.3.1"
     finally:
         sql(hist, "PRAGMA user_version=1")
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -159,7 +159,7 @@ def run():
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
-    assert registered() == "0.3.0" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert registered() == "0.3.1" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     record("Deferred MSI failure rolled back the old product, files and registration")
     batch(exe, "install", dest, "desktop")
@@ -215,6 +215,15 @@ def run():
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
         ui(child, "wait", "Not measured")
+        ui(child, "capture", evidence / "desktop-installed.png")
+        ui(child, "invoke", "Settings")
+        for control in ("Create backup","Restore backup","Open maintenance tool","Uninstall app"):
+            ui(child, "wait", control)
+        ui(child, "capture", evidence / "desktop-installed-settings.png")
+        ui(child, "invoke", "Remote tests")
+        ui(child, "wait", "Website")
+        ui(child, "capture", evidence / "desktop-installed-remote.png")
+        ui(child, "invoke", "Overview")
         ui(child, "invoke", "Choose a test")
         ui(child, "invoke", "Start test")
         ui(child, "wait", "Review guidance")

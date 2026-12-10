@@ -59,18 +59,18 @@ jobs:
           node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
       - name: Build offline installer, portable distribution and isolated upgrade fixtures
         run: python desktop/installer/build.py "$env:RUNNER_TEMP/portable" "$env:RUNNER_TEMP/distribution" --fixtures "$env:RUNNER_TEMP/msi-fixtures"
-      - name: Select the archived 0.3.0 installer when available
+      - name: Select the archived 0.3.1 installer when available
         id: previous
         if: github.repository == 'KatheJin/StatusMonitor'
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
           script: |
             const fs = require('fs');
-            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.3.1') return false;
+            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.3.2') return false;
             try {
-              const {data} = await github.rest.actions.getArtifact({...context.repo, artifact_id: 16430367882});
+              const {data} = await github.rest.actions.getArtifact({...context.repo, artifact_id: 16444782369});
               if (data.expired) return false;
-              if (data.workflow_run.head_sha !== '9d9f1cd129dd61325385e227986ed15d2476a66d') {
+              if (data.workflow_run.head_sha !== '655f819c0ec37e0d7a0ce48148805a7af4d083de') {
                 throw new Error('Unexpected predecessor source');
               }
               return true;
@@ -78,12 +78,12 @@ jobs:
               if (error.status === 404 || error.status === 410) return false;
               throw error;
             }
-      - name: Retrieve the verified 0.3.0 upgrade input
+      - name: Retrieve the verified 0.3.1 upgrade input
         if: steps.previous.outputs.result == 'true'
         uses: actions/download-artifact@v4
         with:
           name: StatusMonitor-Windows-distribution
-          run-id: 48600547861
+          run-id: 48622463572
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/previous-release
       - name: Exercise Windows Installer transactions and recovery on the disposable runner
@@ -158,6 +158,13 @@ jobs:
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           path: ${{ runner.temp }}/distribution/Third-Party-Notices.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          path: ${{ runner.temp }}/evidence/desktop-installed.png
           archive: false
           if-no-files-found: error
           retention-days: 30

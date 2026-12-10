@@ -98,6 +98,7 @@ internal sealed partial class DesktopWindow
             var ok = new Button {Text=Localized(lang,"Save","保存","保存"),Left=310,Top=83,DialogResult=DialogResult.OK};
             var cancel = new Button {Text=Localized(lang,"Cancel","取消","キャンセル"),Left=224,Top=83,DialogResult=DialogResult.Cancel};
             dialog.Controls.AddRange(new Control[]{hint,input,cancel,ok});
+            dialog.Icon=Icon; Theme.Apply(dialog,ok);
             dialog.AcceptButton=ok; dialog.CancelButton=cancel; dialog.ActiveControl=input;
             if (dialog.ShowDialog(this)!=DialogResult.OK) return new { cancelled=true };
             if (!Regex.IsMatch(input.Text,@"\A[!-~]{1,512}\z")) throw new ArgumentException();
