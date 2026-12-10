@@ -46,7 +46,9 @@ internal sealed partial class DesktopWindow : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = Title;
         StartPosition = FormStartPosition.CenterScreen;
-        Width = 1070; Height = 800; MinimumSize = new Size(650, 460);
+        var workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+        MinimumSize = new Size(Math.Min(650, workArea.Width), Math.Min(460, workArea.Height));
+        Size = new Size(Math.Min(1070, workArea.Width), Math.Min(800, workArea.Height));
         status.TextAlign = ContentAlignment.MiddleCenter;
         status.Dock = browser.Dock = DockStyle.Fill;
         status.Font = new Font("Segoe UI", 13);
