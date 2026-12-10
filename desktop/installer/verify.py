@@ -33,10 +33,11 @@ def verify(directory, source):
                 raise ValueError("Release checksum mismatch for " + name)
     receipt = json.loads((directory / "build-source.json").read_bytes())
     with ZipFile(directory / PORTABLE) as archive:
-        names = archive.namelist()
+        portable_paths = archive.namelist()
         manifest = "StatusMonitor/SHA256SUMS.txt"
         internal = checksums(archive.read(manifest).decode("utf-8"))
-        if len(names) != len(set(names)) or set(names) != {manifest, *("StatusMonitor/" + p for p in internal)}:
+        paths_from_manifest = {manifest, *("StatusMonitor/" + p for p in internal)}
+        if len(portable_paths) != len(paths_from_manifest) or set(portable_paths) != paths_from_manifest:
             raise ValueError("Portable file inventory differs")
         for path, digest in internal.items():
             if any(part in ("", ".", "..") for part in path.split("/")) or "\\" in path or ":" in path:
@@ -46,14 +47,14 @@ def verify(directory, source):
                     raise ValueError("Portable content differs for " + path)
         trust = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         trust.load_verify_locations(cadata=archive.read("StatusMonitor/runtime/site/certifi/cacert.pem").decode("ascii"))
-        names = {value for cert in trust.get_ca_certs() for group in cert["subject"]
-                 for key, value in group if key == "commonName"}
-        if not names or "emSign ECC Root CA - G3" in names:
+        root_names = {value for cert in trust.get_ca_certs() for group in cert["subject"]
+                      for key, value in group if key == "commonName"}
+        if not root_names or "emSign ECC Root CA - G3" in root_names:
             raise ValueError("Unexpected bundled TLS trust roots")
         product = json.loads(archive.read("StatusMonitor/version.json"))
     if (product["source"] != source or receipt["source"] != source or receipt["portable_build"]["source"] != source
             or product["version"] != receipt["version"] or product["signed"] is not False or receipt["signed"] is not False
-            or len(names) != receipt["portable_build"]["files"]
+            or len(portable_paths) != receipt["portable_build"]["files"]
             or any(receipt["sha256"].get(name) != expected[name] for name in (PORTABLE, SETUP))):
         raise ValueError("Release provenance differs")
     with ZipFile(directory / "Third-Party-Notices.zip") as notices:
