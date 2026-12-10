@@ -51,6 +51,46 @@ public static class ProductWindow {
         },IntPtr.Zero);
         return ready;
     }
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flag);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    static string WindowClass(IntPtr h) {
+        var name=new StringBuilder(256); GetClassName(h,name,name.Capacity); return name.ToString();
+    }
+    public static string SaveReport(IntPtr parent,int pid,string path) {
+        string state="waiting for the owned file dialog";
+        EnumWindows((h,p)=>{
+            int owner; GetWindowThreadProcessId(h,out owner);
+            if (owner!=pid || GetAncestor(h,3)!=parent || WindowClass(h)!="#32770" || !IsWindowVisible(h)) return true;
+            IntPtr edit=IntPtr.Zero, button=IntPtr.Zero;
+            var controls=new System.Collections.Generic.List<string>();
+            EnumChildWindows(h,(child,x)=>{
+                if (!IsWindowVisible(child)) return true;
+                var kind=WindowClass(child);
+                int id=GetDlgCtrlID(child);
+                if (kind=="Button" && id==1) button=child;
+                if (kind=="Edit") {
+                    var current=new StringBuilder(128);
+                    ReadText(child,0x000d,(IntPtr)current.Capacity,current);
+                    if (System.Text.RegularExpressions.Regex.IsMatch(current.ToString(),
+                        @"^StatusMonitor-report-[0-9a-f]{8}(\.json)?$") || current.ToString()==path) edit=child;
+                }
+                if (kind=="Button" || kind=="Edit") controls.Add(kind+"#"+id);
+                return true;
+            },IntPtr.Zero);
+            state="owned file dialog, controls "+String.Join(",",controls.ToArray());
+            if (edit==IntPtr.Zero) return true;
+            SetText(edit,0x000c,IntPtr.Zero,path);
+            var readback=new StringBuilder(path.Length+2);
+            ReadText(edit,0x000d,(IntPtr)readback.Capacity,readback);
+            if (readback.ToString()!=path) {state="filename was not accepted";return true;}
+            bool posted=button!=IntPtr.Zero ? PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero)
+                                            : PostMessage(h,0x0111,(IntPtr)1,IntPtr.Zero);
+            if (posted) state="submitted";
+            return !posted;
+        },IntPtr.Zero);
+        return state;
+    }
     public static string Dimensions(IntPtr h) {
         Rect r;
         if (!GetWindowRect(h,out r) || !IsWindowVisible(h)) throw new InvalidOperationException("Window bounds unavailable");
@@ -78,25 +118,13 @@ $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
 if ($Action -eq 'export-file') {
     $output = Join-Path $env:RUNNER_TEMP 'desktop-report-export.json'
     if ($Value -ne $output -or (Test-Path -LiteralPath $output)) { throw 'Unexpected export destination' }
-    $scope = [System.Windows.Automation.TreeScope]
-    $ae = [System.Windows.Automation.AutomationElement]
-    $caption = New-Object System.Windows.Automation.PropertyCondition ($ae::NameProperty, 'Save report to a new local file')
     $until = [DateTime]::UtcNow.AddSeconds(30)
     do {
-        $dialog = $ae::RootElement.FindAll($scope::Children, $caption) |
-            Where-Object { $_.Current.ProcessId -eq $WindowPid } | Select-Object -First 1
-        if ($dialog) {
-            $field = $dialog.FindFirst($scope::Descendants,(New-Object System.Windows.Automation.PropertyCondition ($ae::AutomationIdProperty,'1001')))
-            $save = $dialog.FindFirst($scope::Descendants,(New-Object System.Windows.Automation.PropertyCondition ($ae::AutomationIdProperty,'1')))
-            if ($field -and $save) {
-                $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($output)
-                $save.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-                exit 0
-            }
-        }
+        $state = [ProductWindow]::SaveReport($handle,$WindowPid,$output)
+        if ($state -eq 'submitted') { exit 0 }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $until)
-    throw 'Report Save dialog unavailable'
+    throw "Report Save dialog unavailable ($state)"
 }
 if ($Action -eq 'dpi') {
     Add-Type @'
