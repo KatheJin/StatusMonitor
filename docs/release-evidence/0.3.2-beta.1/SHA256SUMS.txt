@@ -1,0 +1,4 @@
+988edeb117dc59adaa89a7acbb2c65936715d3d1fcbb81687db00663d6628be3  build-source.json
+3ab0b3abfd1f6c85b312b83436f02df9861d9d040c14b01ccdb9c2c57bbc84e9  StatusMonitor-Portable-x64.zip
+b611fc42c3e6bd2baae2ec5d9b77bb37c8c70329e34371128a761b1779b55168  StatusMonitor-Setup-x64.exe
+82b7030519a8f64ee7c5d72fefa312af8f3c68430e0e17a4fdf7e9186e904ea7  Third-Party-Notices.zip
