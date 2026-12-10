@@ -241,9 +241,10 @@ export function PairResults({
       )}
       {row.status === "local_only" &&
         row.local &&
-        !["resolved", "not_attempted"].includes(
+        ["resolver_timeout", "resolver_failure", "name_not_found"].includes(
           row.local.sample.dns.outcome,
         ) && <p>{w("adviceDns")}</p>}
+      {row.local?.sample.dns.outcome === "unavailable" && <p>{t("dnsWorkerHint")}</p>}
       {durations.some((n) => n > 0) && <small>{w("timingScale")}</small>}
       <div className="pair-columns">
         {(["local", "remote"] as const).map((side) => {

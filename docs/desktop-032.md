@@ -34,7 +34,7 @@ Checkpoint 4 applies the shared desktop/theme.json palette to the React shell, W
 
 ## Beta promotion
 
-Proposed first public tag: `v0.3.2-beta.1`. After the protected merge, use the successful Windows push run for that exact merge. Verify all five distribution files against SHA256SUMS.txt and build-source.json. The setup and portable downloads are the final single files. Attach them, the checksum list, Third-Party-Notices.zip and build-source.json directly to a draft GitHub pre-release. Use the [release notes](beta-release-notes.md) and the [existing promotion procedure](release-candidate.md). The operator controls public publication and repository visibility.
+Proposed first public tag: `v0.3.2-beta.1`. After the protected merge, use the successful Windows push run for that exact merge. Verify the four listed assets against SHA256SUMS.txt and match build-source.json to that merge. Retain the checksum file with them. The setup and portable downloads are the final single files. Attach them, the checksum list, Third-Party-Notices.zip and build-source.json directly to a draft GitHub pre-release. Use the [release notes](beta-release-notes.md) and the [existing promotion procedure](release-candidate.md). The operator controls public publication and repository visibility.
 
 The owner approved MIT for project-owned material. The new node transports use standard-library modules and call separately installed OpenSSH or AWS CLI. Neither client, private keys, node settings nor operator measurements are bundled. The existing distribution inventory, runtime terms, source obligations and package manifest checks also apply to this candidate.
 

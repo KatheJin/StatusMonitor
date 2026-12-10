@@ -86,6 +86,12 @@ def run():
     popup = subprocess.Popen([exe])
     try:
         ui(popup, "capture", evidence / "desktop-installer.png")
+        ui(popup, "invoke", "Next")
+        ui(popup, "wait", "Install / repair")
+        ui(popup, "invoke", "Back")
+        ui(popup, "wait", "Next")
+        assert registered() is None
+        record("Native setup review and back navigation before installation")
     finally:
         close(popup)
     previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"

@@ -4,8 +4,12 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
-$setupCapture = $app.ProcessName -eq 'StatusMonitor-Setup-x64' -and $Action -eq 'capture'
-if ($app.ProcessName -ne 'StatusMonitor' -and !$setupCapture) { throw 'Unexpected window owner' }
+$setupWindow = $app.ProcessName -eq 'StatusMonitor-Setup-x64'
+if ($setupWindow) {
+    $allowed = $Action -eq 'capture' -or ($Action -eq 'invoke' -and $Value -in @('Next','Back')) -or
+        ($Action -eq 'wait' -and $Value -in @('Next','Install / repair'))
+    if (!$allowed) { throw 'Unexpected setup action' }
+} elseif ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
 Add-Type @'
 using System;
 using System.Text;
@@ -109,7 +113,7 @@ public static class ProductWindow {
 '@
 $deadline = [datetime]::UtcNow.AddSeconds(100)
 do {
-    if ($setupCapture) {
+    if ($setupWindow) {
         $app.Refresh()
         $handle = if ($app.MainWindowTitle -eq 'Status Monitor Setup') { $app.MainWindowHandle } else { [IntPtr]::Zero }
     } else { $handle = [ProductWindow]::Find($WindowPid) }
@@ -175,7 +179,7 @@ if ($Action -eq 'share-first') {
     exit 0
 }
 if ($Action -eq 'capture') {
-    if ($setupCapture) {
+    if ($setupWindow) {
         # Wait for the native edit control and verify its displayed value before capturing.
         while (![ProductWindow]::SetSetupFolder($handle,$WindowPid,'C:\Apps\StatusMonitor')) {
             if ([datetime]::UtcNow -ge $deadline) { throw 'Setup folder control did not become ready' }
