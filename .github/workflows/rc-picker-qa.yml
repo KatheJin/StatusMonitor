@@ -17,7 +17,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           repository: KatheJin/StatusMonitor
-          run-id: 48616016927
+          run-id: 48622463572
           name: desktop-screenshots-and-measurements
           path: captures
       - name: Verify and transfer the requested native PNG
