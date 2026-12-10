@@ -163,10 +163,14 @@ try {
     nativeAction("capture",path.join(evidence,"desktop-"+file+".png"));
   }
   nativeAction("invoke","Overview");
+  const originalBounds = nativeAction("size","");
+  assert.match(originalBounds,/^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$/);
   nativeAction("narrow","");
   nativeAction("wait","Open report");
   nativeAction("capture",path.join(evidence,"desktop-compact.png"));
-  nativeAction("restore","");
+  nativeAction("restore",originalBounds);
+  measures.window_bounds = originalBounds;
+  measures.compact_bounds = "680x590";
   const rows=inventory(child.pid);
   measures.processes_after_test=rows.length;
   measures.after_test_working_set_bytes=bytes(rows);
