@@ -40,6 +40,17 @@ public static class ProductWindow {
     static extern IntPtr SetText(IntPtr h,uint msg,IntPtr count,string value);
     [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]
     static extern IntPtr ReadText(IntPtr h,uint msg,IntPtr count,StringBuilder value);
+    [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent,IntPtr child);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+    public static bool ClickSetupStep(IntPtr parent,IntPtr button,int pid,string label) {
+        int owner;
+        GetWindowThreadProcessId(button,out owner);
+        if (owner!=pid || !IsChild(parent,button) || !IsWindowEnabled(button) || !IsWindowVisible(button)) return false;
+        var caption=new StringBuilder(40);
+        ReadText(button,0x000d,(IntPtr)caption.Capacity,caption);
+        if ((label!="Next" && label!="Back") || caption.ToString()!=label) return false;
+        return PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero);
+    }
     public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
         bool ready=false;
         EnumChildWindows(parent,(h,p)=>{
@@ -222,7 +233,14 @@ do {
     $element = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)
     if ($element -and $element.Current.IsEnabled) {
         if ($Action -eq 'invoke') {
-            $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            if ($setupWindow) {
+                # WinForms exposes the native button handle even on runners without UIA InvokePattern.
+                if (![ProductWindow]::ClickSetupStep($handle,[IntPtr]$element.Current.NativeWindowHandle,$WindowPid,$Value)) {
+                    throw 'Native setup navigation button unavailable'
+                }
+            } else {
+                $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            }
         }
         if ($Action -eq 'focus') {
             $pattern = $null
