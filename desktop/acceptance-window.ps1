@@ -57,6 +57,7 @@ public static class ProductWindow {
     static string WindowClass(IntPtr h) {
         var name=new StringBuilder(256); GetClassName(h,name,name.Capacity); return name.ToString();
     }
+    [DllImport("user32.dll",EntryPoint="SendMessageW")] static extern IntPtr EditMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
     public static string SaveReport(IntPtr parent,int pid,string path) {
         string state="waiting for the owned file dialog";
         EnumWindows((h,p)=>{
@@ -80,10 +81,15 @@ public static class ProductWindow {
             },IntPtr.Zero);
             state="owned file dialog, controls "+String.Join(",",controls.ToArray());
             if (edit==IntPtr.Zero) return true;
-            SetText(edit,0x000c,IntPtr.Zero,path);
+            // Deliver ordinary edit input so the shell updates the selected filename as well as the displayed text.
+            EditMessage(edit,0x00b1,IntPtr.Zero,(IntPtr)(-1)); // EM_SETSEL
+            foreach (char ch in path) EditMessage(edit,0x0102,(IntPtr)(int)ch,(IntPtr)1); // WM_CHAR
+
             var readback=new StringBuilder(path.Length+2);
             ReadText(edit,0x000d,(IntPtr)readback.Capacity,readback);
             if (readback.ToString()!=path) {state="filename was not accepted";return true;}
+            // Let queued shell selection notifications settle before accepting the modal.
+            System.Threading.Thread.Sleep(500);
             bool posted=button!=IntPtr.Zero ? PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero)
                                             : PostMessage(h,0x0111,(IntPtr)1,IntPtr.Zero);
             if (posted) state="submitted";

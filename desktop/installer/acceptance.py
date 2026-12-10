@@ -222,6 +222,14 @@ def run():
         ui(child, "invoke", "Export report")
         ui(child, "export-file", exported)
         ui(child, "wait", "Report saved")
+        if not exported.is_file():
+            # Only check fixture-derived basenames in the disposable runner's known folders.
+            ((report_id,),) = sql(hist, "SELECT id FROM runs")
+            suggested = f"StatusMonitor-report-{report_id[:8]}.json"
+            folders = {"documents": shell_folder(5), "temp": temp, "working": Path.cwd(), "installed": dest}
+            found = [label + "/" + name for label, folder in folders.items()
+                     for name in (suggested, exported.name, exported.name + ".json") if (folder / name).is_file()]
+            raise AssertionError(f"Export was acknowledged but the selected file is missing. Fixture matches: {found}")
         data = json.loads(exported.read_bytes())
         assert data["profile"] == "lab" and data["assessment"]["root_cause"] == "unknown"
         assert sql(hist, "SELECT id FROM runs") == [(data["id"],)]
