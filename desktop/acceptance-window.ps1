@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -13,6 +13,21 @@ while ($app.MainWindowHandle -eq 0 -and [datetime]::UtcNow -lt $deadline) {
 }
 $handle = $app.MainWindowHandle
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+if ($Action -eq 'dpi') {
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class WindowDpi {
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
+}
+'@
+    $context = [WindowDpi]::GetWindowDpiAwarenessContext($handle)
+    if (![WindowDpi]::AreDpiAwarenessContextsEqual($context,[IntPtr](-4))) { throw 'Per-monitor V2 awareness missing' }
+    Write-Output ([WindowDpi]::GetDpiForWindow($handle))
+    exit 0
+}
 if ($Action -in 'narrow','restore') {
     $window = $root.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
     if ($Action -eq 'narrow') { $window.Resize(680,590) }

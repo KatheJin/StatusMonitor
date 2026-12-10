@@ -1,5 +1,5 @@
 """Desktop-only paths, fixed sender launch and revocable per-report disclosure."""
-import json
+from contextlib import closing
 import os
 from pathlib import Path
 import re
@@ -15,6 +15,12 @@ ROOT_NAME = "StatusMonitor Desktop Alpha"
 
 
 def root():
+    if os.name == "nt":
+        import ctypes
+        folder = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x1c, None, 0, folder) != 0 or not folder.value:
+            raise OSError("Local AppData unavailable")
+        return Path(folder.value) / ROOT_NAME
     return Path(os.environ["LOCALAPPDATA"]) / ROOT_NAME
 
 
@@ -66,12 +72,17 @@ class DesktopShare(SharedHistory):
     def __init__(self, directory):
         self.file = Path(directory) / "network.db"
 
-    def read(self, name, args, stop, deadline):
-        from contextlib import closing
+    def grants(self):
         with closing(self.database()) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA trusted_schema=OFF")
-            ids = [row[0] for row in db.execute("SELECT id FROM desktop_shares LIMIT 9")]
+            return tuple(row[0] for row in db.execute("SELECT id FROM desktop_shares ORDER BY id LIMIT 9"))
+
+    def read(self, name, args, stop, deadline):
+        ids = self.grants()
         if not ids:
             raise ReadError("sharing_disabled")
-        return SharedHistory(self.file.parent, ids).read(name, args, stop, deadline)
+        result = SharedHistory(self.file.parent, ids).read(name, args, stop, deadline)
+        if ids != self.grants():
+            raise ReadError("sharing_changed")
+        return result

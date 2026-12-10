@@ -186,22 +186,26 @@ internal sealed partial class DesktopWindow : Form
                 if (SameOrigin(e.Request.Uri)) e.Request.Headers.SetHeader("X-Status-Window", token);
                 else e.Response = env.CreateWebResourceResponse(null, 403, "Local only", "");
             };
-            core.WebMessageReceived += async (s, e) => {
+            core.WebMessageReceived += (s, e) => {
                 if (!SameOrigin(e.Source)) return;
                 string report;
                 try { report = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
                 if (report != null && report.StartsWith("native|", StringComparison.Ordinal)) {
-                    await NativeRequest(report, root, core);
+                    // Modal dialogs need their own message loop after the WebView callback returns.
+                    BeginInvoke((Action)(async () => { if (!closing) await NativeRequest(report, root, core); }));
                     return;
                 }
                 if (report == null || report.Length > 131072 || !report.StartsWith("{")) return;
-                using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", FileName="StatusMonitor-report.json"})
+                BeginInvoke((Action)(() => {
+                    if (closing) return;
+                    using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", FileName="StatusMonitor-report.json"})
                     if (dialog.ShowDialog(this) == DialogResult.OK)
                         try { File.WriteAllText(dialog.FileName, report, new UTF8Encoding(false)); }
                         catch (Exception ex) {
                             if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
                             MessageBox.Show(this, Words("Export failed.", "导出失败。", "書き出せませんでした。"));
                         }
+                }));
             };
             core.NavigationCompleted += (s,e) => { if (e.IsSuccess) status.Visible = false; else Failed(); };
             core.ProcessFailed += (s,e) => { if (!closing) Failed(); };
@@ -254,10 +258,9 @@ internal sealed partial class DesktopWindow : Form
     {
         string[] reference = new string[0];
         bool simulate = args.Length == 1 && args[0] == "--simulate-ai";
-        if (simulate) {}
-        else if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();
+        if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();
         else if (args.Length == 3 && args[0] == "--reference-pair") reference = args.Skip(1).ToArray();
-        else if (args.Length != 0) return 2;
+        else if (args.Length != 0 && !simulate) return 2;
         bool first;
         string name = @"Local\StatusMonitor.Desktop.Alpha." + WindowsIdentity.GetCurrent().User.Value;
         using (var mutex = new Mutex(true, name, out first))

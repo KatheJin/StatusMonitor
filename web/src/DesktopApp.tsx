@@ -1,128 +1,688 @@
-import {useEffect,useRef,useState} from "react";
-import {Activity, ArrowRight, ArrowUpRight, ChevronRight, Clock3, Database, FileDown, Globe2, History as HistoryIcon, KeyRound, LayoutDashboard, ListChecks, Monitor, Network, Radio, ScanLine, Settings2, Share2, ShieldCheck, Workflow} from "lucide-react";
-import {languages,tr,type Lang} from "./i18n";
-import {networkWords} from "./NetworkDiagnostics";
-import {NetworkAssessment} from "./NetworkAssessment";
-import {NetworkAdvice} from "./NetworkAdvice";
-import {NetworkProductAdvice} from "./NetworkProductAdvice";
-import {NetworkReference} from "./NetworkReference";
-import {desktopCopy} from "./desktopCopy";
-import {exportRun,modeKey,native,request,type History,type NativeResult,type Report,type Row} from "./desktopData";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronRight,
+  Clock3,
+  Database,
+  FileDown,
+  Globe2,
+  History as HistoryIcon,
+  KeyRound,
+  LayoutDashboard,
+  ListChecks,
+  Monitor,
+  Network,
+  Radio,
+  ScanLine,
+  Settings2,
+  Share2,
+  ShieldCheck,
+  Workflow,
+} from "lucide-react";
+import { languages, tr, type Lang } from "./i18n";
+import { networkWords } from "./NetworkDiagnostics";
+import { NetworkAssessment } from "./NetworkAssessment";
+import { NetworkAdvice } from "./NetworkAdvice";
+import { NetworkProductAdvice } from "./NetworkProductAdvice";
+import { NetworkReference } from "./NetworkReference";
+import { desktopCopy } from "./desktopCopy";
+import {
+  exportRun,
+  modeKey,
+  native,
+  request,
+  type History,
+  type NativeResult,
+  type Report,
+  type Row,
+} from "./desktopData";
 
-const nav=[["overview",LayoutDashboard],["diagnostics",ScanLine],["historyPage",HistoryIcon],["analysis",ListChecks],["references",Globe2],["settings",Settings2]] as const;
-type Page=typeof nav[number][0];
-const intro={overview:"overviewIntro",diagnostics:"diagIntro",historyPage:"historyIntro",analysis:"analysisIntro",references:"refIntro",settings:"settingsIntro"};
-const modes=["lab","gateway","internet-once","vpn-once","proxy","lab-proxy"];
-const scopeKeys=["labScope","gatewayScope","publicScope","vpn-onceScope","proxyScope","proxyLabScope"];
-const preferred=():Lang=>navigator.language.startsWith("zh")?"zh-CN":navigator.language.startsWith("ja")?"ja-JP":"en-US";
+const nav = [
+  ["overview", LayoutDashboard],
+  ["diagnostics", ScanLine],
+  ["historyPage", HistoryIcon],
+  ["analysis", ListChecks],
+  ["references", Globe2],
+  ["settings", Settings2],
+] as const;
+type Page = (typeof nav)[number][0];
+const intro = {
+  overview: "overviewIntro",
+  diagnostics: "diagIntro",
+  historyPage: "historyIntro",
+  analysis: "analysisIntro",
+  references: "refIntro",
+  settings: "settingsIntro",
+};
+const modes = ["lab", "gateway", "internet-once", "vpn-once", "proxy", "lab-proxy"];
+const scopeKeys = ["labScope", "gatewayScope", "publicScope", "vpn-onceScope", "proxyScope", "proxyLabScope"];
+const preferred = (): Lang =>
+  navigator.language.startsWith("zh") ? "zh-CN" : navigator.language.startsWith("ja") ? "ja-JP" : "en-US";
 
-export function DesktopApp(){
-  const [page,show]=useState<Page>("overview"),[lang,language]=useState<Lang>(preferred);
-  const [h,history]=useState<History>(),[run,report]=useState<Report>(),[selected,select]=useState("");
-  const [tick,refresh]=useState(0),[failure,fail]=useState(false),[message,notify]=useState(""),[busy,working]=useState(false);
-  const [info,device]=useState<NativeResult>({}),[allowed,allow]=useState(false),[mode,choose]=useState("lab");
-  const [adapters,interfaces]=useState<{index:number;up:boolean}[]>([]),[index,adapter]=useState(""),[scheme,protocol]=useState("http"),[port,proxyPort]=useState("");
-  const [ids,chooseIds]=useState<string[]>([]); const loadedLang=useRef(false), shareEdited=useRef(false);
-  const main=useRef<HTMLElement>(null),initial=useRef(true), submitting=useRef(false);
-  const t=(key:string)=>(desktopCopy[key]??networkWords[key])?.[languages.indexOf(lang)]??tr(lang,key);
-  const date=(row:Row)=>new Intl.DateTimeFormat(lang,{dateStyle:"medium",timeStyle:"short"}).format(new Date(row.started));
-  const latest=h?.items[0],active=latest?.state==="running",scope=mode==="vpn-once"?"vpn-once:"+index:mode==="proxy"?"proxy:"+scheme+"://127.0.0.1:"+port:mode;
-  const external=["internet-once","vpn-once","proxy"].includes(mode),wait=!!h&&h.available_after*1000>Date.now();
-  const canStart=h&&!busy&&!active&&!wait&&!(external&&h.desktop_public_used)&&(mode==="lab"||allowed)
-    &&(mode!=="vpn-once"||adapters.some(a=>a.up&&String(a.index)===index))&&(mode!=="proxy"||(/^[1-9][0-9]{0,4}$/.test(port)&&+port<=65535));
-  useEffect(()=>{
-    const stop=new AbortController();let timer:ReturnType<typeof setTimeout>;
-    async function load(){
-      try{
-        const data=await request<History>("history",stop.signal);
-        if(stop.signal.aborted)return;
+export function DesktopApp() {
+  const [page, show] = useState<Page>("overview"),
+    [lang, language] = useState<Lang>(preferred);
+  const [h, history] = useState<History>(),
+    [run, report] = useState<Report>(),
+    [selected, select] = useState("");
+  const [tick, refresh] = useState(0),
+    [failure, fail] = useState(false),
+    [message, notify] = useState(""),
+    [busy, working] = useState(false);
+  const [info, device] = useState<NativeResult>({}),
+    [allowed, allow] = useState(false),
+    [mode, choose] = useState("lab");
+  const [adapters, interfaces] = useState<{ index: number; up: boolean }[]>([]),
+    [index, adapter] = useState(""),
+    [scheme, protocol] = useState("http"),
+    [port, proxyPort] = useState("");
+  const [ids, chooseIds] = useState<string[]>([]);
+  const loadedLang = useRef(false),
+    shareEdited = useRef(false);
+  const [showSaved, viewSaved] = useState(false);
+  const main = useRef<HTMLElement>(null),
+    initial = useRef(true),
+    submitting = useRef(false);
+  const t = (key: string) =>
+    (desktopCopy[key] ?? networkWords[key])?.[languages.indexOf(lang)] ?? tr(lang, key);
+  const date = (row: Row) =>
+    new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(row.started));
+  const latest = h?.items[0],
+    active = latest?.state === "running",
+    scope =
+      mode === "vpn-once"
+        ? "vpn-once:" + index
+        : mode === "proxy"
+          ? "proxy:" + scheme + "://127.0.0.1:" + port
+          : mode;
+  const external = ["internet-once", "vpn-once", "proxy"].includes(mode),
+    wait = !!h && h.available_after * 1000 > Date.now();
+  const canStart =
+    h &&
+    !busy &&
+    !active &&
+    !wait &&
+    !(external && h.desktop_public_used) &&
+    (mode === "lab" || allowed) &&
+    (mode !== "vpn-once" || adapters.some((a) => a.up && String(a.index) === index)) &&
+    (mode !== "proxy" || (/^[1-9][0-9]{0,4}$/.test(port) && +port <= 65535));
+  useEffect(() => {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const data = await request<History>("history", stop.signal);
+        if (stop.signal.aborted) return;
         history(data);
-        if(!loadedLang.current){loadedLang.current=true;if(data.language&&languages.includes(data.language))language(data.language);}
-        if(!shareEdited.current)chooseIds(data.shared);
-        const id=selected||data.items[0]?.id;
-        const detail=id?await request<Report>("run?id="+id,stop.signal):undefined;
-        if(stop.signal.aborted)return;
-        report(detail);fail(false);
-        if(data.items[0]?.state==="running"||data.available_after*1000>Date.now())
-          timer=setTimeout(load,data.items[0]?.state==="running"?1400:Math.max(200,data.available_after*1000-Date.now()+100));
-      }catch{if(!stop.signal.aborted)fail(true);}
+        if (!loadedLang.current) {
+          loadedLang.current = true;
+          if (data.language && languages.includes(data.language)) language(data.language);
+        }
+        if (!shareEdited.current) chooseIds(data.shared);
+        const id = selected || data.items[0]?.id;
+        const detail = id ? await request<Report>("run?id=" + id, stop.signal) : undefined;
+        if (stop.signal.aborted) return;
+        report(detail);
+        fail(false);
+        if (data.items[0]?.state === "running" || data.available_after * 1000 > Date.now())
+          timer = setTimeout(
+            load,
+            data.items[0]?.state === "running"
+              ? 1400
+              : Math.max(200, data.available_after * 1000 - Date.now() + 100),
+          );
+      } catch {
+        if (!stop.signal.aborted) fail(true);
+      }
     }
-    void load();return()=>{stop.abort();clearTimeout(timer);};
-  },[tick,selected]);
-  useEffect(()=>{document.documentElement.lang=lang;},[lang]);
-  useEffect(()=>{void native("info",lang).then(device).catch(()=>{});},[lang,tick]);
-  useEffect(()=>{if(initial.current){initial.current=false;return;}main.current?.focus();main.current?.scrollTo(0,0);},[page]);
-  function go(p:Page){notify("");show(p);}
-  function open(row:Row,p:Page){report(undefined);select(row.id);refresh(v=>v+1);go(p);}
-  async function host(action:string,value="",locale=lang){
-    if(submitting.current)return;submitting.current=true;working(true);notify("");
-    try{const result=await native(action,locale,value);if(result.cancelled)return;
-      if(action==="adapters"){const found=result.adapters??[];interfaces(found);adapter("");allow(false);notify(found.some(x=>x.up)?"":"noAdapter");}
-      else{if(action==="share")shareEdited.current=false;notify(result.state==="unavailable"?"importFailed":"saved");}
-      refresh(v=>v+1);
-    }catch{notify("failed");}finally{submitting.current=false;working(false);}
+    void load();
+    return () => {
+      stop.abort();
+      clearTimeout(timer);
+    };
+  }, [tick, selected]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+  useEffect(() => {
+    void native("info", lang)
+      .then(device)
+      .catch(() => {});
+  }, [lang, tick]);
+  useEffect(() => {
+    if (initial.current) {
+      initial.current = false;
+      return;
+    }
+    main.current?.focus();
+    main.current?.scrollTo(0, 0);
+  }, [page]);
+  function go(p: Page) {
+    viewSaved(false);
+    notify("");
+    show(p);
   }
-  async function start(){
-    if(!canStart||submitting.current)return;submitting.current=true;working(true);notify("");
-    try{const result=await request<{id:string}>("start?path="+encodeURIComponent(scope),undefined,scope);
-      select(result.id);report(undefined);refresh(v=>v+1);
-    }catch{notify("failed");}finally{submitting.current=false;allow(false);working(false);}
+  function open(row: Row, p: Page) {
+    report(undefined);
+    select(row.id);
+    refresh((v) => v + 1);
+    go(p);
+    viewSaved(p === "diagnostics");
   }
-  function selectMode(value:string){choose(value);allow(false);notify("");}
-  function table(items:Row[]){
-    return items.length?<div className="record-table"><div className="record labels"><span>{t("date")}</span><span>{t("mode")}</span><span>{t("state")}</span></div>
-      {items.map(row=><button className="record" key={row.id} aria-label={t("report")+" · "+date(row)+" · "+t(modeKey(row.profile))} onClick={()=>open(row,"diagnostics")}>
-        <span><Clock3 size={15}/>{date(row)}</span><span>{t(modeKey(row.profile))}</span><span className="state">{t(row.state)}<ChevronRight size={15}/></span></button>)}</div>:
-      <div className="empty"><HistoryIcon/><span>{h?t("empty"):t("working")}</span></div>;
+  async function host(action: string, value = "", locale = lang) {
+    if (submitting.current) return;
+    submitting.current = true;
+    working(true);
+    notify("");
+    try {
+      const result = await native(action, locale, value);
+      if (result.cancelled) return;
+      if (action === "adapters") {
+        const found = result.adapters ?? [];
+        interfaces(found);
+        adapter("");
+        allow(false);
+        notify(found.some((x) => x.up) ? "" : "noAdapter");
+      } else {
+        if (action === "share") shareEdited.current = false;
+        notify(result.state === "unavailable" ? "importFailed" : "saved");
+      }
+      refresh((v) => v + 1);
+    } catch {
+      notify("failed");
+    } finally {
+      submitting.current = false;
+      working(false);
+    }
   }
-  const chosenRun=run&&(!selected||run.id===selected)?run:undefined;
-  return <div className="shell"><aside><div className="brand"><img src="/mark.png" alt=""/><b>Status Monitor</b></div>
-    <nav aria-label="Status Monitor">{nav.map(([key,Icon])=><button key={key} aria-current={page===key?"page":undefined} title={t(key)} onClick={()=>go(key)}><Icon size={19}/><span>{t(key)}</span></button>)}</nav>
-    <div className="device"><Monitor size={19}/><div><b>Windows</b><small>{t("localWorkspace")}</small></div></div></aside>
-    <main ref={main} tabIndex={-1}><header className="page-head"><div><h1>{t(page)}</h1><p>{t(intro[page])}</p></div><span className="storage"><Database size={15}/>{t("onDevice")}</span></header>
-    {failure&&<p role="alert">{t("failed")} <button onClick={()=>refresh(v=>v+1)}>{t("refresh")}</button></p>}
-    {message&&<p className="notice" role="status">{t(message)}</p>}
-    {page==="overview"&&<>
-      <section className="hero"><div><div className="hero-icon"><Radio/></div><h2>{t(latest?"lastTitle":"firstTitle")}</h2>
-        <p>{latest?date(latest)+" · "+t(modeKey(latest.profile))+" · "+t(latest.state):t("firstText")}</p>
-        <button className="primary" onClick={()=>latest?open(latest,"diagnostics"):go("diagnostics")}>{t(latest?"report":"choose")}<ArrowRight size={16}/></button></div>
-        <div aria-hidden="true" className="path-art"><div/><div/><div/><Network size={60} strokeWidth={1.3}/></div></section>
-      <div className="metrics">{[[Database,"records",h?.items.length],[Workflow,"lastMode",latest?t(modeKey(latest.profile)):"—"],[Share2,"sharing",h?.shared.length]].map(([Icon,label,value])=>{const Glyph=Icon as typeof Database;return <div key={String(label)}><Glyph size={18}/><span>{t(String(label))}</span><strong>{String(value??"—")}</strong></div>;})}</div>
-      <section className="panel"><div className="section-title"><h2>{t("recent")}</h2><button className="text-link" onClick={()=>go("historyPage")}>{t("all")}<ArrowUpRight size={16}/></button></div>{table(h?.items.slice(0,4)??[])}</section></>}
-    {page==="historyPage"&&<section className="panel"><div className="section-title"><h2>{t("records")}</h2><small>{h?.items.length??"—"} / 20</small></div>{table(h?.items??[])}</section>}
-    {page==="diagnostics"&&<>
-      <section className="panel launcher"><div className="section-title"><h2>{t("chooseMode")}</h2><ScanLine/></div>
-        <label className="field">{t("mode")}<select value={mode} onChange={e=>selectMode(e.target.value)} disabled={busy||active}>{modes.map(m=><option key={m} value={m}>{t(modeKey(m))}</option>)}</select></label>
-        {mode==="vpn-once"&&<div className="fields"><button disabled={busy} onClick={()=>void host("adapters")}>{t("detect")}</button><label>{t("adapter")}<select value={index} onChange={e=>{adapter(e.target.value);allow(false);}}><option value="">—</option>{adapters.filter(a=>a.up).map(a=><option key={a.index}>{a.index}</option>)}</select></label></div>}
-        {mode==="proxy"&&<div className="fields"><label>{t("protocol")}<select value={scheme} onChange={e=>{protocol(e.target.value);allow(false);}}><option value="http">HTTP CONNECT</option><option value="socks5h">SOCKS5H</option></select></label><label>127.0.0.1 · {t("port")} <input value={port} maxLength={5} inputMode="numeric" onChange={e=>{proxyPort(e.target.value);allow(false);}}/></label></div>}
-        <div className="scope"><ShieldCheck size={20}/><div><b>{t("scope")}</b><p>{t(scopeKeys[modes.indexOf(mode)])}</p></div></div>
-        {mode!=="lab"&&<label className="check"><input type="checkbox" checked={allowed} onChange={e=>allow(e.target.checked)}/>{t("allow")}</label>}
-        <button className="primary" disabled={!canStart} onClick={()=>void start()}><ScanLine size={16}/>{t(active?"running":external&&h?.desktop_public_used?"used":wait?"cooldown":"start")}</button></section>
-      {chosenRun&&<section className="panel result"><div className="section-title"><h2>{t("result")}</h2><span className="state">{t(chosenRun.state)}</span></div>
-        <p className="meta">{date(chosenRun)} · {t(modeKey(chosenRun.profile))}</p>
-        <h3>{chosenRun.assessment?t(chosenRun.assessment.summary):t(chosenRun.state)}</h3>
-        {chosenRun.profile.startsWith("lab")&&<p>{t("offlineLimit")}</p>}
-        {chosenRun.assessment&&<><p>{t("unknownRoot")}</p><p><b>{t("nextStep")}</b> · {t(chosenRun.assessment.next_check)}</p>
-          <div className="actions"><button onClick={()=>go("analysis")}>{t("localAdvice")}<ArrowRight size={15}/></button>
-          <button title={t("exportNote")} onClick={()=>exportRun(chosenRun)}><FileDown size={16}/>{t("saveReport")}</button></div></>}
-        <details open={chosenRun.state==="running"?true:undefined}><summary>{t("stagesTitle")} · {Object.keys(chosenRun.evidence).length}/{chosenRun.stages.length}</summary>
-          {chosenRun.stages.map(key=><div className="stage" key={key}><span>{t(key)}</span><span>{chosenRun.evidence[key]?t(String(chosenRun.evidence[key].outcome??chosenRun.evidence[key].quality??"completeStage")):t(chosenRun.state==="running"?"pending":"missing")} {String(chosenRun.evidence[key]?.status??"")}</span></div>)}</details>
-        <details><summary>{t("technical")}</summary>{chosenRun.assessment&&<NetworkAssessment a={chosenRun.assessment} t={t}/>}
-        <details><summary>{t("rawEvidence")}</summary><pre>{JSON.stringify(chosenRun,null,2)}</pre></details></details></section>}</>}
-    {page==="analysis"&&<><section className="panel"><label className="field">{t("selected")}<select value={chosenRun?.id??""} onChange={e=>select(e.target.value)}>
-      {!h?.items.length&&<option value="">—</option>}{h?.items.map(row=><option key={row.id} value={row.id}>{date(row)} · {t(modeKey(row.profile))}</option>)}</select></label>
-      {!chosenRun?.assessment&&<p>{t("chooseReport")}</p>}</section>
-      {chosenRun?.assessment&&<><NetworkAdvice key={chosenRun.id} id={chosenRun.id} lang={lang} translate={t}/>
-        {info.simulation&&<p className="notice">{t("mockMode")}</p>}<NetworkProductAdvice key={chosenRun.id+"product"} desktop id={chosenRun.id} lang={lang} translate={t}/></>}</>}
-    {page==="references"&&<><section className="panel"><Globe2 className="accent"/><h2>{t("references")}</h2><p>{t("pastHint")}</p><div className="actions">
-      <button disabled={busy} onClick={()=>void host("pilot")}>{t("importPilot")}</button><button disabled={busy} onClick={()=>void host("pair")}>{t("importPair")}</button></div></section><NetworkReference t={t} tick={tick} expanded/></>}
-    {page==="settings"&&<><section className="panel"><label className="field">{t("lang")}<select aria-label="Language" value={lang} onChange={e=>{const l=e.target.value as Lang;language(l);void host("language","",l);}}>{languages.map((l,i)=><option key={l} value={l}>{["简体中文","日本語","English"][i]}</option>)}</select></label></section>
-      <section className="panel"><div className="section-title"><h2><KeyRound/>{t("keyTitle")}</h2><span className="state">{t(info.configured?"keySet":"keyNone")}</span></div>
-      <p>{t("keyHint")}</p><div className="actions"><button disabled={busy} onClick={()=>void host("key")}>{t(info.configured?"keyReplace":"keySave")}</button><button disabled={busy||!info.configured} onClick={()=>void host("forget")}>{t("keyRemove")}</button></div><p className="meta">{t("otherModels")}</p></section>
-      <section className="panel"><h2><Share2/>{t("mcpTitle")}</h2><p>{t("mcpHint")}</p>{(h?.items??[]).filter(r=>r.state!=="running").map(r=><label className="check" key={r.id}>
-        <input type="checkbox" checked={ids.includes(r.id)} disabled={busy||(!ids.includes(r.id)&&ids.length>=8)} onChange={e=>{shareEdited.current=true;chooseIds(e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id));}}/>{date(r)} · {t(modeKey(r.profile))}</label>)}
-        <div className="actions"><button disabled={busy||!shareEdited.current} onClick={()=>void host("share",JSON.stringify(ids))}>{t("apply")}</button>
-        <button disabled={busy||!h?.shared.length} onClick={()=>void host("share","[]")}>{t("revoke")}</button><small>{t("sharing")} · {h?.shared.length??"—"}/8</small></div>
-        {info.client&&<details><summary>{t("config")}</summary><pre>{JSON.stringify({mcpServers:{"status-monitor":info.client}},null,2)}</pre></details>}</section></>}
-    </main></div>;
+  async function start() {
+    if (!canStart || submitting.current) return;
+    submitting.current = true;
+    working(true);
+    notify("");
+    try {
+      const result = await request<{ id: string }>(
+        "start?path=" + encodeURIComponent(scope),
+        undefined,
+        scope,
+      );
+      select(result.id);
+      report(undefined);
+      refresh((v) => v + 1);
+    } catch {
+      notify("failed");
+    } finally {
+      submitting.current = false;
+      allow(false);
+      working(false);
+    }
+  }
+  function selectMode(value: string) {
+    choose(value);
+    allow(false);
+    notify("");
+  }
+  function table(items: Row[]) {
+    return items.length ? (
+      <div className="record-table">
+        <div className="record labels">
+          <span>{t("date")}</span>
+          <span>{t("mode")}</span>
+          <span>{t("state")}</span>
+        </div>
+        {items.map((row) => (
+          <button
+            className="record"
+            key={row.id}
+            aria-label={t("report") + " · " + date(row) + " · " + t(modeKey(row.profile))}
+            onClick={() => open(row, "diagnostics")}
+          >
+            <span>
+              <Clock3 size={15} />
+              {date(row)}
+            </span>
+            <span>{t(modeKey(row.profile))}</span>
+            <span className="state">
+              <span>
+                {t(row.state)}
+                {row.outcome && (
+                  <small className="record-outcome">
+                    {t(
+                      row.outcome === "both_responded" && row.profile === "lab" ? "both_local" : row.outcome,
+                    )}
+                  </small>
+                )}
+              </span>
+              <ChevronRight size={15} />
+            </span>
+          </button>
+        ))}
+      </div>
+    ) : (
+      <div className="empty">
+        <HistoryIcon />
+        <span>{h ? t("empty") : t("working")}</span>
+      </div>
+    );
+  }
+  const chosenRun = run && (!selected || run.id === selected) ? run : undefined;
+  return (
+    <div className="shell">
+      <aside>
+        <div className="brand">
+          <img src="/mark.png" alt="" />
+          <b>Status Monitor</b>
+        </div>
+        <nav aria-label="Status Monitor">
+          {nav.map(([key, Icon]) => (
+            <button
+              key={key}
+              aria-current={page === key ? "page" : undefined}
+              title={t(key)}
+              onClick={() => go(key)}
+            >
+              <Icon size={19} />
+              <span>{t(key)}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="device">
+          <Monitor size={19} />
+          <div>
+            <b>Windows</b>
+            <small>{t("localWorkspace")}</small>
+          </div>
+        </div>
+      </aside>
+      <main ref={main} tabIndex={-1}>
+        <header className="page-head">
+          <div>
+            <h1>{t(page)}</h1>
+            <p>{t(intro[page])}</p>
+          </div>
+          <span className="storage">
+            <Database size={15} />
+            {t("onDevice")}
+          </span>
+        </header>
+        {failure && (
+          <p role="alert">
+            {t("failed")} <button onClick={() => refresh((v) => v + 1)}>{t("refresh")}</button>
+          </p>
+        )}
+        {message && (
+          <p className="notice" role="status">
+            {t(message)}
+          </p>
+        )}
+        {page === "overview" && (
+          <>
+            <section className="hero">
+              <div>
+                <div className="hero-icon">
+                  <Radio />
+                </div>
+                <h2>{t(latest ? "lastTitle" : "firstTitle")}</h2>
+                <p>
+                  {latest
+                    ? date(latest) + " · " + t(modeKey(latest.profile)) + " · " + t(latest.state)
+                    : t("firstText")}
+                </p>
+                <button
+                  className="primary"
+                  onClick={() => (latest ? open(latest, "diagnostics") : go("diagnostics"))}
+                >
+                  {t(latest ? "report" : "choose")}
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+              <div aria-hidden="true" className="path-art">
+                <div />
+                <div />
+                <div />
+                <Network size={60} strokeWidth={1.3} />
+              </div>
+            </section>
+            <div className="metrics">
+              {[
+                [Database, "records", h?.items.length],
+                [Workflow, "lastMode", latest ? t(modeKey(latest.profile)) : "—"],
+                [Share2, "sharing", h?.shared.length],
+              ].map(([Icon, label, value]) => {
+                const Glyph = Icon as typeof Database;
+                return (
+                  <div key={String(label)}>
+                    <Glyph size={18} />
+                    <span>{t(String(label))}</span>
+                    <strong>{String(value ?? "—")}</strong>
+                  </div>
+                );
+              })}
+            </div>
+            <section className="panel">
+              <div className="section-title">
+                <h2>{t("recent")}</h2>
+                <button className="text-link" onClick={() => go("historyPage")}>
+                  {t("all")}
+                  <ArrowUpRight size={16} />
+                </button>
+              </div>
+              {table(h?.items.slice(0, 4) ?? [])}
+            </section>
+          </>
+        )}
+        {page === "historyPage" && (
+          <section className="panel">
+            <div className="section-title">
+              <h2>{t("records")}</h2>
+              <small>{h?.items.length ?? "—"} / 20</small>
+            </div>
+            {table(h?.items ?? [])}
+          </section>
+        )}
+        {page === "diagnostics" && (
+          <>
+            {showSaved ? (
+              <div className="back-actions">
+                <button onClick={() => go("historyPage")}>{t("historyPage")}</button>
+                <button onClick={() => viewSaved(false)}>{t("choose")}</button>
+              </div>
+            ) : (
+              <section className="panel launcher">
+                <div className="section-title">
+                  <h2>{t("chooseMode")}</h2>
+                  <ScanLine />
+                </div>
+                <label className="field">
+                  {t("mode")}
+                  <select value={mode} onChange={(e) => selectMode(e.target.value)} disabled={busy || active}>
+                    {modes.map((m) => (
+                      <option key={m} value={m}>
+                        {t(modeKey(m))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {mode === "vpn-once" && (
+                  <div className="fields">
+                    <button disabled={busy} onClick={() => void host("adapters")}>
+                      {t("detect")}
+                    </button>
+                    <label>
+                      {t("adapter")}
+                      <select
+                        value={index}
+                        onChange={(e) => {
+                          adapter(e.target.value);
+                          allow(false);
+                        }}
+                      >
+                        <option value="">—</option>
+                        {adapters
+                          .filter((a) => a.up)
+                          .map((a) => (
+                            <option key={a.index}>{a.index}</option>
+                          ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+                {mode === "proxy" && (
+                  <div className="fields">
+                    <label>
+                      {t("protocol")}
+                      <select
+                        value={scheme}
+                        onChange={(e) => {
+                          protocol(e.target.value);
+                          allow(false);
+                        }}
+                      >
+                        <option value="http">HTTP CONNECT</option>
+                        <option value="socks5h">SOCKS5H</option>
+                      </select>
+                    </label>
+                    <label>
+                      127.0.0.1 · {t("port")}{" "}
+                      <input
+                        value={port}
+                        maxLength={5}
+                        inputMode="numeric"
+                        onChange={(e) => {
+                          proxyPort(e.target.value);
+                          allow(false);
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
+                <div className="scope">
+                  <ShieldCheck size={20} />
+                  <div>
+                    <b>{t("scope")}</b>
+                    <p>{t(scopeKeys[modes.indexOf(mode)])}</p>
+                  </div>
+                </div>
+                {mode !== "lab" && (
+                  <label className="check">
+                    <input type="checkbox" checked={allowed} onChange={(e) => allow(e.target.checked)} />
+                    {t("allow")}
+                  </label>
+                )}
+                <button className="primary" disabled={!canStart} onClick={() => void start()}>
+                  <ScanLine size={16} />
+                  {t(
+                    active
+                      ? "running"
+                      : external && h?.desktop_public_used
+                        ? "used"
+                        : wait
+                          ? "cooldown"
+                          : "start",
+                  )}
+                </button>
+              </section>
+            )}
+            {chosenRun && (
+              <section className="panel result">
+                <div className="section-title">
+                  <h2>{t("result")}</h2>
+                  <span className="state">{t(chosenRun.state)}</span>
+                </div>
+                <p className="meta">
+                  {date(chosenRun)} · {t(modeKey(chosenRun.profile))}
+                </p>
+                <h3>{chosenRun.assessment ? t(chosenRun.assessment.summary) : t(chosenRun.state)}</h3>
+                {chosenRun.profile.startsWith("lab") && <p>{t("offlineLimit")}</p>}
+                {chosenRun.assessment && (
+                  <>
+                    <p>{t("unknownRoot")}</p>
+                    <p>
+                      <b>{t("nextStep")}</b> · {t(chosenRun.assessment.next_check)}
+                    </p>
+                    <div className="actions">
+                      <button onClick={() => go("analysis")}>
+                        {t("localAdvice")}
+                        <ArrowRight size={15} />
+                      </button>
+                      <button title={t("exportNote")} onClick={() => exportRun(chosenRun)}>
+                        <FileDown size={16} />
+                        {t("saveReport")}
+                      </button>
+                    </div>
+                  </>
+                )}
+                <details open={chosenRun.state === "running" ? true : undefined}>
+                  <summary>
+                    {t("stagesTitle")} · {Object.keys(chosenRun.evidence).length}/{chosenRun.stages.length}
+                  </summary>
+                  {chosenRun.stages.map((key) => (
+                    <div className="stage" key={key}>
+                      <span>{t(key)}</span>
+                      <span>
+                        {chosenRun.evidence[key]
+                          ? t(
+                              String(
+                                chosenRun.evidence[key].outcome ??
+                                  chosenRun.evidence[key].quality ??
+                                  "completeStage",
+                              ),
+                            )
+                          : t(chosenRun.state === "running" ? "pending" : "missing")}{" "}
+                        {String(chosenRun.evidence[key]?.status ?? "")}
+                      </span>
+                    </div>
+                  ))}
+                </details>
+                <details>
+                  <summary>{t("technical")}</summary>
+                  {chosenRun.assessment && <NetworkAssessment a={chosenRun.assessment} t={t} />}
+                  <details>
+                    <summary>{t("rawEvidence")}</summary>
+                    <pre>{JSON.stringify(chosenRun, null, 2)}</pre>
+                  </details>
+                </details>
+              </section>
+            )}
+          </>
+        )}
+        {page === "analysis" && (
+          <>
+            <section className="panel">
+              <label className="field">
+                {t("selected")}
+                <select value={chosenRun?.id ?? ""} onChange={(e) => select(e.target.value)}>
+                  {!h?.items.length && <option value="">—</option>}
+                  {h?.items.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {date(row)} · {t(modeKey(row.profile))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!chosenRun?.assessment && <p>{t("chooseReport")}</p>}
+            </section>
+            {chosenRun?.assessment && (
+              <>
+                <NetworkAdvice key={chosenRun.id} id={chosenRun.id} lang={lang} translate={t} />
+                {info.simulation && <p className="notice">{t("mockMode")}</p>}
+                <NetworkProductAdvice
+                  key={chosenRun.id + "product"}
+                  desktop
+                  id={chosenRun.id}
+                  lang={lang}
+                  translate={t}
+                />
+              </>
+            )}
+          </>
+        )}
+        {page === "references" && (
+          <>
+            <section className="panel">
+              <Globe2 className="accent" />
+              <h2>{t("references")}</h2>
+              <p>{t("pastHint")}</p>
+              <div className="actions">
+                <button disabled={busy} onClick={() => void host("pilot")}>
+                  {t("importPilot")}
+                </button>
+                <button disabled={busy} onClick={() => void host("pair")}>
+                  {t("importPair")}
+                </button>
+              </div>
+            </section>
+            <NetworkReference t={t} tick={tick} expanded />
+          </>
+        )}
+        {page === "settings" && (
+          <>
+            <section className="panel">
+              <label className="field">
+                {t("lang")}
+                <select
+                  aria-label="Language"
+                  value={lang}
+                  onChange={(e) => {
+                    const l = e.target.value as Lang;
+                    language(l);
+                    void host("language", "", l);
+                  }}
+                >
+                  {languages.map((l, i) => (
+                    <option key={l} value={l}>
+                      {["简体中文", "日本語", "English"][i]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+            <section className="panel">
+              <div className="section-title">
+                <h2>
+                  <KeyRound />
+                  {t("keyTitle")}
+                </h2>
+                <span className="state">{t(info.configured ? "keySet" : "keyNone")}</span>
+              </div>
+              <p>{t("keyHint")}</p>
+              <div className="actions">
+                <button disabled={busy} onClick={() => void host("key")}>
+                  {t(info.configured ? "keyReplace" : "keySave")}
+                </button>
+                <button disabled={busy || !info.configured} onClick={() => void host("forget")}>
+                  {t("keyRemove")}
+                </button>
+              </div>
+              <p className="meta">{t("otherModels")}</p>
+            </section>
+            <section className="panel">
+              <h2>
+                <Share2 />
+                {t("mcpTitle")}
+              </h2>
+              <p>{t("mcpHint")}</p>
+              {(h?.items ?? [])
+                .filter((r) => r.state !== "running")
+                .map((r) => (
+                  <label className="check" key={r.id}>
+                    <input
+                      type="checkbox"
+                      checked={ids.includes(r.id)}
+                      disabled={busy || (!ids.includes(r.id) && ids.length >= 8)}
+                      onChange={(e) => {
+                        shareEdited.current = true;
+                        chooseIds(e.target.checked ? [...ids, r.id] : ids.filter((id) => id !== r.id));
+                      }}
+                    />
+                    {date(r)} · {t(modeKey(r.profile))}
+                  </label>
+                ))}
+              <div className="actions">
+                <button
+                  disabled={busy || !shareEdited.current}
+                  onClick={() => void host("share", JSON.stringify(ids))}
+                >
+                  {t("apply")}
+                </button>
+                <button disabled={busy || !h?.shared.length} onClick={() => void host("share", "[]")}>
+                  {t("revoke")}
+                </button>
+                <small>
+                  {t("sharing")} · {h?.shared.length ?? "—"}/8
+                </small>
+              </div>
+              {info.client && (
+                <details>
+                  <summary>{t("config")}</summary>
+                  <pre>{JSON.stringify({ mcpServers: { "status-monitor": info.client } }, null, 2)}</pre>
+                </details>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
 }

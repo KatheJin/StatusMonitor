@@ -102,10 +102,15 @@ class DesktopRuns(Runs):
             yield db
 
     def history(self):
+        view = super().history()
         with self.read_db() as db:
+            codes = dict(db.execute("SELECT id, json_extract(evidence,'$.summary.code') FROM runs "
+                                    "WHERE json_valid(evidence) ORDER BY rowid DESC LIMIT 20"))
+            for row in view["items"]:
+                row["outcome"] = codes.get(row["id"])
             shared = [r[0] for r in db.execute("SELECT id FROM desktop_shares INNER JOIN runs USING(id) LIMIT 8")]
             lang = db.execute("SELECT value FROM desktop_preferences WHERE name='language'").fetchone()
-        return super().history() | {"desktop_public_used": self.public_used, "shared": shared, "language": lang[0] if lang else None}
+        return view | {"desktop_public_used": self.public_used, "shared": shared, "language": lang[0] if lang else None}
 
 
 @contextmanager
@@ -176,7 +181,7 @@ async def serve(channel, *, mock=False):
     paths = [Path(item) for item in grant]
     references = load_references(pilot=paths[0] if len(paths) == 1 else None,
                                  pair=paths if len(paths) == 2 else None)
-    directory = Path(os.environ["LOCALAPPDATA"]) / "StatusMonitor Desktop Alpha" / "History"
+    directory = root() / "History"
     with history(directory) as runs, closing(socket.socket()) as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         listener.bind(("127.0.0.1", 0))

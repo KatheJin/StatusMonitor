@@ -56,6 +56,12 @@ internal sealed partial class DesktopWindow
             try { encrypted=ProtectedData.Protect(bytes,null,DataProtectionScope.CurrentUser); }
             finally { Array.Clear(bytes,0,bytes.Length); }
             var tmp=Path.Combine(directory,"openai.new");
+            // Only our single-instance native key dialog writes this fixed staging file.
+            // A previous interrupted replacement left the old committed key intact.
+            if (File.Exists(tmp)) {
+                if ((File.GetAttributes(tmp) & FileAttributes.ReparsePoint) != 0) throw new IOException();
+                File.Delete(tmp);
+            }
             using (var file = new FileStream(tmp,FileMode.CreateNew,FileSystemRights.FullControl,FileShare.None,4096,FileOptions.None,OwnerRights(user))) {
                 file.Write(encrypted,0,encrypted.Length); file.Flush(true);
             }
@@ -81,40 +87,43 @@ internal sealed partial class DesktopWindow
         var parts=raw.Split(new[]{'|'},5);
         if(parts.Length!=5 || raw.Length>2048 || !Regex.IsMatch(parts[2],@"\A[0-9]{1,10}\z")) return;
         var lang=parts[1]; object result=new {error="busy"};
-        if(commands.Wait(0)) {
-            try {
-                switch(parts[3]) {
-                    case "info":
-                        result=new {configured=File.Exists(Path.Combine(root,"Credentials","openai.dpapi")), simulation=simulate,
-                            client=new {command=Path.Combine(install,"runtime","python.exe"), args=new[]{"-I","-B","-m","desktop.mcp"}}};
-                        break;
-                    case "key": case "forget":
-                        result=KeyDialog(lang,root,parts[3]=="forget"); break;
-                    case "share":
-                        result=await Pipe(new {action="share",ids=codec.Deserialize<string[]>(parts[4])}); break;
-                    case "adapters": result=await Pipe(new {action="adapters"}); break;
-                    case "language": result=await Pipe(new {action="language",language=lang}); break;
-                    case "pilot": case "pair":
-                        using (var folder=new FolderBrowserDialog {ShowNewFolderButton=false,
-                            Description=Localized(lang,"Select the saved observation folder","选择已保存的观测目录","保存済みの観測フォルダーを選択")}) {
-                            result=new {cancelled=true};
-                            if(folder.ShowDialog(this)!=DialogResult.OK) break;
-                            string[] paths={folder.SelectedPath};
-                            if(parts[3]=="pair") {
-                                using(var file=new OpenFileDialog {CheckFileExists=true, Filter="JSON (*.json)|*.json",
-                                    Title=Localized(lang,"Select the matching policy","选择配套策略文件","対応するポリシーを選択")}) {
-                                    if(file.ShowDialog(this)!=DialogResult.OK) break;
-                                    paths=new[]{folder.SelectedPath,file.FileName};
-                                }
+        await commands.WaitAsync();
+        try {
+            if (closing) return;
+            switch(parts[3]) {
+                case "info":
+                    result=new {configured=File.Exists(Path.Combine(root,"Credentials","openai.dpapi")), simulation=simulate,
+                        client=new {command=Path.Combine(install,"runtime","python.exe"), args=new[]{"-I","-B","-m","desktop.mcp"}}};
+                    break;
+                case "key": case "forget":
+                    result=KeyDialog(lang,root,parts[3]=="forget"); break;
+                case "share":
+                    result=await Pipe(new {action="share",ids=codec.Deserialize<string[]>(parts[4])}); break;
+                case "adapters": result=await Pipe(new {action="adapters"}); break;
+                case "language": result=await Pipe(new {action="language",language=lang}); break;
+                case "pilot": case "pair":
+                    using (var folder=new FolderBrowserDialog {ShowNewFolderButton=false,
+                        Description=Localized(lang,"Select the saved observation folder","选择已保存的观测目录","保存済みの観測フォルダーを選択")}) {
+                        result=new {cancelled=true};
+                        if(folder.ShowDialog(this)!=DialogResult.OK) break;
+                        string[] paths={folder.SelectedPath};
+                        if(parts[3]=="pair") {
+                            using(var file=new OpenFileDialog {CheckFileExists=true, Filter="JSON (*.json)|*.json",
+                                Title=Localized(lang,"Select the matching policy","选择配套策略文件","対応するポリシーを選択")}) {
+                                if(file.ShowDialog(this)!=DialogResult.OK) break;
+                                paths=new[]{folder.SelectedPath,file.FileName};
                             }
-                            result=await Pipe(new {action="reference",paths=paths});
                         }
-                        break;
-                    default: result=new {error="unknown_action"}; break;
-                }
-            } catch(Exception) { result=new {error="unavailable"}; }
-            finally { commands.Release(); }
+                        result=await Pipe(new {action="reference",paths=paths});
+                    }
+                    break;
+                default: result=new {error="unknown_action"}; break;
+            }
+        } catch(Exception ex) {
+            Console.Error.WriteLine("Desktop action unavailable (" + ex.GetType().Name + ")");
+            result=new {error="unavailable"};
         }
+        finally { commands.Release(); }
         if(!closing) core.PostWebMessageAsJson(codec.Serialize(new {id=parts[2], result=result}));
     }
 }

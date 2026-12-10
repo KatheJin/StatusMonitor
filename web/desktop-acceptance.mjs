@@ -48,6 +48,7 @@ function nativeAction(action, value) {
     path.resolve("desktop/acceptance-window.ps1"),String(child.pid),action,value],
     {encoding:"utf8",windowsHide:true,timeout:115000});
   if (p.status !== 0) throw Error("Native window " + action + " failed: " + (p.stderr || p.error || p.status));
+  return p.stdout.trim();
 }
 async function credential(operation, button) {
   const invoke=spawn(ps,["-NoProfile","-NonInteractive","-STA","-File",path.resolve("desktop/acceptance-window.ps1"),String(child.pid),"invoke",button],
@@ -127,6 +128,7 @@ try {
   nativeAction("wait","Choose a test");
   measures.ready_ms=Math.round(clock()-start);
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
+  measures.window_dpi=Number(nativeAction("dpi","")); assert.ok(measures.window_dpi>=96);
   nativeAction("capture",path.join(evidence,"desktop-first-run.png"));
   const second=spawnSync(exe,[],{env:clean,cwd:path.dirname(exe),timeout:5000});
   assert.equal(second.status,0);
@@ -204,6 +206,9 @@ try {
       assert.ok(await page.evaluate(()=>document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth+1));
     }
   }
+  await page.getByRole("button",{name:"History",exact:true}).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading",{name:"History",exact:true})).toBeVisible();
   await page.keyboard.press("Tab");
   assert.ok(await page.evaluate(()=>document.activeElement!==document.body));
   await page.getByRole("button",{name:"Troubleshooting",exact:true}).click();
