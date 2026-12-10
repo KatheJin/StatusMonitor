@@ -174,7 +174,7 @@ internal sealed class Guard : IDisposable
             if (!known.Contains(entry.Name) || !(entry is DirectoryInfo)) throw new IOException("private");
             if (entry.Name != "WebView") {
                 string[] allowed = entry.Name == "History" ? new[]{"network.db","network.writer.lock"} :
-                    entry.Name == "Credentials" ? new[]{"openai.dpapi"} : new[]{"runs.db","invoker.writer.lock"};
+                    entry.Name == "Credentials" ? new[]{"openai.dpapi","openai.new"} : new[]{"runs.db","invoker.writer.lock"};
                 if (((DirectoryInfo)entry).GetFileSystemInfos().Any(x=>x is DirectoryInfo || !allowed.Contains(x.Name)))
                     throw new IOException("private");
             }

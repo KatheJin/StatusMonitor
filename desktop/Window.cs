@@ -195,6 +195,8 @@ internal sealed partial class DesktopWindow : Form
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
             core.NavigationStarting += (s, e) => { if (!SameOrigin(e.Uri)) e.Cancel = true; };
+            core.FrameNavigationStarting += (s, e) => { e.Cancel = true; };
+            core.LaunchingExternalUriScheme += (s, e) => { e.Cancel = true; };
             core.NewWindowRequested += (s, e) => { e.Handled = true; };
             core.PermissionRequested += (s, e) => { e.State = CoreWebView2PermissionState.Deny; };
             core.DownloadStarting += (s, e) => { e.Cancel = true; };
@@ -212,17 +214,6 @@ internal sealed partial class DesktopWindow : Form
                     BeginInvoke((Action)(async () => { if (!closing) await NativeRequest(report, root, core); }));
                     return;
                 }
-                if (report == null || report.Length > 131072 || !report.StartsWith("{")) return;
-                BeginInvoke((Action)(() => {
-                    if (closing) return;
-                    using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", FileName="StatusMonitor-report.json"})
-                    if (dialog.ShowDialog(this) == DialogResult.OK)
-                        try { File.WriteAllText(dialog.FileName, report, new UTF8Encoding(false)); }
-                        catch (Exception ex) {
-                            if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
-                            MessageBox.Show(this, Words("Export failed.", "导出失败。", "書き出せませんでした。"));
-                        }
-                }));
             };
             core.NavigationCompleted += (s,e) => { if (e.IsSuccess) status.Visible = false; else Failed(); };
             core.ProcessFailed += (s,e) => { if (!closing) Failed(); };

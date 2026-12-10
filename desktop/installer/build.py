@@ -10,7 +10,7 @@ import tempfile
 from urllib.request import urlopen
 from uuid import UUID, uuid5
 from xml.etree import ElementTree as ET
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 DESKTOP = Path(__file__).resolve().parents[1]
 VERSION = (DESKTOP / "VERSION").read_text().strip()
@@ -146,7 +146,7 @@ def build(portable, output, fixtures):
             if os.environ.get("GITHUB_ACTIONS") != "true":
                 raise ValueError("Disposable Actions runner required")
             fixtures.mkdir(exist_ok=False)
-            versions += [("0.2.99", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
+            versions += [("0.3.0", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
         for i, (version, fail, exe) in enumerate(versions):
             stage = work / str(i)
             stage.mkdir()
@@ -158,14 +158,18 @@ def build(portable, output, fixtures):
             compile_ui(exe, app, version, msi, fail)
     archive = output / "StatusMonitor-Portable-x64.zip"
     shutil.copyfile(portable / "StatusMonitor-win-x64.zip", archive)
-    files = sorted(p for p in output.iterdir() if p.is_file())
-    sums = {p.name: digest(p) for p in files}
-    (output / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for n, h in sums.items()), encoding="ascii")
+    if digest(archive) != build_info["sha256"]:
+        raise ValueError("Portable ZIP differs from build report")
+    sums = {p.name: digest(p) for p in sorted(output.iterdir()) if p.is_file()}
     shutil.copytree(app / "notices", output / "notices")
+    for name in ("LICENSE", "THIRD-PARTY-NOTICES.md"):
+        shutil.copyfile(app / name, output / "notices" / name)
     inventory = []
     for info in sorted((app / "runtime/site").glob("*.dist-info")):
         notices = [p for p in info.rglob("*") if p.is_file() and
                    ("licenses" in p.relative_to(info).parts or p.name.lower().startswith(("license", "copying", "notice", "authors")))]
+        if not notices:
+            raise ValueError("Missing third-party notice for " + info.name)
         inventory.append({"distribution": info.name, "files": [p.relative_to(app).as_posix() for p in sorted(notices)]})
         for p in notices:
             dest = output / "notices" / info.name / p.relative_to(info)
@@ -190,6 +194,15 @@ def build(portable, output, fixtures):
                   product_code=guid("product/" + VERSION), wix="3.14.1", wix_sha256=WIX_HASH,
                   portable_build=build_info, sha256=sums)
     (output / "build-source.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    notices_root = output / "notices"
+    with ZipFile(output / "Third-Party-Notices.zip", "x", compression=ZIP_DEFLATED) as bundle:
+        for file in sorted(notices_root.rglob("*")):
+            if file.is_file():
+                bundle.write(file, file.relative_to(notices_root))
+    assets = sorted(p for p in output.iterdir() if p.is_file())
+    (output / "SHA256SUMS.txt").write_text("".join(f"{digest(p)}  {p.name}\n" for p in assets), encoding="ascii")
+    for p in assets:
+        print(f"RELEASE ASSET {p.name} {p.stat().st_size} {digest(p)}")
     print("DISTRIBUTION " + json.dumps(report))
 
 

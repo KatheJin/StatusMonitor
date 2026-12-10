@@ -97,6 +97,13 @@ if ($Action -eq 'share-first') {
     exit 0
 }
 if ($Action -eq 'capture') {
+    if ($setupCapture) {
+        # Render a generic local choice for the release screenshot.
+        $editType = New-Object System.Windows.Automation.PropertyCondition (
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit)
+        $edit = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$editType)
+        $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('C:\\Apps\\StatusMonitor')
+    }
     Add-Type @'
 using System;
 using System.Runtime.InteropServices;

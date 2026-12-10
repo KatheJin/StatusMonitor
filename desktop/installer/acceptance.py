@@ -15,6 +15,7 @@ import winreg
 def run():
     if os.name != "nt" or os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Disposable GitHub-hosted Windows runner required")
+    version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
     temp = Path(os.environ["RUNNER_TEMP"])
     exe = temp / "distribution/StatusMonitor-Setup-x64.exe"
     old = temp / "msi-fixtures/old.exe"
@@ -76,8 +77,13 @@ def run():
         ui(popup, "capture", evidence / "desktop-installer.png")
     finally:
         close(popup)
+    previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"
+    if previous_setup.exists():
+        assert digest(previous_setup) == "d7e82598a25ee5a8a8847dac0d2ab735b10cda378546e8f2653219880c48c2b1"
+        old = previous_setup
+        record("Verified original 0.3.0 setup from PR #55")
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.2.99" and start.is_file() and shortcut.is_file()
+    assert registered() == "0.3.0" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
     record("Per-user first install, start/desktop shortcuts and portable history continuity")
 
@@ -105,7 +111,7 @@ def run():
     sql(hist, "PRAGMA user_version=99")
     try:
         batch(exe, "install", dest, "desktop", expected=21)
-        assert registered() == "0.2.99"
+        assert registered() == "0.3.0"
     finally:
         sql(hist, "PRAGMA user_version=1")
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -140,11 +146,11 @@ def run():
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
-    assert registered() == "0.2.99" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert registered() == "0.3.0" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     record("Deferred MSI failure rolled back the old product, files and registration")
     batch(exe, "install", dest, "desktop")
-    assert registered() == "0.3.0" and digest(dest / "StatusMonitorMaintenance.exe") != prior
+    assert registered() == version and digest(dest / "StatusMonitorMaintenance.exe") != prior
     record("Upgrade committed and the installed maintenance executable changed version")
     batch(old, "install", dest, "desktop", expected=25)
     expected = digest(dest / "README.md")
@@ -173,7 +179,7 @@ def run():
     assert sql(hist, "SELECT count(*) FROM desktop_accounting")[0][0] == len(saved["accounting"])
     assert sql(ai, "SELECT * FROM runs") == before_ai
     batch(exe, "uninstall", "delete-confirmed", expected=28)
-    assert registered() == "0.3.0"
+    assert registered() == version
     record("Logical backup and atomic restore, revoked grants, inert accounting, retained uncertain dispatch")
     subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",
                     "desktop/installer/maintenance-ui.ps1", str(dest)], check=True, timeout=150)
@@ -192,6 +198,19 @@ def run():
     assert registered() is None and not start.exists() and not shortcut.exists()
     assert backup.is_file() and digest(sibling) == boundary
     record("Keep-data uninstall, reinstall, explicit private-data removal and 8770 isolation")
+    batch(exe, "install", dest, "start")
+    child = subprocess.Popen([dest / "StatusMonitor.exe"])
+    try:
+        ui(child, "wait", "Not measured")
+        ui(child, "invoke", "Choose a test")
+        ui(child, "invoke", "Start test")
+        ui(child, "wait", "Review guidance")
+    finally:
+        close(child)
+    assert sql(hist, "SELECT profile,state FROM runs") == [("lab", "completed")]
+    batch(exe, "uninstall", "delete-confirmed")
+    assert not desktop.exists() and registered() is None and digest(sibling) == boundary
+    record("Fresh RC setup, empty first launch, completed offline run and clean removal")
 
 
 if __name__ == "__main__":

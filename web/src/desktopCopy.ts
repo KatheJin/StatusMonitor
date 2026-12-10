@@ -132,6 +132,12 @@ export const desktopCopy: Record<string, [string, string, string]> = {
     "過去の観測は元の時刻で扱い、現在の結果とは組み合わせません。",
     "Historical receipts keep their original time and are never paired with a current test.",
   ],
+  exported: ["报告已保存", "レポートを保存しました", "Report saved"],
+  exportFailed: [
+    "保存失败。请在可写的本地文件夹中选择新的 JSON 文件名。",
+    "保存できませんでした。書き込み可能なローカルフォルダーで新しい JSON ファイル名を指定してください。",
+    "Choose a new JSON filename in a writable local folder and try again.",
+  ],
   saved: ["操作已完成", "保存しました", "Changes applied"],
   failed: [
     "操作未完成。请核对选择或重试。",

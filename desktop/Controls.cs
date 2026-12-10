@@ -35,6 +35,8 @@ internal sealed partial class DesktopWindow
         if (forget) {
             if (MessageBox.Show(this, Localized(lang,"Remove the saved OpenAI key from this device?","删除此设备保存的 OpenAI 密钥？","この端末に保存した OpenAI キーを削除しますか？"),
                 Title, MessageBoxButtons.OKCancel) != DialogResult.OK) return new { cancelled=true };
+            // An interrupted replacement can leave a second DPAPI-encrypted copy.
+            File.Delete(Path.Combine(directory, "openai.new"));
             File.Delete(target);
             return new { saved=true };
         }
@@ -93,10 +95,21 @@ internal sealed partial class DesktopWindow
             switch(parts[3]) {
                 case "info":
                     result=new {configured=File.Exists(Path.Combine(root,"Credentials","openai.dpapi")), simulation=simulate,
+                        stagedKey=File.Exists(Path.Combine(root,"Credentials","openai.new")),
                         client=new {command=Path.Combine(install,"runtime","python.exe"), args=new[]{"-I","-B","-m","desktop.mcp"}}};
                     break;
                 case "key": case "forget":
                     result=KeyDialog(lang,root,parts[3]=="forget"); break;
+                case "export":
+                    if (!Regex.IsMatch(parts[4], @"\A[0-9a-f]{32}\z")) throw new ArgumentException();
+                    using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json",
+                        FileName="StatusMonitor-report-" + parts[4].Substring(0,8) + ".json",
+                        Title=Localized(lang,"Save report to a new local file","保存到新的本地文件","新しいローカルファイルに保存")}) {
+                        result=new {cancelled=true};
+                        if (dialog.ShowDialog(this)==DialogResult.OK)
+                            result=await Pipe(new {action="export",id=parts[4],file=dialog.FileName});
+                    }
+                    break;
                 case "share":
                     result=await Pipe(new {action="share",ids=codec.Deserialize<string[]>(parts[4])}); break;
                 case "adapters": result=await Pipe(new {action="adapters"}); break;

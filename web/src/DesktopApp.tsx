@@ -24,7 +24,6 @@ import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { NetworkReference } from "./NetworkReference";
 import { desktopCopy } from "./desktopCopy";
 import {
-  exportRun,
   modeKey,
   native,
   request,
@@ -210,11 +209,11 @@ export function DesktopApp() {
         notify(found.some((x) => x.up) ? "" : "noAdapter");
       } else {
         if (action === "share") shareEdited.current = false;
-        notify(result.state === "unavailable" ? "importFailed" : "saved");
+        notify(result.state === "unavailable" ? "importFailed" : action === "export" ? "exported" : "saved");
       }
       refresh((v) => v + 1);
     } catch {
-      notify("failed");
+      notify(action === "export" ? "exportFailed" : "failed");
     } finally {
       submitting.current = false;
       working(false);
@@ -537,7 +536,7 @@ export function DesktopApp() {
                         {t("localAdvice")}
                         <ArrowRight size={15} />
                       </button>
-                      <button title={t("exportNote")} onClick={() => exportRun(chosenRun)}>
+                      <button title={t("exportNote")} disabled={busy} onClick={() => void host("export", chosenRun.id)}>
                         <FileDown size={16} />
                         {t("saveReport")}
                       </button>
@@ -673,7 +672,7 @@ export function DesktopApp() {
                 <button disabled={busy} onClick={() => void host("key")}>
                   {t(info.configured ? "keyReplace" : "keySave")}
                 </button>
-                <button disabled={busy || !info.configured} onClick={() => void host("forget")}>
+                <button disabled={busy || (!info.configured && !info.stagedKey)} onClick={() => void host("forget")}>
                   {t("keyRemove")}
                 </button>
               </div>

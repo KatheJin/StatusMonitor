@@ -176,6 +176,13 @@ try {
   measures.processes_after_test=rows.length;
   measures.after_test_working_set_bytes=bytes(rows);
   measures.after_test_cpu_seconds=rows.reduce((s,r)=>s+(Number(r.UserModeTime)+Number(r.KernelModeTime))/1e7,0);
+  // Sample an idle window after a completed test. Record counters without a hardware-specific threshold.
+  await delay(30000);
+  const idleRows = inventory(child.pid);
+  measures.idle_sample_seconds = 30;
+  measures.idle_processes = idleRows.length;
+  measures.idle_working_set_bytes = bytes(idleRows);
+  measures.idle_tree_cpu_seconds = idleRows.reduce((s,r)=>s+(Number(r.UserModeTime)+Number(r.KernelModeTime))/1e7,0);
   await close();
   const saved=new DatabaseSync(historyFile,{readOnly:true});
   let id;

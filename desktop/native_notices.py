@@ -1,0 +1,90 @@
+"""Collect notices for native code that Python wheel metadata does not enumerate."""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+from io import BytesIO
+import json
+from pathlib import PurePosixPath
+import re
+import tarfile
+import tomllib
+from urllib.request import urlopen
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+def read(url, sha256=None):
+    with urlopen(url, timeout=60) as response:
+        data = response.read(96 * 1024 * 1024 + 1)
+    if len(data) > 96 * 1024 * 1024 or (sha256 and hashlib.sha256(data).hexdigest() != sha256):
+        raise ValueError("Upstream notice archive failed verification")
+    return data
+
+
+def notices(archive):
+    result = {}
+    for member in archive:
+        path = PurePosixPath(member.name)
+        if not member.isfile() or path.is_absolute() or ".." in path.parts:
+            continue
+        if member.size > 1024 * 1024 or not re.fullmatch(
+                r"(licen[cs]e|copying|copyright|notice|third[-_]party)([.-][\w.-]+)?",
+                path.name, re.IGNORECASE):
+            continue
+        result["/".join(path.parts[1:])] = archive.extractfile(member).read()
+    return result
+
+
+def crate_record(item):
+    name, version, checksum = item
+    url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
+    with tarfile.open(fileobj=BytesIO(read(url, checksum)), mode="r:gz") as archive:
+        prefix = f"{name}-{version}"
+        meta = tomllib.loads(archive.extractfile(prefix + "/Cargo.toml").read().decode())["package"]
+        files = notices(archive)
+        custom = meta.get("license-file")
+        if custom and custom not in files:
+            files[custom] = archive.extractfile(prefix + "/" + custom).read()
+    if not files:
+        raise ValueError(f"Missing license text in {name} {version}")
+    return dict(name=name, version=version, sha256=checksum, source=url,
+                license=meta.get("license"), notices=sorted(files)), files
+
+
+def collect(destination, versions, openssl_versions):
+    crates = set()
+    sources = []
+    with ZipFile(destination, "x", ZIP_DEFLATED) as output:
+        for name, version in sorted(versions.items()):
+            index = json.loads(read(f"https://pypi.org/pypi/{name}/{version}/json"))
+            source, = (file for file in index["urls"] if file["packagetype"] == "sdist")
+            checksum = source["digests"]["sha256"]
+            sources.append(dict(name=name, version=version, source=source["url"], sha256=checksum))
+            with tarfile.open(fileobj=BytesIO(read(source["url"], checksum)), mode="r:gz") as archive:
+                locks = [m for m in archive if PurePosixPath(m.name).name == "Cargo.lock" and m.isfile()]
+                if not locks:
+                    raise ValueError("Missing native dependency lock for " + name)
+                for lock in locks:
+                    for entry in tomllib.loads(archive.extractfile(lock).read().decode())["package"]:
+                        if entry.get("source", "").startswith("registry+"):
+                            crates.add((entry["name"], entry["version"], entry["checksum"]))
+                        elif entry.get("source"):
+                            raise ValueError("Review non-registry Rust source in " + name)
+                for path, data in notices(archive).items():
+                    output.writestr(f"{name}-{version}/{path}", data)
+        records = []
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for record, files in pool.map(crate_record, sorted(crates)):
+                records.append(record)
+                for path, data in files.items():
+                    output.writestr(f"crates/{record['name']}-{record['version']}/{path}", data)
+        for version in sorted(set(openssl_versions)):
+            if not re.fullmatch(r"3\.\d+\.\d+", version):
+                raise ValueError("Review OpenSSL version " + version)
+            url = f"https://raw.githubusercontent.com/openssl/openssl/openssl-{version}/LICENSE.txt"
+            data = read(url)
+            output.writestr(f"openssl-{version}/LICENSE.txt", data)
+            sources.append(dict(name="OpenSSL", version=version, source=url, notice_sha256=hashlib.sha256(data).hexdigest()))
+        index = dict(scope="Upstream native source locks, including build, optional and test dependencies. "
+                     "This is a conservative notice inventory, not a binary linkage claim.",
+                     sources=sources, cargo_packages=records)
+        output.writestr("inventory.json", json.dumps(index, indent=2))
+    print("Native distribution notices:", len(crates), "locked crate versions; OpenSSL", sorted(set(openssl_versions)))

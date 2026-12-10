@@ -5,6 +5,7 @@ on:
     branches: [main]
 permissions:
   contents: read
+  actions: read
 jobs:
   windows-desktop:
     runs-on: windows-2025
@@ -58,6 +59,14 @@ jobs:
           node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
       - name: Build offline installer, portable distribution and isolated upgrade fixtures
         run: python desktop/installer/build.py "$env:RUNNER_TEMP/portable" "$env:RUNNER_TEMP/distribution" --fixtures "$env:RUNNER_TEMP/msi-fixtures"
+      - name: Retrieve the verified 0.3.0 upgrade input for RC qualification
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@v4
+        with:
+          name: StatusMonitor-Windows-distribution
+          run-id: 48600547861
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous-release
       - name: Exercise Windows Installer transactions and recovery on the disposable runner
         run: python desktop/installer/acceptance.py
       - uses: actions/upload-artifact@v4
@@ -91,3 +100,45 @@ jobs:
           path: ${{ runner.temp }}/evidence
           retention-days: 30
           if-no-files-found: error
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/distribution/StatusMonitor-Setup-x64.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/distribution/StatusMonitor-Portable-x64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/evidence/desktop-installer.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/evidence/desktop-first-run.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/distribution/SHA256SUMS.txt
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/distribution/build-source.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/distribution/Third-Party-Notices.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

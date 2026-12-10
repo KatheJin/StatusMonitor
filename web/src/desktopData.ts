@@ -21,6 +21,7 @@ export type NativeResult = {
   cancelled?: boolean;
   state?: string;
   configured?: boolean;
+  stagedKey?: boolean;
   simulation?: boolean;
   adapters?: { index: number; up: boolean }[] | null;
   client?: { command: string; args: string[] };
@@ -47,9 +48,6 @@ export function native(action: string, lang: Lang, value = ""): Promise<NativeRe
     bridge.addEventListener("message", receive);
     bridge.postMessage(["native", lang, id, action, value].join("|"));
   });
-}
-export function exportRun(run: Report) {
-  host?.postMessage(JSON.stringify(run, null, 2));
 }
 export async function request<T>(resource: string, signal?: AbortSignal, mode?: string): Promise<T> {
   const headers: Record<string, string> = { "X-Dashboard-Client": "dashboard-v1" };
