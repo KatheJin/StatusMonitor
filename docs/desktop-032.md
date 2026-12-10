@@ -45,3 +45,19 @@ A physically clean Windows 11 standard-user installation, mixed-DPI display/assi
 - High, corrected: the setup window exited during construction when .NET Framework converted a compressed small ICO frame to a bitmap. The disposable Windows installer job caught it. An isolated constructor test with a synthetic registry lookup reproduced the System.Drawing exception. Small and intermediate frames now use 32-bit Windows DIBs with transparency masks, with a compressed 256 px frame. The same constructor test passed after the change.
 - Medium, corrected: an incomplete resolver worker payload could look like a DNS measurement. Timings must be finite and nonnegative, a successful reply needs a valid IPv4 address, and a failed lookup must have an explicit null address. Five resolver-focused tests passed using synthetic inputs.
 - The desktop comparison qualification includes a fresh OpenSSH daemon, key-only client and SSH agent on loopback, strict host identity verification, a forced JSON health request and rejection of an unapproved ticket before DNS. This is real SSH on one hosted Linux machine. The AWS adapter tests are mocks. The separate observer suites exercise the paired contract and isolated network fixtures.
+
+## Installed product evidence
+
+[Windows run 48648837392](https://github.com/KatheJin/StatusMonitor/actions/runs/48648837392) exercised the protected PR's test merge 11044cbb14d70019ae1290e8c603a626bd58c172. Its 15 installation checks passed. They covered the original 0.3.1 setup verified by SHA-256, in-use upgrade refusal, rollback after a deferred MSI failure, downgrade refusal, same-version repair, both uninstall modes, logical recovery and a new installation on a fixed drive outside the profile. The installed window completed the offline demo and exported the report. A separate disposable development instance remained on port 8770.
+
+These are unedited PrintWindow captures of that build. The installer location is a synthetic display value. The application views come from the installed EXE with an empty test history. No node or model credential is configured.
+
+| Installed overview | Setup |
+| --- | --- |
+| ![Installed overview](images/desktop/032-installed.png) | ![Setup wizard](images/desktop/032-installer.png) |
+
+| Remote tests | Settings and data management |
+| --- | --- |
+| ![Remote tests](images/desktop/032-installed-remote.png) | ![Data management](images/desktop/032-installed-settings.png) |
+
+On that runner the portable window reached its controls in 6.85 s and reopened in 2.41 s. At 96 DPI the normal window was 1024 × 720 and compact mode measured 680 × 590. After a test the process tree contained nine processes with an aggregate 455.5 MiB working set. During the thirty-second idle sample its cumulative CPU increased by 0.078 s. These measurements include automation and WebView2 shared pages. Long-duration physical-PC behavior remains unmeasured. Use the successful main push run for final distribution checksums.
