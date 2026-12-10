@@ -58,6 +58,7 @@ export const desktopCopy: Record<string, [string, string, string]> = {
   state: ["完成状态", "実行状態", "Run status"],
   chooseMode: ["选择检测模式", "検査方法を選択", "Select a test mode"],
   scope: ["本次通信范围", "今回の通信範囲", "Request scope"],
+  unknownMode: ["检测模式未知", "検査方法は不明", "Unknown test mode"],
   loop: ["本机回环演示", "端末内のデモ", "Loopback demo"],
   gatewayMode: ["本地网关", "ローカルゲートウェイ", "Local gateway"],
   internet: ["默认网络路径", "既定のネットワーク経路", "Default internet path"],
@@ -131,6 +132,12 @@ export const desktopCopy: Record<string, [string, string, string]> = {
     "历史观测保留原时间，不能与当前检测拼成一对。",
     "過去の観測は元の時刻で扱い、現在の結果とは組み合わせません。",
     "Historical receipts keep their original time and are never paired with a current test.",
+  ],
+  exported: ["报告已保存", "レポートを保存しました", "Report saved"],
+  exportFailed: [
+    "保存失败。请在可写的本地文件夹中选择新的 JSON 文件名。",
+    "保存できませんでした。書き込み可能なローカルフォルダーで新しい JSON ファイル名を指定してください。",
+    "Choose a new JSON filename in a writable local folder and try again.",
   ],
   saved: ["操作已完成", "保存しました", "Changes applied"],
   failed: [

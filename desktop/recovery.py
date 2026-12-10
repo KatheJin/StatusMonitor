@@ -16,6 +16,7 @@ from dashboard.diagnostic_journal import TTL, private_root
 from dashboard.network_product import ProductJournal
 from dashboard.network_runs import APP_ID, FILES
 from dashboard.network_share import saved_record, utc
+from reporting.local_network import local_file
 from reporting.network_assessment import assess
 from desktop.features import root
 
@@ -115,11 +116,12 @@ def check(base, deleting=False):
     return ledgers(base, deleting)
 
 
-def file_target(file, base):
-    file = Path(file).absolute()
-    require(file.suffix.lower() == ".smbackup" and file.resolve() == file and not file.is_relative_to(base))
-    require(not str(file).startswith("\\\\") and all(not p.is_symlink() and
-            not (os.name == "nt" and p.is_junction()) for p in (file, *file.parents)))
+def file_target(file, base, suffix=".smbackup"):
+    # Reject network namespaces and alternate data streams before touching the path.
+    raw = os.fspath(file)
+    require(not raw.startswith(("//", "\\\\")) and (os.name != "nt" or ":" not in os.path.splitdrive(raw)[1]))
+    file = local_file(Path(raw))
+    require(file.suffix.lower() == suffix and file.resolve() == file and not file.is_relative_to(base))
     return file
 
 
@@ -142,7 +144,11 @@ def save(base, file):
                          accounting=list(receipts.values())))
     payload = json.dumps(seal(data), allow_nan=False, ensure_ascii=False).encode("utf-8")
     require(len(payload) <= LIMIT)
-    # Publish only complete new backups. Refuse to replace user files.
+    publish_new(file, payload)
+
+
+def publish_new(file, payload):
+    # Publish only complete new files. Refuse to replace user files.
     with tempfile.NamedTemporaryFile(dir=file.parent, delete=False) as tmp:
         stage = Path(tmp.name)
         try:

@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -30,6 +30,73 @@ public static class ProductWindow {
         },IntPtr.Zero);
         return found;
     }
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent,Each f,IntPtr state);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder name,int length);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]
+    static extern IntPtr SetText(IntPtr h,uint msg,IntPtr count,string value);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]
+    static extern IntPtr ReadText(IntPtr h,uint msg,IntPtr count,StringBuilder value);
+    public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
+        bool ready=false;
+        EnumChildWindows(parent,(h,p)=>{
+            int owner; GetWindowThreadProcessId(h,out owner);
+            if (owner!=pid || !IsWindowVisible(h)) return true;
+            var name=new StringBuilder(256); GetClassName(h,name,name.Capacity);
+            if (!name.ToString().StartsWith("WindowsForms10.EDIT.",StringComparison.OrdinalIgnoreCase)) return true;
+            var value=new StringBuilder(path.Length+2);
+            SetText(h,0x000c,IntPtr.Zero,path);
+            ReadText(h,0x000d,(IntPtr)value.Capacity,value);
+            ready=value.ToString()==path;
+            return !ready;
+        },IntPtr.Zero);
+        return ready;
+    }
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flag);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    static string WindowClass(IntPtr h) {
+        var name=new StringBuilder(256); GetClassName(h,name,name.Capacity); return name.ToString();
+    }
+    [DllImport("user32.dll",EntryPoint="SendMessageW")] static extern IntPtr EditMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    public static string SaveReport(IntPtr parent,int pid,string path) {
+        string state="waiting for the owned file dialog";
+        EnumWindows((h,p)=>{
+            int owner; GetWindowThreadProcessId(h,out owner);
+            if (owner!=pid || GetAncestor(h,3)!=parent || WindowClass(h)!="#32770" || !IsWindowVisible(h)) return true;
+            IntPtr edit=IntPtr.Zero, button=IntPtr.Zero;
+            var controls=new System.Collections.Generic.List<string>();
+            EnumChildWindows(h,(child,x)=>{
+                if (!IsWindowVisible(child)) return true;
+                var kind=WindowClass(child);
+                int id=GetDlgCtrlID(child);
+                if (kind=="Button" && id==1) button=child;
+                if (kind=="Edit") {
+                    var current=new StringBuilder(128);
+                    ReadText(child,0x000d,(IntPtr)current.Capacity,current);
+                    if (System.Text.RegularExpressions.Regex.IsMatch(current.ToString(),
+                        @"^StatusMonitor-report-[0-9a-f]{8}(\.json)?$") || current.ToString()==path) edit=child;
+                }
+                if (kind=="Button" || kind=="Edit") controls.Add(kind+"#"+id);
+                return true;
+            },IntPtr.Zero);
+            state="owned file dialog, controls "+String.Join(",",controls.ToArray());
+            if (edit==IntPtr.Zero) return true;
+            // Deliver ordinary edit input so the shell updates the selected filename as well as the displayed text.
+            EditMessage(edit,0x00b1,IntPtr.Zero,(IntPtr)(-1)); // EM_SETSEL
+            foreach (char ch in path) EditMessage(edit,0x0102,(IntPtr)(int)ch,(IntPtr)1); // WM_CHAR
+
+            var readback=new StringBuilder(path.Length+2);
+            ReadText(edit,0x000d,(IntPtr)readback.Capacity,readback);
+            if (readback.ToString()!=path) {state="filename was not accepted";return true;}
+            // Let queued shell selection notifications settle before accepting the modal.
+            System.Threading.Thread.Sleep(500);
+            bool posted=button!=IntPtr.Zero ? PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero)
+                                            : PostMessage(h,0x0111,(IntPtr)1,IntPtr.Zero);
+            if (posted) state="submitted";
+            return !posted;
+        },IntPtr.Zero);
+        return state;
+    }
     public static string Dimensions(IntPtr h) {
         Rect r;
         if (!GetWindowRect(h,out r) || !IsWindowVisible(h)) throw new InvalidOperationException("Window bounds unavailable");
@@ -54,6 +121,17 @@ do {
 } while ([datetime]::UtcNow -lt $deadline)
 if ($handle -eq [IntPtr]::Zero) {throw 'No visible product window owned by the acceptance process'}
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+if ($Action -eq 'export-file') {
+    $output = Join-Path $env:RUNNER_TEMP 'desktop-report-export.json'
+    if ($Value -ne $output -or (Test-Path -LiteralPath $output)) { throw 'Unexpected export destination' }
+    $until = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        $state = [ProductWindow]::SaveReport($handle,$WindowPid,$output)
+        if ($state -eq 'submitted') { exit 0 }
+        Start-Sleep -Milliseconds 200
+    } while ([DateTime]::UtcNow -lt $until)
+    throw "Report Save dialog unavailable ($state)"
+}
 if ($Action -eq 'dpi') {
     Add-Type @'
 using System;
@@ -97,6 +175,13 @@ if ($Action -eq 'share-first') {
     exit 0
 }
 if ($Action -eq 'capture') {
+    if ($setupCapture) {
+        # Wait for the native edit control and verify its displayed value before capturing.
+        while (![ProductWindow]::SetSetupFolder($handle,$WindowPid,'C:\Apps\StatusMonitor')) {
+            if ([datetime]::UtcNow -ge $deadline) { throw 'Setup folder control did not become ready' }
+            Start-Sleep -Milliseconds 200
+        }
+    }
     Add-Type @'
 using System;
 using System.Runtime.InteropServices;

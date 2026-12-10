@@ -1,6 +1,7 @@
-"""Build an x64 alpha in a new output directory on Windows. No installation or publishing."""
+"""Build the x64 desktop distribution in a new output directory on Windows. No installation or publishing."""
 import argparse
 import brand
+from native_notices import collect
 import hashlib
 import importlib.metadata as metadata
 import json
@@ -57,12 +58,21 @@ def build(output):
             archive.extractall(runtime)
         (runtime / "python314._pth").write_text("python314.zip\n.\nsite\n../application\n", encoding="ascii")
         # Install wheels at build time. The embedded runtime never invokes pip or user site packages.
-        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps", "--no-compile",
-                        "--target", runtime / "site", "-r", ROOT / "desktop/requirements-win64.txt"], check=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "--require-hashes", "--only-binary=:all:", "--no-deps", "--no-compile",
+                        "--target", scratch / "wheel-site", "-r", ROOT / "desktop/requirements-win64.txt"], check=True)
+        # pip generates development CLI launchers in bin. The desktop only imports modules.
+        def runtime_files(directory, names):
+            if Path(directory) == scratch / "wheel-site":
+                return {"bin", "Scripts", "__pycache__"}
+            if any(part.endswith(".dist-info") for part in Path(directory).parts):
+                return set()
+            return {n for n in names if n in {"test", "tests", "__pycache__"} or
+                    n.endswith("_test.py") or (n.startswith("test_") and n.endswith(".py"))}
+        shutil.copytree(scratch / "wheel-site", runtime / "site", ignore=runtime_files)
         # The pinned SDK uses these Windows bindings for stdio and child ownership.
         # Stage the needed files without registering COM or executing pywin32's .pth hooks.
-        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps", "--no-compile",
-                        "--target", scratch/"win-bindings", "pywin32==312"], check=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "--require-hashes", "--only-binary=:all:", "--no-deps", "--no-compile",
+                        "--target", scratch/"win-bindings", "-r", ROOT / "desktop/requirements-pywin32.txt"], check=True)
         bindings = scratch/"win-bindings"
         for name in ("win32api.pyd","win32job.pyd","_win32sysloader.pyd","pywintypes314.dll","pywintypes.py","win32con.py"):
             matches = list(bindings.rglob(name))
@@ -105,6 +115,8 @@ def build(output):
         pkg = ROOT / "web/node_modules" / package
         license_file = next(p for p in pkg.iterdir() if p.name.lower() in ("license", "license.md", "license.txt"))
         shutil.copyfile(license_file, notices / (package + ".txt"))
+    for name in ("LICENSE", "THIRD-PARTY-NOTICES.md"):
+        shutil.copyfile(ROOT / name, app / name)
     shutil.copyfile(ROOT / "docs/windows-desktop.md", app / "README.md")
     version = (ROOT / "desktop/VERSION").read_text(encoding="ascii").strip()
     source_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
@@ -113,6 +125,14 @@ def build(output):
     inventory = sorted((d.metadata["Name"], d.version, d.metadata.get("License-Expression") or d.metadata.get("License"))
                        for d in metadata.distributions(path=[runtime / "site"]))
     (notices / "dependencies.json").write_text(json.dumps(inventory, ensure_ascii=True, indent=2), encoding="utf-8")
+    native_versions = {name: version for name, version, _ in inventory
+                       if name.lower().replace("_", "-") in {"cryptography", "pydantic-core", "rpds-py"}}
+    if len(native_versions) != 3:
+        raise ValueError("Review native wheel inventory")
+    ssl_info = subprocess.check_output([runtime / "python.exe", "-I", "-B", "-c",
+        "import ssl; from cryptography.hazmat.backends.openssl.backend import backend; "
+        "print(ssl.OPENSSL_VERSION.split()[1], backend.openssl_version_text().split()[1])"], text=True)
+    collect(notices / "native-components.zip", native_versions, ssl_info.split())
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([csc, "/nologo", "/codepage:65001", "/platform:x64", "/target:winexe", "/optimize+",
                     "/out:" + str(app / "StatusMonitor.exe"), "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
@@ -127,9 +147,11 @@ def build(output):
     files = sorted(p for p in app.rglob("*") if p.is_file())
     for f in files:
         # Public CA roots shipped by the pinned certifi wheel are required by httpx.
-        if f == runtime / "site/certifi/cacert.pem" and digest(f) == "9cc2a774b5198dcff14d9be1e66091f538975d867ce029a96bce15a55dfd730f":
+        if f == runtime / "site/certifi/cacert.pem" and digest(f) == "bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1":
             continue
-        if f.suffix.lower() in {".db",".sqlite",".pem",".dpapi",".pcap",".env"} or ".git" in f.parts:
+        if (f.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".pem", ".key", ".pfx", ".p12", ".dpapi",
+                                ".pcap", ".pcapng", ".smbackup", ".map"} or f.name.startswith(".env")
+                or set(f.relative_to(app).parts) & {".git", "test", "tests", "experiments", "demo", "__pycache__"}):
             raise ValueError("Unexpected private material")
     manifest = "".join(digest(f) + "  " + f.relative_to(app).as_posix() + "\n" for f in files)
     (app / "SHA256SUMS.txt").write_text(manifest, encoding="utf-8")

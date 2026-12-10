@@ -47,3 +47,32 @@ def test_restore_cannot_resurrect_approvals_and_rolls_back_conflicts(tmp_path, m
     with pytest.raises(ValueError, match="read-only"):
         reader.report(first)
     assert runs.report(first)["state"] == "completed"
+
+
+def test_export_full_selected_report_and_keep_existing_file(tmp_path):
+    from desktop.engine import control
+
+    private = tmp_path / "Desktop" / "History"
+    private.mkdir(parents=True)
+    runs = DesktopRuns(private / "network.db")
+    key = "e" * 32
+    try:
+        runs.setup()
+        evidence = json.dumps({"resources": {"fixture": "x" * 140000}})
+        with runs.db() as db:
+            db.execute("INSERT INTO runs VALUES(?,?,?,?,?,?,?)",
+                       (key, "lab", "synthetic", "2026-01-01T00:00:00Z", 0, "completed", evidence))
+        output = tmp_path / "report.json"
+        cmd = {"action": "export", "id": key, "file": str(output)}
+        assert control(cmd, runs, {}) == {"saved": True}
+        exported = json.loads(output.read_bytes())
+        assert exported["id"] == key and exported["evidence"] == json.loads(evidence)
+        assert exported["assessment"]["independent_reference"]["pilot"] == "not_configured"
+        output.write_bytes(b"existing content")
+        with pytest.raises(FileExistsError):
+            control(cmd, runs, {})
+        assert output.read_bytes() == b"existing content"
+        with pytest.raises(ValueError):
+            control(dict(cmd, file=str(private / "report.json")), runs, {})
+    finally:
+        runs.pool.shutdown()

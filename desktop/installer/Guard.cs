@@ -72,8 +72,11 @@ internal sealed class Guard : IDisposable
 
     internal static void NoRedirect(string path)
     {
-        if (String.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\") || !Path.IsPathRooted(path) ||
-            path.Substring(2).Contains(":") || path.Contains("\"")) throw new IOException("location");
+        if (String.IsNullOrWhiteSpace(path) || path.Length < 3 ||
+            !((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) ||
+            path[1] != ':' || (path[2] != Path.DirectorySeparatorChar && path[2] != '/') ||
+            path.Substring(2).Contains(":") || path.IndexOf('"') >= 0) throw new IOException("location");
+        if (new DriveInfo(Path.GetPathRoot(path)).DriveType != DriveType.Fixed) throw new IOException("location");
         for (var info = new DirectoryInfo(Path.GetFullPath(path)); info != null; info = info.Parent)
             if ((info.Exists || File.Exists(info.FullName)) && (File.GetAttributes(info.FullName) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("location");
@@ -121,6 +124,37 @@ internal sealed class Guard : IDisposable
         Header("Simulation", "runs.db", 0x534d4e41, 0);
     }
 
+    static bool Trusted(IdentityReference identity)
+    {
+        string id = identity.Value;
+        return identity.Equals(Sid) || id == "S-1-5-18" || id == "S-1-5-32-544" ||
+            id == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    }
+
+    internal static void ProgramAccess(string path)
+    {
+        NoRedirect(path);
+        var folder = new DirectoryInfo(path);
+        while (folder != null && !folder.Exists) folder = folder.Parent;
+        if (folder == null) throw new IOException("shared");
+        bool nearest = true;
+        for (; folder != null; folder = folder.Parent) {
+            var acl = folder.GetAccessControl();
+            if (!Trusted(acl.GetOwner(typeof(SecurityIdentifier)))) throw new IOException("shared");
+            foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier))) {
+                if (rule.AccessControlType != AccessControlType.Allow || Trusted(rule.IdentityReference)) continue;
+                bool inheritOnly = (rule.PropagationFlags & PropagationFlags.InheritOnly) != 0;
+                // CREATOR OWNER applies only to children created by their owner.
+                if (inheritOnly && (rule.IdentityReference.Value == "S-1-3-0" || !nearest)) continue;
+                var rights = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
+                    FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+                if (nearest) rights |= FileSystemRights.Write;
+                if ((rule.FileSystemRights & rights) != 0) throw new IOException("shared");
+            }
+            nearest = false;
+        }
+    }
+
     internal static void Location(string path, long bytes)
     {
         NoRedirect(path);
@@ -129,6 +163,7 @@ internal sealed class Guard : IDisposable
         string existing = Registered("InstallLocation");
         if (existing != null && !(Within(path, existing) && Within(existing, path))) throw new IOException("location");
         if (info.Exists && info.EnumerateFileSystemInfos().Any() && existing == null) throw new IOException("location");
+        if (bytes > 0) ProgramAccess(path);
         foreach (var dir in new[]{path, Path.GetTempPath(), Local}) {
             var drive = new DriveInfo(Path.GetPathRoot(dir));
             if (drive.DriveType != DriveType.Fixed || drive.AvailableFreeSpace < bytes) throw new IOException("space");
@@ -174,7 +209,7 @@ internal sealed class Guard : IDisposable
             if (!known.Contains(entry.Name) || !(entry is DirectoryInfo)) throw new IOException("private");
             if (entry.Name != "WebView") {
                 string[] allowed = entry.Name == "History" ? new[]{"network.db","network.writer.lock"} :
-                    entry.Name == "Credentials" ? new[]{"openai.dpapi"} : new[]{"runs.db","invoker.writer.lock"};
+                    entry.Name == "Credentials" ? new[]{"openai.dpapi","openai.new"} : new[]{"runs.db","invoker.writer.lock"};
                 if (((DirectoryInfo)entry).GetFileSystemInfos().Any(x=>x is DirectoryInfo || !allowed.Contains(x.Name)))
                     throw new IOException("private");
             }

@@ -18,6 +18,13 @@ LANG = Literal["zh-CN","ja-JP","en-US"]
 BASE = "/api/dashboard/v1"
 
 
+def with_reference_status(report, references):
+    if "assessment" in report:
+        report["assessment"]["independent_reference"] = {
+            key: references.get(key, {}).get("state", "not_configured") for key in ("pilot", "pair", "study")}
+    return report
+
+
 def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_model=None, network=None,
                network_references=None, network_product=None):
     from dashboard.diagnostic_journal import Changed
@@ -218,12 +225,7 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
             if len(id) != 32 or any(c not in "0123456789abcdef" for c in id):
                 raise ValueError("Invalid run identity")
             report = network.report(id)
-            if "assessment" in report:
-                # Imported tickets have their own windows and identities. Never join by wall clock.
-                references = network_reference()
-                report["assessment"]["independent_reference"] = {
-                    key: references.get(key, {}).get("state", "not_configured") for key in ("pilot","pair","study")}
-            return report
+            return with_reference_status(report, network_reference())
 
         def advice_inputs(id, provider, model):
             if network_advice.EXAMPLES.get(provider) != model:

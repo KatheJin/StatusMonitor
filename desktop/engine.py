@@ -18,11 +18,11 @@ import threading
 from fastapi.responses import JSONResponse
 import uvicorn
 
-from dashboard.api import BASE, create_app
+from dashboard.api import BASE, create_app, with_reference_status
 from dashboard.diagnostic_journal import private_root
 from dashboard.network_reference import load_references
 from dashboard.network_runs import APP_ID, FILES, Runs
-from desktop.recovery import schema
+from desktop.recovery import file_target, publish_new, schema
 from desktop.features import grant_reports, path_choice, product, root
 from reporting.active_network import connection_details, perform
 from reporting.host_monitor import writer_lock
@@ -168,6 +168,14 @@ def control(command, runs, references):
         with runs.db() as db:
             db.execute("INSERT OR REPLACE INTO desktop_preferences VALUES ('language', ?)", (command["language"],))
         return {"saved": True}
+    if command.get("action") == "export":
+        key = command["id"]
+        if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
+            raise ValueError("Invalid report")
+        target = file_target(command["file"], runs.path.parent.parent, ".json")
+        report = with_reference_status(runs.report(key), references)
+        publish_new(target, json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8"))
+        return {"saved": True}
     if command.get("action") == "reference":
         paths = command["paths"]
         if not isinstance(paths, list) or len(paths) not in (1, 2) or any(not isinstance(p,str) for p in paths):
@@ -223,7 +231,7 @@ async def serve(channel, *, mock=False):
                         break
                     try:
                         answer = control(json.loads(line), runs, references)
-                    except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error, subprocess.SubprocessError):
+                    except (OSError, ValueError, LookupError, TypeError, AttributeError, sqlite3.Error, subprocess.SubprocessError):
                         answer = {"error":"unavailable"}
                     print(json.dumps(answer, ensure_ascii=True), flush=True)
             finally:
