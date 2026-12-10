@@ -106,6 +106,10 @@ def build(output):
         license_file = next(p for p in pkg.iterdir() if p.name.lower() in ("license", "license.md", "license.txt"))
         shutil.copyfile(license_file, notices / (package + ".txt"))
     shutil.copyfile(ROOT / "docs/windows-desktop.md", app / "README.md")
+    version = (ROOT / "desktop/VERSION").read_text(encoding="ascii").strip()
+    source_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    (app / "version.json").write_text(json.dumps({"product": "Status Monitor Desktop", "version": version,
+                                                "source": source_commit, "signed": False}, indent=2), encoding="ascii")
     inventory = sorted((d.metadata["Name"], d.version, d.metadata.get("License-Expression") or d.metadata.get("License"))
                        for d in metadata.distributions(path=[runtime / "site"]))
     (notices / "dependencies.json").write_text(json.dumps(inventory, ensure_ascii=True, indent=2), encoding="utf-8")
@@ -134,7 +138,7 @@ def build(output):
         for f in sorted(app.rglob("*")):
             if f.is_file():
                 archive.write(f, f.relative_to(output))
-    report = dict(source=subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
+    report = dict(source=source_commit, version=version,
                   python=PYTHON, python_zip_sha256=PYTHON_HASH, webview_sdk=WEBVIEW, webview_nupkg_sha256=sdk_hash,
                   files=len(files)+1, unpacked_bytes=sum(f.stat().st_size for f in app.rglob("*") if f.is_file()),
                   zip_bytes=zipfile.stat().st_size, sha256=digest(zipfile))

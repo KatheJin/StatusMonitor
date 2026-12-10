@@ -143,16 +143,15 @@ internal class Setup : Form
 
     static void Unlocked(string location)
     {
-        if(!File.Exists(Path.Combine(location,"StatusMonitor.exe")))return;
-        var inventory=Path.Combine(location,"SHA256SUMS.txt");
-        Guard.NoRedirect(inventory);
-        if(!File.Exists(inventory))throw new IOException("location");
-        foreach(string line in File.ReadLines(inventory)) {
+        using(var files=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("program-files.txt"))) {
+        string line;
+        while((line=files.ReadLine())!=null) {
             if(line.Length<67 || line.Substring(64,2)!="  ")throw new IOException("location");
             var path=Path.GetFullPath(Path.Combine(location,line.Substring(66)));
             Guard.NoRedirect(path);
             if(!Guard.Within(path,location))throw new IOException("location");
             if(File.Exists(path))using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){}
+        }
         }
     }
 

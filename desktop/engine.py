@@ -105,6 +105,12 @@ class DesktopRuns(Runs):
                 raise ValueError("Unsupported desktop history version")
             yield db
 
+    def report(self, key):
+        report = super().report(key)
+        with self.read_db() as db:
+            report["restored"] = bool(db.execute("SELECT 1 FROM desktop_restored WHERE id=?", (key,)).fetchone())
+        return report
+
     def history(self):
         view = super().history()
         with self.read_db() as db:

@@ -121,6 +121,21 @@ def run():
     finally:
         api.CloseHandle(lock)
     record("Insufficient space, incompatible schema and in-use file rejected before upgrade")
+    shared = saved["runs"][0][0]
+    sql(hist, "INSERT INTO desktop_shares VALUES(?)", (shared,))
+    client = subprocess.Popen([dest / "runtime/python.exe", "-I", "-B", str(Path("desktop/acceptance-mcp.py").resolve())],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert client.stdout.readline().strip() == "SHARED"
+        batch(exe, "install", dest, "desktop", success=False)
+        sql(hist, "DELETE FROM desktop_shares")
+        reply, _ = client.communicate("revoked\n", timeout=30)
+        assert reply.strip() == "REVOKED" and client.returncode == 0
+    finally:
+        if client.poll() is None:
+            client.terminate()
+            client.wait(timeout=10)
+    record("Connected read-only MCP session blocks changes and releases guard on disconnect")
 
     prior = digest(dest / "StatusMonitorMaintenance.exe")
     batch(broken, "install", dest, "desktop", success=False)
@@ -160,7 +175,8 @@ def run():
     batch(exe, "uninstall", "delete-confirmed", success=False)
     assert registered() == "0.3.0"
     record("Logical backup and atomic restore, revoked grants, inert accounting, retained uncertain dispatch")
-    batch(exe, "uninstall", "keep")
+    subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",
+                    "desktop/installer/maintenance-ui.ps1", str(dest)], check=True, timeout=150)
     assert registered() is None and not app.exists() and not start.exists() and not shortcut.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
     batch(exe, "install", dest, "start")

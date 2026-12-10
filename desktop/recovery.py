@@ -64,6 +64,8 @@ def validate(archive):
         require(isinstance(key, str) and re.fullmatch(r"[0-9a-f]{32}", key) and key not in seen)
         seen.add(key)
         require(all(isinstance(x, str) and 0 < len(x) <= 256 for x in (profile, observer, started)))
+        from datetime import datetime
+        datetime.fromisoformat(started.replace("Z", "+00:00"))
         require(finite(epoch, 32503680000) and state in ("completed", "incomplete", "interrupted"))
         require(isinstance(evidence, str) and len(evidence) <= 2 * 1024 * 1024 and isinstance(json.loads(evidence), dict))
     seen.clear()
@@ -160,6 +162,8 @@ def restore(base, file):
     check(base)
     with closing(database(base / "History" / "network.db", write=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        page = db.execute("PRAGMA page_size").fetchone()[0]
+        db.execute(f"PRAGMA max_page_count={32 * 1024 * 1024 // page}")
         schema(db)
         for row in archive["runs"]:
             old = db.execute("SELECT " + COLUMNS + " FROM runs WHERE id=?", (row[0],)).fetchone()

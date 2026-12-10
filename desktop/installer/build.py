@@ -62,6 +62,7 @@ def compile_ui(output, app, version, msi=None, failure_fixture=False):
             flags.append('/define:ROLLBACK_REHEARSAL')
         if msi:
             flags.append("/resource:" + str(msi) + ",payload.msi")
+            flags.append("/resource:" + str(app / "SHA256SUMS.txt") + ",program-files.txt")
         subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "installer/Setup.cs",
                         DESKTOP / "installer/Guard.cs"], check=True)
 
@@ -77,9 +78,8 @@ def wix_source(app, work, version, fail):
         child(product, "Property", Id=prop, Value=value)
     child(product, "Condition", Message="Windows x64 and transaction rollback are required.").text = "Installed OR (VersionNT64 AND NOT RollbackDisabled)"
     target = child(product, "Directory", Id="TARGETDIR", Name="SourceDir")
-    local = child(target, "Directory", Id="LocalAppDataFolder")
-    programs = child(local, "Directory", Id="UserPrograms", Name="Programs")
-    install = child(programs, "Directory", Id="INSTALLFOLDER", Name="StatusMonitor")
+    programs = child(target, "Directory", Id="LocalAppDataFolder")
+    install = child(programs, "Directory", Id="INSTALLFOLDER", Name="StatusMonitor Desktop Program")
     start = child(target, "Directory", Id="ProgramMenuFolder")
     desk = child(target, "Directory", Id="DesktopFolder")
     feature = child(product, "Feature", Id="Application", Title="Status Monitor", Level="1")
@@ -167,6 +167,19 @@ def build(portable, output, fixtures):
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(p, dest)
     shutil.copyfile(app / "runtime/LICENSE.txt", output / "notices/CPython.txt")
+    frontend = []
+    for name in ("react", "react-dom", "scheduler", "lucide-react"):
+        data = json.loads((DESKTOP.parent / "web/node_modules" / name / "package.json").read_text(encoding="utf-8"))
+        frontend.append(dict(name=name, version=data["version"], license=data["license"], notice=name + ".txt"))
+    (output / "notices/frontend.json").write_text(json.dumps(frontend, indent=2), encoding="utf-8")
+    # Preserve an exact-version upstream source pointer alongside each wheel's own notices.
+    from importlib.metadata import PathDistribution
+    for wheel, info in zip(inventory, sorted((app / "runtime/site").glob("*.dist-info")), strict=True):
+        meta = PathDistribution(info).metadata
+        wheel["source_index"] = f"https://pypi.org/project/{meta['Name']}/{meta['Version']}/#files"
+        wheel["declared_license"] = meta.get("License-Expression") or meta.get("License")
+        wheel["license_classifiers"] = [c for c in meta.get_all("Classifier", []) if c.startswith("License ::")]
+    print("Third-party notices:", len(inventory), "Python distributions,", len(frontend), "frontend packages; CPython and Microsoft SDK notices included.")
     (output / "notices/wheel-files.json").write_text(json.dumps(inventory, indent=2), encoding="utf-8")
     report = dict(version=VERSION, source=build_info["source"], signed=False, upgrade_code=str(UPGRADE),
                   product_code=guid("product/" + VERSION), wix="3.14.1", wix_sha256=WIX_HASH,

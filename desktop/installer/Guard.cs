@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -133,11 +134,22 @@ internal sealed class Guard : IDisposable
         }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct CpuInfo {
+        public ushort Architecture, Reserved;
+        public uint PageSize;
+        public IntPtr MinAddress, MaxAddress, ActiveMask;
+        public uint Processors, Type, AllocationGranularity;
+        public ushort Level, Revision;
+    }
+    [DllImport("kernel32.dll")] static extern void GetNativeSystemInfo(out CpuInfo info);
+
     internal static void SystemReady()
     {
         using (var os = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) {
             int build;
-            if (!Environment.Is64BitProcess || !Int32.TryParse(os.GetValue("CurrentBuildNumber") as string, out build) ||
+            CpuInfo cpu; GetNativeSystemInfo(out cpu);
+            if (cpu.Architecture != 9 || !Environment.Is64BitProcess || !Int32.TryParse(os.GetValue("CurrentBuildNumber") as string, out build) ||
                 build < 22000) throw new IOException("windows");
         }
         const string client = @"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
@@ -159,6 +171,12 @@ internal sealed class Guard : IDisposable
         var root = new DirectoryInfo(Data);
         foreach (var entry in root.GetFileSystemInfos()) {
             if (!known.Contains(entry.Name) || !(entry is DirectoryInfo)) throw new IOException("private");
+            if (entry.Name != "WebView") {
+                string[] allowed = entry.Name == "History" ? new[]{"network.db","network.writer.lock"} :
+                    entry.Name == "Credentials" ? new[]{"openai.dpapi"} : new[]{"runs.db","invoker.writer.lock"};
+                if (((DirectoryInfo)entry).GetFileSystemInfos().Any(x=>x is DirectoryInfo || !allowed.Contains(x.Name)))
+                    throw new IOException("private");
+            }
             Walk((DirectoryInfo)entry, false);
         }
         if (remove) {
