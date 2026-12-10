@@ -1,0 +1,25 @@
+{
+  "version": "0.3.1",
+  "source": "655f819c0ec37e0d7a0ce48148805a7af4d083de",
+  "signed": false,
+  "upgrade_code": "ccf47268-c393-4cd4-be55-85d194778b83",
+  "product_code": "BEAA8B49-3456-587C-93EF-AA5DBE4816AA",
+  "wix": "3.14.1",
+  "wix_sha256": "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31",
+  "portable_build": {
+    "source": "655f819c0ec37e0d7a0ce48148805a7af4d083de",
+    "version": "0.3.1",
+    "python": "3.14.11",
+    "python_zip_sha256": "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964",
+    "webview_sdk": "1.0.3537.50",
+    "webview_nupkg_sha256": "5ea526bbd728adda0da4d31219267e96460494a427e4894c4e09d9f320f4b9aa",
+    "files": 1381,
+    "unpacked_bytes": 55271387,
+    "zip_bytes": 22927106,
+    "sha256": "2fe043ba213cd944f9dfebae42e2252e6bfa3dc8edba72b04d70cbd700495aca"
+  },
+  "sha256": {
+    "StatusMonitor-Portable-x64.zip": "2fe043ba213cd944f9dfebae42e2252e6bfa3dc8edba72b04d70cbd700495aca",
+    "StatusMonitor-Setup-x64.exe": "6638322fe01d640d89292f5de1f2c4cf6a694ac6b1109e66b00ef5580422c08a"
+  }
+}
