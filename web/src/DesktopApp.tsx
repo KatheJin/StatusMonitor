@@ -21,6 +21,7 @@ import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
+import { PairResults, RemoteTests } from "./RemoteTests";
 import { NetworkReference } from "./NetworkReference";
 import { desktopCopy } from "./desktopCopy";
 import {
@@ -112,14 +113,19 @@ export function DesktopApp() {
         : mode === "proxy"
           ? "proxy:" + scheme + "://127.0.0.1:" + port
           : mode;
-  const external = ["internet-once", "vpn-once", "proxy"].includes(mode),
-    wait = !!h && h.available_after * 1000 > Date.now();
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (!h || h.available_after * 1000 <= Date.now()) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [h?.available_after]);
+  const secondsLeft = Math.max(0, Math.ceil((h?.available_after ?? 0) - clock / 1000));
+  const wait = secondsLeft > 0;
   const canStart =
     h &&
     !busy &&
     !active &&
     !wait &&
-    !(external && h.desktop_public_used) &&
     (mode === "lab" || allowed) &&
     (mode !== "vpn-once" || adapters.some((a) => a.up && String(a.index) === index)) &&
     (mode !== "proxy" || (/^[1-9][0-9]{0,4}$/.test(port) && +port <= 65535));
@@ -292,6 +298,11 @@ export function DesktopApp() {
     );
   }
   const chosenRun = run && (!selected || run.id === selected) ? run : undefined;
+  const dnsRows=Object.values(chosenRun?.evidence.dns?.targets??{});
+  const pathsSkipped=["target","control"].every(k=>chosenRun?.evidence[k]?.quality==="skipped");
+  const dnsHint=pathsSkipped && dnsRows.length>0 ?
+    dnsRows.every(r=>r.outcome==="resolver_timeout")?"dnsDeadlineHint":
+    dnsRows.every(r=>r.outcome==="unavailable")?"dnsWorkerHint":null:null;
   return (
     <div className="shell">
       <aside>
@@ -360,6 +371,15 @@ export function DesktopApp() {
                   ? date(latest) + " · " + t(modeKey(latest.profile)) + " · " + t(latest.state)
                   : t(h ? "notMeasured" : "working")}
               </p>
+              <div className="vitals">{([
+                ["latencyMetric",chosenRun?.evidence.icmp?.median_rtt_ms,"ms"],
+                ["lossMetric",chosenRun?.evidence.icmp?.echo_loss_pct,"%"],
+                ["responseMetric",chosenRun?.evidence.target?.timings?.first_byte_ms,"ms"],
+              ] as const).map(([name,n,unit])=><figure key={name}>
+                <figcaption>{t(name)}</figcaption><strong>{typeof n==="number"?n.toLocaleString(lang,{maximumFractionDigits:1}):"—"} <small>{unit}</small></strong>
+                {typeof n==="number" && unit==="%" ? <meter aria-label={t(name)} min={0} max={100} value={n}/> :
+                  <small>{typeof n==="number"?t("lastMeasured"):t("notMeasured")}</small>}
+              </figure>)}</div>
               <dl className="readings">
                 {(latest?.profile.includes("/") && chosenRun?.id === latest.id
                   ? chosenRun.stages.filter((key) => !["environment", "summary"].includes(key))
@@ -434,6 +454,7 @@ export function DesktopApp() {
                     ))}
                   </select>
                 </label>
+                <button className="text-link" onClick={()=>go("references")}>{t("customWebsite")} <ArrowUpRight size={15}/></button>
                 {mode === "vpn-once" && (
                   <div className="fields">
                     <button disabled={busy} onClick={() => void host("adapters")}>
@@ -502,15 +523,7 @@ export function DesktopApp() {
                 )}
                 <button className="primary" disabled={!canStart} onClick={() => void start()}>
                   <ScanLine size={16} />
-                  {t(
-                    active
-                      ? "running"
-                      : external && h?.desktop_public_used
-                        ? "used"
-                        : wait
-                          ? "cooldown"
-                          : "start",
-                  )}
+                  {active ? t("running") : wait ? t("cooldown") + " · " + secondsLeft + " s" : t("start")}
                 </button>
               </section>
             )}
@@ -518,12 +531,15 @@ export function DesktopApp() {
               <section className="panel result">
                 <div className="section-title">
                   <h2>{t("result")}</h2>
-                  <span className="state">{t(chosenRun.state)}</span>
+                  <span className="state" data-kind={chosenRun.state}>{t(chosenRun.state)}</span>
                 </div>
+                <PairResults report={chosenRun} lang={lang} t={t}/>
                 <p className="meta">
                   {date(chosenRun)} · {t(modeKey(chosenRun.profile))}
                 </p>
+                {chosenRun.evidence.comparison ? <button title={t("exportNote")} disabled={busy} onClick={() => void host("export", chosenRun.id)}><FileDown size={16}/>{t("saveReport")}</button> : <>
                 <h3>{chosenRun.assessment ? t(chosenRun.assessment.summary) : t(chosenRun.state)}</h3>
+                {dnsHint&&<p className="notice">{t(dnsHint)}</p>}
                 {chosenRun.profile.startsWith("lab") && <p>{t("offlineLimit")}</p>}
                 {chosenRun.assessment && (
                   <>
@@ -567,6 +583,7 @@ export function DesktopApp() {
                     );
                   })}
                 </details>
+                </>}
                 <details>
                   <summary>{t("technical")}</summary>
                   {chosenRun.stages
@@ -577,7 +594,7 @@ export function DesktopApp() {
                         <div className="stage-values">{stageDetails(key, chosenRun.evidence[key], t)}</div>
                       </details>
                     ))}
-                  {chosenRun.assessment && <NetworkAssessment a={chosenRun.assessment} t={t} />}
+                  {!chosenRun.evidence.comparison && chosenRun.assessment && <NetworkAssessment a={chosenRun.assessment} t={t} />}
                   <details>
                     <summary>{t("rawEvidence")}</summary>
                     <pre>{JSON.stringify(chosenRun, null, 2)}</pre>
@@ -621,7 +638,9 @@ export function DesktopApp() {
         )}
         {page === "references" && (
           <>
-            <section className="panel">
+            <RemoteTests lang={lang} t={t} report={chosenRun} cooldown={secondsLeft} started={id=>{select(id);report(undefined);refresh(v=>v+1)}}/>
+            <details className="panel"><summary>{t("imports")}</summary>
+            <section>
               <Globe2 className="accent" />
               <h2>{t("references")}</h2>
               <p>{t("pastHint")}</p>
@@ -634,7 +653,7 @@ export function DesktopApp() {
                 </button>
               </div>
             </section>
-            <NetworkReference t={t} tick={tick} expanded />
+            <NetworkReference t={t} tick={tick} expanded /></details>
           </>
         )}
         {page === "settings" && (
@@ -659,6 +678,11 @@ export function DesktopApp() {
                 </select>
               </label>
             </section>
+            <section className="panel"><h2><Database/>{t("dataManagement")}</h2>
+              <p>{t(info.installed ? "retentionHint" : "portableHint")}</p>
+              <div className="actions">{["backup","restore","maintenance","uninstall"].map(action=>
+                <button key={action} disabled={busy||active||(!info.installed&&["maintenance","uninstall"].includes(action))}
+                  onClick={()=>void host(action)}>{t(action)}</button>)}</div></section>
             <section className="panel">
               <div className="section-title">
                 <h2>

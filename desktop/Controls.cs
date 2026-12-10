@@ -23,6 +23,55 @@ internal sealed partial class DesktopWindow
         return lang == "zh-CN" ? zh : lang == "ja-JP" ? ja : en;
     }
 
+    static Action afterClose;
+    bool InstalledHere()
+    {
+        var registered=Guard.Registered("InstallLocation");
+        return registered!=null && String.Equals(Path.GetFullPath(registered).TrimEnd('\\'),
+            Path.GetFullPath(install).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)
+            && File.Exists(Path.Combine(install,"StatusMonitorMaintenance.exe"));
+    }
+
+    object Manage(string action,string lang)
+    {
+        string file=null;
+        if (action=="backup" || action=="restore") {
+            using (FileDialog picker=action=="backup" ? (FileDialog)new SaveFileDialog {OverwritePrompt=false} : new OpenFileDialog()) {
+                picker.Filter="Status Monitor (*.smbackup)|*.smbackup";
+                if (picker.ShowDialog(this)!=DialogResult.OK) return new {cancelled=true};
+                file=picker.FileName;
+            }
+        } else if (!InstalledHere()) throw new IOException();
+        var question=action=="restore" ? Localized(lang,
+            "Close this window, merge the selected backup and revoke all report sharing?",
+            "关闭窗口、合并所选备份并撤销所有报告共享？","ウィンドウを閉じ、選択したバックアップを統合し、共有をすべて解除しますか？") :
+            Localized(lang,"Close the diagnostic window to continue with maintenance?",
+            "关闭诊断窗口并继续维护？","診断ウィンドウを閉じてメンテナンスを続けますか？");
+        if (MessageBox.Show(this,question,Title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,
+                            MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return new {cancelled=true};
+        afterClose=()=>{
+            try {
+                if (file!=null) {
+                    using (var guard=new Guard()) {Guard.DataVersion(); Guard.Recover(install,action,file);}
+                    MessageBox.Show(Localized(lang,"Completed.","已完成。","完了しました。"),Title);
+                } else {
+                    if (!InstalledHere()) throw new IOException();
+                    Guard.ProgramAccess(install);
+                    var image=Path.Combine(install,"StatusMonitorMaintenance.exe");
+                    Guard.NoRedirect(image);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(image,
+                        action=="uninstall"?"--uninstall":"") {UseShellExecute=false});
+                }
+            } catch(Exception) {
+                MessageBox.Show(Localized(lang,"Maintenance stopped. Close other app or MCP sessions and check the selected file and folder.",
+                    "维护已停止。请关闭其他应用或 MCP 会话，并检查选择的文件和目录。",
+                    "処理を中止しました。ほかのアプリや MCP セッションを閉じ、ファイルとフォルダーを確認してください。"),Title);
+            }
+        };
+        BeginInvoke((Action)Close);
+        return new {closing=true};
+    }
+
     object KeyDialog(string lang, string root, bool forget)
     {
         var user = WindowsIdentity.GetCurrent().User;
@@ -49,6 +98,7 @@ internal sealed partial class DesktopWindow
             var ok = new Button {Text=Localized(lang,"Save","保存","保存"),Left=310,Top=83,DialogResult=DialogResult.OK};
             var cancel = new Button {Text=Localized(lang,"Cancel","取消","キャンセル"),Left=224,Top=83,DialogResult=DialogResult.Cancel};
             dialog.Controls.AddRange(new Control[]{hint,input,cancel,ok});
+            dialog.Icon=Icon; Theme.Apply(dialog,ok);
             dialog.AcceptButton=ok; dialog.CancelButton=cancel; dialog.ActiveControl=input;
             if (dialog.ShowDialog(this)!=DialogResult.OK) return new { cancelled=true };
             if (!Regex.IsMatch(input.Text,@"\A[!-~]{1,512}\z")) throw new ArgumentException();
@@ -94,12 +144,14 @@ internal sealed partial class DesktopWindow
             if (closing) return;
             switch(parts[3]) {
                 case "info":
-                    result=new {configured=File.Exists(Path.Combine(root,"Credentials","openai.dpapi")), simulation=simulate,
+                    result=new {installed=InstalledHere(),configured=File.Exists(Path.Combine(root,"Credentials","openai.dpapi")), simulation=simulate,
                         stagedKey=File.Exists(Path.Combine(root,"Credentials","openai.new")),
                         client=new {command=Path.Combine(install,"runtime","python.exe"), args=new[]{"-I","-B","-m","desktop.mcp"}}};
                     break;
                 case "key": case "forget":
                     result=KeyDialog(lang,root,parts[3]=="forget"); break;
+                case "backup": case "restore": case "maintenance": case "uninstall":
+                    result=Manage(parts[3],lang); break;
                 case "export":
                     if (!Regex.IsMatch(parts[4], @"\A[0-9a-f]{32}\z")) throw new ArgumentException();
                     using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", OverwritePrompt=false,
@@ -110,6 +162,8 @@ internal sealed partial class DesktopWindow
                             result=await Pipe(new {action="export",id=parts[4],file=dialog.FileName});
                     }
                     break;
+                case "listNodes": case "saveNode": case "deleteNode": case "testNode": case "compareWebsite":
+                    result=await Pipe(new {action=parts[3],value=parts[4]}); break;
                 case "share":
                     result=await Pipe(new {action="share",ids=codec.Deserialize<string[]>(parts[4])}); break;
                 case "adapters": result=await Pipe(new {action="adapters"}); break;

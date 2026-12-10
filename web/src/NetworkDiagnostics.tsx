@@ -199,7 +199,6 @@ type HistoryData = {
   endpoints?: string[];
   available_after: number;
   spent: boolean;
-  desktop_public_used?: boolean;
 };
 type Metric = { value: number | null; unit: string; quality: string };
 export type Sample = PathEvidence & {
@@ -468,7 +467,7 @@ export function NetworkDiagnostics({
           ? "gateway"
           : "lab";
   const active = history?.items[0]?.state === "running";
-  const spent = history?.spent || (desktop && desktopMode === "internet-once" && history?.desktop_public_used);
+  const spent = history?.spent;
   const wait = !!history && history.available_after * 1000 > clock;
   const e = run?.evidence ?? {},
     code = e.summary?.code ?? "insufficient";

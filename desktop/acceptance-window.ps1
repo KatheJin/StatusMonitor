@@ -4,8 +4,12 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
-$setupCapture = $app.ProcessName -eq 'StatusMonitor-Setup-x64' -and $Action -eq 'capture'
-if ($app.ProcessName -ne 'StatusMonitor' -and !$setupCapture) { throw 'Unexpected window owner' }
+$setupWindow = $app.ProcessName -eq 'StatusMonitor-Setup-x64'
+if ($setupWindow) {
+    $allowed = $Action -eq 'capture' -or ($Action -eq 'invoke' -and $Value -in @('Next','Back')) -or
+        ($Action -eq 'wait' -and $Value -in @('Next','Install / repair'))
+    if (!$allowed) { throw 'Unexpected setup action' }
+} elseif ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
 Add-Type @'
 using System;
 using System.Text;
@@ -36,6 +40,17 @@ public static class ProductWindow {
     static extern IntPtr SetText(IntPtr h,uint msg,IntPtr count,string value);
     [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")]
     static extern IntPtr ReadText(IntPtr h,uint msg,IntPtr count,StringBuilder value);
+    [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent,IntPtr child);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+    public static bool ClickSetupStep(IntPtr parent,IntPtr button,int pid,string label) {
+        int owner;
+        GetWindowThreadProcessId(button,out owner);
+        if (owner!=pid || !IsChild(parent,button) || !IsWindowEnabled(button) || !IsWindowVisible(button)) return false;
+        var caption=new StringBuilder(40);
+        ReadText(button,0x000d,(IntPtr)caption.Capacity,caption);
+        if ((label!="Next" && label!="Back") || caption.ToString()!=label) return false;
+        return PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero);
+    }
     public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
         bool ready=false;
         EnumChildWindows(parent,(h,p)=>{
@@ -109,7 +124,7 @@ public static class ProductWindow {
 '@
 $deadline = [datetime]::UtcNow.AddSeconds(100)
 do {
-    if ($setupCapture) {
+    if ($setupWindow) {
         $app.Refresh()
         $handle = if ($app.MainWindowTitle -eq 'Status Monitor Setup') { $app.MainWindowHandle } else { [IntPtr]::Zero }
     } else { $handle = [ProductWindow]::Find($WindowPid) }
@@ -175,7 +190,7 @@ if ($Action -eq 'share-first') {
     exit 0
 }
 if ($Action -eq 'capture') {
-    if ($setupCapture) {
+    if ($setupWindow) {
         # Wait for the native edit control and verify its displayed value before capturing.
         while (![ProductWindow]::SetSetupFolder($handle,$WindowPid,'C:\Apps\StatusMonitor')) {
             if ([datetime]::UtcNow -ge $deadline) { throw 'Setup folder control did not become ready' }
@@ -218,7 +233,14 @@ do {
     $element = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)
     if ($element -and $element.Current.IsEnabled) {
         if ($Action -eq 'invoke') {
-            $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            if ($setupWindow) {
+                # WinForms exposes the native button handle even on runners without UIA InvokePattern.
+                if (![ProductWindow]::ClickSetupStep($handle,[IntPtr]$element.Current.NativeWindowHandle,$WindowPid,$Value)) {
+                    throw 'Native setup navigation button unavailable'
+                }
+            } else {
+                $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            }
         }
         if ($Action -eq 'focus') {
             $pattern = $null

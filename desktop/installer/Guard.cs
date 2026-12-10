@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -124,6 +125,22 @@ internal sealed class Guard : IDisposable
         Header("Simulation", "runs.db", 0x534d4e41, 0);
     }
 
+    internal static void Recover(string dir,string op,string file)
+    {
+        if (op!="backup" && op!="restore" && op!="check-delete") throw new IOException("archive");
+        if (file!=null && (file.IndexOf('"')>=0 || !file.EndsWith(".smbackup",StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("archive");
+        ProgramAccess(dir);
+        string interpreter=Path.Combine(dir,"runtime","python.exe");
+        NoRedirect(interpreter);
+        var info=new ProcessStartInfo(interpreter,"-I -B -m desktop.recovery "+op+(file==null?"":" "+("\"" + file + "\"")));
+        info.WorkingDirectory=dir; info.UseShellExecute=false; info.CreateNoWindow=true;
+        using(var child=Process.Start(info)) {
+            if(!child.WaitForExit(90000)){child.Kill();child.WaitForExit();throw new IOException("archive");}
+            if(child.ExitCode!=0)throw new IOException("archive");
+        }
+    }
+
     static bool Trusted(IdentityReference identity)
     {
         string id = identity.Value;
@@ -131,13 +148,12 @@ internal sealed class Guard : IDisposable
             id == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
     }
 
-    internal static void ProgramAccess(string path)
+    internal static void ProgramAccess(string path, bool nearest = true)
     {
         NoRedirect(path);
         var folder = new DirectoryInfo(path);
         while (folder != null && !folder.Exists) folder = folder.Parent;
         if (folder == null) throw new IOException("shared");
-        bool nearest = true;
         for (; folder != null; folder = folder.Parent) {
             var acl = folder.GetAccessControl();
             if (!Trusted(acl.GetOwner(typeof(SecurityIdentifier)))) throw new IOException("shared");
@@ -155,6 +171,27 @@ internal sealed class Guard : IDisposable
         }
     }
 
+    static void PrepareNewFolder(DirectoryInfo info)
+    {
+        if(info.Exists){ProgramAccess(info.FullName);return;}
+        var pending=new Stack<DirectoryInfo>();
+        var parent=info;
+        while(parent!=null && !parent.Exists){pending.Push(parent);parent=parent.Parent;}
+        if(parent==null) throw new IOException("location");
+        ProgramAccess(parent.FullName,false);
+        var acl=new DirectorySecurity();
+        acl.SetOwner(Sid);acl.SetAccessRuleProtection(true,false);
+        foreach(var owner in new[]{Sid,new SecurityIdentifier("S-1-5-18"),new SecurityIdentifier("S-1-5-32-544")})
+            acl.AddAccessRule(new FileSystemAccessRule(owner,FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit|InheritanceFlags.ObjectInherit,PropagationFlags.None,AccessControlType.Allow));
+        while(pending.Count>0){
+            var next=pending.Pop();
+            next.Create(acl);
+            ProgramAccess(next.FullName);
+            if(next.EnumerateFileSystemInfos().Any()) throw new IOException("location");
+        }
+    }
+
     internal static void Location(string path, long bytes)
     {
         NoRedirect(path);
@@ -163,11 +200,12 @@ internal sealed class Guard : IDisposable
         string existing = Registered("InstallLocation");
         if (existing != null && !(Within(path, existing) && Within(existing, path))) throw new IOException("location");
         if (info.Exists && info.EnumerateFileSystemInfos().Any() && existing == null) throw new IOException("location");
-        if (bytes > 0) ProgramAccess(path);
         foreach (var dir in new[]{path, Path.GetTempPath(), Local}) {
             var drive = new DriveInfo(Path.GetPathRoot(dir));
             if (drive.DriveType != DriveType.Fixed || drive.AvailableFreeSpace < bytes) throw new IOException("space");
         }
+        if (bytes > 0) PrepareNewFolder(info);
+        else ProgramAccess(info.FullName);
     }
 
     [StructLayout(LayoutKind.Sequential)]

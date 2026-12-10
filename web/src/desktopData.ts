@@ -1,3 +1,4 @@
+import type { NodeConfig } from "./RemoteTests";
 import type { Assessment } from "./NetworkAssessment";
 import type { Sample } from "./NetworkDiagnostics";
 import type { Lang } from "./i18n";
@@ -14,9 +15,12 @@ export type History = {
   shared: string[];
   language: Lang | null;
   available_after: number;
-  desktop_public_used: boolean;
 };
 export type NativeResult = {
+  nodes?: NodeConfig[];
+  connected?: boolean;
+  installed?: boolean;
+  run?: string;
   error?: string;
   cancelled?: boolean;
   state?: string;
@@ -65,7 +69,7 @@ export async function request<T>(resource: string, signal?: AbortSignal, mode?: 
   return r.json();
 }
 export const modeKey = (mode: string) =>
-  mode.startsWith("vpn-once")
+  mode === "website" || mode === "paired" ? mode : mode.startsWith("vpn-once")
     ? "vpn"
     : mode.startsWith("path-once/") || mode === "proxy"
       ? "proxy"

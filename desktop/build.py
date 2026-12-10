@@ -21,11 +21,11 @@ WEBVIEW = "1.0.3537.50"
 MODULES = {
     "app": "http_status",
     "dashboard": "api data diagnostic_journal network_reference network_runs network_product network_key network_sender network_share network_mcp",
-    "desktop": "engine features sender mcp activity recovery",
+    "desktop": "engine features sender mcp activity recovery comparison node_transport",
     "reporting": ("active_network connection_environment correlation evidence grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
                   "network_fixture network_path network_plan network_resolver openai_provider paired_preflight path_history provider "
-                  "proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
+                  "observer_gateway proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
 }
 SCRIPTS = ("network-route.ps1", "path-adapter.ps1", "windows-samples.ps1")
 
@@ -140,7 +140,7 @@ def build(output):
                     "/win32manifest:" + str(ROOT/"desktop/app.manifest"),
                     "/r:System.Web.Extensions.dll", "/r:" + str(app / "Microsoft.Web.WebView2.Core.dll"),
                     "/r:" + str(app / "Microsoft.Web.WebView2.WinForms.dll"),
-                    ROOT / "desktop/Window.cs", ROOT / "desktop/Controls.cs", ROOT / "desktop/Job.cs"], check=True)
+                    "/resource:" + str(ROOT/"desktop/theme.json") + ",desktop-theme.json", ROOT / "desktop/Theme.cs", ROOT / "desktop/Window.cs", ROOT / "desktop/Controls.cs", ROOT / "desktop/Job.cs", ROOT / "desktop/installer/Guard.cs", "/r:System.Management.dll"], check=True)
     subprocess.run([runtime / "python.exe", "-I", "-B", "-c",
                     "from dashboard.network_mcp import serve; from desktop.engine import application; from reporting.retrieval import Index; assert Index.load().sections"],
                    cwd=output, check=True)

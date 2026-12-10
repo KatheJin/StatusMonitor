@@ -56,14 +56,14 @@ def compile_ui(output, app, version, msi=None, failure_fixture=False):
         meta = Path(temp) / "Version.cs"
         meta.write_text(f'[assembly:System.Reflection.AssemblyVersion("{version}.0")]', encoding="ascii")
         flags = ["/nologo", "/target:winexe", "/platform:x64", "/codepage:65001", "/optimize+",
-                 "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Management.dll",
-                 "/win32manifest:" + str(DESKTOP / "app.manifest"), "/win32icon:" + str(app / "StatusMonitor.ico")]
+                 "/resource:" + str(DESKTOP/"theme.json") + ",desktop-theme.json", "/r:System.Web.Extensions.dll", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Management.dll",
+                 "/resource:" + str(app / "StatusMonitor.ico") + ",product-icon.ico", "/win32manifest:" + str(DESKTOP / "app.manifest"), "/win32icon:" + str(app / "StatusMonitor.ico")]
         if failure_fixture:
             flags.append('/define:ROLLBACK_REHEARSAL')
         if msi:
             flags.append("/resource:" + str(msi) + ",payload.msi")
             flags.append("/resource:" + str(app / "SHA256SUMS.txt") + ",program-files.txt")
-        subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "installer/Setup.cs",
+        subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "Theme.cs", DESKTOP / "installer/Setup.cs",
                         DESKTOP / "installer/Guard.cs"], check=True)
 
 
@@ -146,7 +146,7 @@ def build(portable, output, fixtures):
             if os.environ.get("GITHUB_ACTIONS") != "true":
                 raise ValueError("Disposable Actions runner required")
             fixtures.mkdir(exist_ok=False)
-            versions += [("0.3.0", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
+            versions += [("0.3.1", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
         for i, (version, fail, exe) in enumerate(versions):
             stage = work / str(i)
             stage.mkdir()

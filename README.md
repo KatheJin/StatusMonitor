@@ -1,22 +1,24 @@
-# Status Monitor for Windows
+# <img src="docs/images/desktop/mark.png" width="32" height="32" alt=""> Status Monitor for Windows
 
 Find out what your PC could reach during a connection problem, see the evidence behind the result, and choose a next check. The desktop app works offline with its built-in rules and troubleshooting guides. It opens without sending a test or asking for an account.
 
 **Windows 11 x64 · Beta release candidate · unsigned**
 
-[Windows downloads on GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases) · [Install, repair, back up or uninstall](docs/windows-desktop.md) · [Release status and known limits](docs/release-candidate.md)
+[Windows downloads on GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases) · [Install, repair, back up or uninstall](docs/windows-desktop.md) · [Release status and known limits](docs/desktop-032.md)
 
 The first public Beta awaits publication. When available, choose **StatusMonitor-Setup-x64.exe** for installation, or **StatusMonitor-Portable-x64.zip** to unpack once and run without installing. Keep Windows reputation and organization policies enabled.
 
-![Status Monitor showing the actual empty Windows workspace, unmeasured stages and the Choose a test button](docs/images/desktop/first-run.png)
+![Status Monitor showing the actual empty Windows workspace, unmeasured stages and the Choose a test button](docs/images/desktop/032-installed.png)
 
-*First launch of 0.3.0 on the isolated Windows runner. An empty history shows which stages have yet to be measured.*
+*First launch of the installed 0.3.2 candidate on an isolated Windows runner. Dashes indicate measurements that have not been taken.*
 
 ### Try it
 
 1. On Windows 11 x64 with WebView2 Evergreen available, run Setup for your account and open **Status Monitor** from Start. The portable edition opens from **StatusMonitor.exe** in the extracted folder. Python, Docker and a model key are unnecessary.
 2. Click **Choose a test → Loopback demo → Start test**. This checks two endpoints on your PC. An internet, VPN or local proxy test has its own destinations and consent step.
-3. Open the report to see responses, missing measurements and the next check. **Troubleshooting** provides local guidance. **History** retains the last 20 runs. Select **Status Monitor Maintenance** from Start for backups or removal.
+3. Open the report to see responses, missing measurements and the next check. **Troubleshooting** provides local guidance. **History** retains the last 20 runs. Use **Settings → Data management** for backup, recovery or removal.
+
+Use **Remote tests** for a specific HTTPS website, from this PC alone or alongside an [owner-managed node](docs/self-hosted-node.md).
 
 Reports stay in your Windows account. Exporting or backing up can copy local addresses and interface details to a file you choose. Optional OpenAI advice requires a separate preview and approval for each request. Optional MCP clients can read only reports you explicitly share.
 
@@ -26,7 +28,7 @@ Reports stay in your Windows account. Exporting or backing up can copy local add
 | --- | --- |
 | WinForms, WebView2, React, loopback FastAPI and SQLite | [Component map](docs/handover.md) · [Desktop architecture and local data](docs/windows-desktop.md) |
 | Deterministic assessments, runbooks, optional AI and independent reference | [Diagnostic evidence and comparisons](docs/active-network-diagnostics.md) · [Model approval and receipts](docs/network-product-ai.md) · [Controlled ablation results](docs/diagnostic-ablation-study.md) |
-| Release and maintenance | [Candidate audit and operator gates](docs/release-candidate.md) · [Roadmap](docs/development-plan.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md) |
+| Release and maintenance | [0.3.2 qualification and operator gates](docs/desktop-032.md) · [0.3.1 release audit](docs/release-candidate.md) · [Roadmap](docs/development-plan.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md) |
 | Separate monitoring installation and frozen ML research | [Operator commands](docs/windows-runtime.md) · [Controlled study and limitations](docs/ml-controlled-study.md) |
 
 The remaining sections describe the separate developer and operator services.
