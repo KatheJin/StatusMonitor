@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -122,6 +123,22 @@ internal sealed class Guard : IDisposable
         Header("History", "network.db", 0x534d4e44, 1);
         Header("AI", "runs.db", 0x534d4e41, 0);
         Header("Simulation", "runs.db", 0x534d4e41, 0);
+    }
+
+    internal static void Recover(string dir,string op,string file)
+    {
+        if (op!="backup" && op!="restore" && op!="check-delete") throw new IOException("archive");
+        if (file!=null && (file.IndexOf('"')>=0 || !file.EndsWith(".smbackup",StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("archive");
+        ProgramAccess(dir);
+        string interpreter=Path.Combine(dir,"runtime","python.exe");
+        NoRedirect(interpreter);
+        var info=new ProcessStartInfo(interpreter,"-I -B -m desktop.recovery "+op+(file==null?"":" "+("\"" + file + "\"")));
+        info.WorkingDirectory=dir; info.UseShellExecute=false; info.CreateNoWindow=true;
+        using(var child=Process.Start(info)) {
+            if(!child.WaitForExit(90000)){child.Kill();child.WaitForExit();throw new IOException("archive");}
+            if(child.ExitCode!=0)throw new IOException("archive");
+        }
     }
 
     static bool Trusted(IdentityReference identity)

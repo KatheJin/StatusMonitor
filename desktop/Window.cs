@@ -279,6 +279,7 @@ internal sealed partial class DesktopWindow : Form
             Application.Run(new DesktopWindow(reference, simulate));
             mutex.ReleaseMutex();
         }
+        if(afterClose!=null) afterClose();
         return 0;
     }
 }

@@ -3,7 +3,7 @@ import { Cloud, FlaskConical, Laptop } from "lucide-react";
 import { numeric } from "./model";
 
 export const referenceWords: Record<string, [string, string, string]> = {
-  reference: ["独立节点参考", "別地点からの観測", "Independent reference"],
+  reference: ["远程检测结果", "リモート検査結果", "Remote test results"],
   remoteNone: ["本次本机检测未执行云端检测。", "今回の端末診断ではクラウド計測を行っていません。", "This local test did not run a cloud check."],
   offlineOnly: ["此页面仅可读取回执，云端调用未启用。", "この画面では記録の読み込みのみ可能です。クラウド実行は無効です。", "This page reads saved receipts. Cloud execution is disabled."],
   reviewScope: ["本机报告只记录这台电脑的结果。要判断其他地点是否也遇到同一问题，需要同一张票据、同一目标和时间可对齐的两端观测。", "この端末の結果だけでは、別の地点でも同じ症状が出たかは分かりません。比較には、同じチケット・接続先で時刻を照合できる両地点の記録が必要です。", "This report covers one computer. To tell whether another location saw the same symptom, both observations must share a ticket and target and meet the time alignment limit."],
@@ -22,7 +22,7 @@ export const referenceWords: Record<string, [string, string, string]> = {
   ticket_local: ["该票 Windows 端", "このチケットの Windows 側", "Windows on this ticket"],
   ticket_remote: ["该票 EC2 端", "このチケットの EC2 側", "EC2 on this ticket"],
   archiveScope: ["已核对所选文件中的回执、请求和时间。AWS 实例身份未经独立核实。", "選択したファイルの記録・要求・時刻を照合しました。AWS インスタンスの身元は独立に確認していません。", "The saved receipt, request and times agree. The AWS instance identity has no independent verification."],
-  historyPilot: ["历史 EC2 观测", "過去の EC2 観測", "Historical EC2 observation"],
+  historyPilot: ["历史远程检测记录", "過去のリモート検査記録", "Historical remote test record"],
   noArchive: ["尚未导入历史回执。", "過去の記録は読み込まれていません。", "No historical receipt imported."],
   importFailed: ["参考证据不可用，无法核验记录。", "参照記録を検証できないため表示できません。", "Reference evidence is unavailable or could not be verified."],
   labCompare: ["隔离实验对照", "隔離環境での比較", "Isolated lab comparison"],
@@ -119,7 +119,7 @@ export function NetworkReference({t, tick, expanded}: {t: T; tick: number; expan
   }, [tick]);
   const trial = data?.study.state === "lab" ? data.study.cases[index] : undefined;
   return <details open={expanded} className="net-reference"><summary><Cloud size={19}/> {t("reference")}</summary>
-    <p>{t("remoteNone")} {t("reviewScope")} {t("offlineOnly")}</p>
+    <p>{t("remoteNone")} {t("reviewScope")} </p>
     {failed ? <p role="alert">{t("importFailed")}</p> : !data ? <p>{t("loading")}</p> : <>
       {data.pair?.state === "selected" && <section>
         <h3>{t("selectedTrial")} · {data.pair.target}</h3>

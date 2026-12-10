@@ -21,6 +21,7 @@ import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
+import { PairResults, RemoteTests } from "./RemoteTests";
 import { NetworkReference } from "./NetworkReference";
 import { desktopCopy } from "./desktopCopy";
 import {
@@ -439,6 +440,7 @@ export function DesktopApp() {
                     ))}
                   </select>
                 </label>
+                <button className="text-link" onClick={()=>go("references")}>{t("customWebsite")} <ArrowUpRight size={15}/></button>
                 {mode === "vpn-once" && (
                   <div className="fields">
                     <button disabled={busy} onClick={() => void host("adapters")}>
@@ -517,6 +519,7 @@ export function DesktopApp() {
                   <h2>{t("result")}</h2>
                   <span className="state">{t(chosenRun.state)}</span>
                 </div>
+                <PairResults report={chosenRun} lang={lang} t={t}/>
                 <p className="meta">
                   {date(chosenRun)} · {t(modeKey(chosenRun.profile))}
                 </p>
@@ -618,7 +621,9 @@ export function DesktopApp() {
         )}
         {page === "references" && (
           <>
-            <section className="panel">
+            <RemoteTests lang={lang} t={t} report={chosenRun} cooldown={secondsLeft} started={id=>{select(id);report(undefined);refresh(v=>v+1)}}/>
+            <details className="panel"><summary>{t("imports")}</summary>
+            <section>
               <Globe2 className="accent" />
               <h2>{t("references")}</h2>
               <p>{t("pastHint")}</p>
@@ -631,7 +636,7 @@ export function DesktopApp() {
                 </button>
               </div>
             </section>
-            <NetworkReference t={t} tick={tick} expanded />
+            <NetworkReference t={t} tick={tick} expanded /></details>
           </>
         )}
         {page === "settings" && (
@@ -656,6 +661,11 @@ export function DesktopApp() {
                 </select>
               </label>
             </section>
+            <section className="panel"><h2><Database/>{t("dataManagement")}</h2>
+              <p>{t(info.installed ? "retentionHint" : "portableHint")}</p>
+              <div className="actions">{["backup","restore","maintenance","uninstall"].map(action=>
+                <button key={action} disabled={busy||active||(!info.installed&&["maintenance","uninstall"].includes(action))}
+                  onClick={()=>void host(action)}>{t(action)}</button>)}</div></section>
             <section className="panel">
               <div className="section-title">
                 <h2>

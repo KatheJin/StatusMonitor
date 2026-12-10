@@ -137,15 +137,7 @@ internal class Setup : Form
     {
         string dir=Guard.Registered("InstallLocation");
         if(dir==null)throw new IOException("archive");
-        Guard.ProgramAccess(dir);
-        string interpreter=Path.Combine(dir,"runtime","python.exe");
-        Guard.NoRedirect(interpreter);
-        var info=new ProcessStartInfo(interpreter,"-I -B -m desktop.recovery "+op+(file==null?"":" "+Quote(file)));
-        info.WorkingDirectory=dir; info.UseShellExecute=false; info.CreateNoWindow=true;
-        using(var child=Process.Start(info)) {
-            if(!child.WaitForExit(90000)){child.Kill();child.WaitForExit();throw new IOException("archive");}
-            if(child.ExitCode!=0)throw new IOException("archive");
-        }
+        Guard.Recover(dir,op,file);
     }
 
     static void Unlocked(string location)
