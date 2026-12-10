@@ -152,9 +152,21 @@ try {
   }
   nativeAction("focus","Test result");
   nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
-  for(const [name,file] of [["History","history"],["Overview","overview"],["Independent reference","reference"],["Settings","settings"]]) {
-    nativeAction("invoke",name);nativeAction("capture",path.join(evidence,"desktop-"+file+".png"));
+  for(const [name,file,content] of [
+    ["History","history","Browse the last 20 tests saved on this device."],
+    ["Overview","overview","Latest observation"],
+    ["Independent reference","reference","Import historical observation"],
+    ["Settings","settings","Configure key"],
+  ]) {
+    nativeAction("invoke",name);
+    nativeAction("wait",content);
+    nativeAction("capture",path.join(evidence,"desktop-"+file+".png"));
   }
+  nativeAction("invoke","Overview");
+  nativeAction("narrow","");
+  nativeAction("wait","Open report");
+  nativeAction("capture",path.join(evidence,"desktop-compact.png"));
+  nativeAction("restore","");
   const rows=inventory(child.pid);
   measures.processes_after_test=rows.length;
   measures.after_test_working_set_bytes=bytes(rows);
@@ -289,8 +301,8 @@ try {
   assert.equal((await exited)[0],0);mcpClient=undefined;
   const off=spawnSync(interpreter,["-I","-B","-m","desktop.mcp"],{env:clean,windowsHide:true,timeout:10000});
   assert.equal(off.status,2);
-  nativeAction("narrow","");nativeAction("invoke","Overview");nativeAction("capture",path.join(evidence,"desktop-compact.png"));
-  nativeAction("restore","");
+  nativeAction("invoke","Overview");
+  nativeAction("wait","Open report");
   await close();
   const liveLedger = new DatabaseSync(path.join(base,"AI","runs.db"),{readOnly:true});
   try { assert.equal(liveLedger.prepare("SELECT count(*) AS n FROM runs").get().n,0); }

@@ -5,13 +5,47 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
 if ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
-$deadline = [datetime]::UtcNow.AddSeconds(100)
-while ($app.MainWindowHandle -eq 0 -and [datetime]::UtcNow -lt $deadline) {
-    Start-Sleep -Milliseconds 200
-    $app.Refresh()
-    if ($app.HasExited) { throw 'Window closed' }
+Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class ProductWindow {
+    delegate bool Each(IntPtr h, IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each f,IntPtr state);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder caption,int length);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int width,int height,uint flags);
+    [StructLayout(LayoutKind.Sequential)] struct Rect {public int left,top,right,bottom;}
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Rect rect);
+    public static IntPtr Find(int pid) {
+        var found=IntPtr.Zero;
+        EnumWindows((h,p)=>{
+            int owner; GetWindowThreadProcessId(h,out owner);
+            if(owner!=pid || !IsWindowVisible(h)) return true;
+            var caption=new StringBuilder(80);GetWindowText(h,caption,80);
+            if(caption.ToString()!="Status Monitor") return true;
+            found=h;return false;
+        },IntPtr.Zero);
+        return found;
+    }
+    public static bool Size(IntPtr h,int width,int height) {
+        Rect r;
+        return SetWindowPos(h,IntPtr.Zero,0,0,width,height,0x216) &&
+            GetWindowRect(h,out r) && r.right-r.left==width && r.bottom-r.top==height && IsWindowVisible(h);
+    }
 }
-$handle = $app.MainWindowHandle
+'@
+$deadline = [datetime]::UtcNow.AddSeconds(100)
+do {
+    $handle = [ProductWindow]::Find($WindowPid)
+    if ($handle -ne [IntPtr]::Zero) {break}
+    $app.Refresh()
+    if ($app.HasExited) {throw 'Window closed'}
+    if ($app.MainWindowTitle -like 'Status Monitor · *') {throw 'Desktop startup failed'}
+    Start-Sleep -Milliseconds 200
+} while ([datetime]::UtcNow -lt $deadline)
+if ($handle -eq [IntPtr]::Zero) {throw 'No visible product window owned by the acceptance process'}
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
 if ($Action -eq 'dpi') {
     Add-Type @'
@@ -29,9 +63,8 @@ public class WindowDpi {
     exit 0
 }
 if ($Action -in 'narrow','restore') {
-    $window = $root.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
-    if ($Action -eq 'narrow') { $window.Resize(680,590) }
-    else { $window.Resize(1070,800) }
+    $width, $height = if ($Action -eq 'narrow') { 680,590 } else { 1070,800 }
+    if (![ProductWindow]::Size($handle,$width,$height)) { throw 'Native window did not resize to the requested dimensions' }
     exit 0
 }
 if ($Action -eq 'share-first') {
