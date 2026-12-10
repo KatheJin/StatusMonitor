@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -54,6 +54,29 @@ do {
 } while ([datetime]::UtcNow -lt $deadline)
 if ($handle -eq [IntPtr]::Zero) {throw 'No visible product window owned by the acceptance process'}
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+if ($Action -eq 'export-file') {
+    $output = Join-Path $env:RUNNER_TEMP 'desktop-report-export.json'
+    if ($Value -ne $output -or (Test-Path -LiteralPath $output)) { throw 'Unexpected export destination' }
+    $scope = [System.Windows.Automation.TreeScope]
+    $ae = [System.Windows.Automation.AutomationElement]
+    $caption = New-Object System.Windows.Automation.PropertyCondition ($ae::NameProperty, 'Save report to a new local file')
+    $until = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        $dialog = $ae::RootElement.FindAll($scope::Children, $caption) |
+            Where-Object { $_.Current.ProcessId -eq $WindowPid } | Select-Object -First 1
+        if ($dialog) {
+            $field = $dialog.FindFirst($scope::Descendants,(New-Object System.Windows.Automation.PropertyCondition ($ae::AutomationIdProperty,'1001')))
+            $save = $dialog.FindFirst($scope::Descendants,(New-Object System.Windows.Automation.PropertyCondition ($ae::AutomationIdProperty,'1')))
+            if ($field -and $save) {
+                $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($output)
+                $save.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                exit 0
+            }
+        }
+        Start-Sleep -Milliseconds 200
+    } while ([DateTime]::UtcNow -lt $until)
+    throw 'Report Save dialog unavailable'
+}
 if ($Action -eq 'dpi') {
     Add-Type @'
 using System;

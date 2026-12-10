@@ -8,6 +8,7 @@ import re
 import tarfile
 import tomllib
 from urllib.request import urlopen
+from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -34,6 +35,24 @@ def notices(archive):
     return result
 
 
+def repository_notices(archive, prefix, meta):
+    # Workspace crates sometimes publish only a license expression. Recover their
+    # workspace notices from the exact Git revision recorded by Cargo in the archive.
+    revision = json.load(archive.extractfile(prefix + "/.cargo_vcs_info.json"))["git"]["sha1"]
+    repository = meta["repository"].removesuffix(".git").rstrip("/")
+    match = re.fullmatch(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", repository)
+    if not match or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Review native source repository for " + prefix)
+    project = match.group(1)
+    tree = json.loads(read(f"https://api.github.com/repos/{project}/git/trees/{revision}"))
+    files = {}
+    for entry in tree["tree"]:
+        name = entry["path"]
+        if entry["type"] == "blob" and name.lower().startswith(("license", "copying", "notice", "copyright")):
+            files[name] = read(f"https://raw.githubusercontent.com/{project}/{revision}/{quote(name)}")
+    return files
+
+
 def crate_record(item):
     name, version, checksum = item
     url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
@@ -44,8 +63,10 @@ def crate_record(item):
         custom = meta.get("license-file")
         if custom and custom not in files:
             files[custom] = archive.extractfile(prefix + "/" + custom).read()
-    if not files:
-        raise ValueError(f"Missing license text in {name} {version}")
+        if not files:
+            files = repository_notices(archive, prefix, meta)
+        if not files:
+            raise ValueError(f"Missing license text in {name} {version}")
     return dict(name=name, version=version, sha256=checksum, source=url,
                 license=meta.get("license"), notices=sorted(files)), files
 

@@ -35,6 +35,7 @@ internal class Setup : Form
         case "windows": return T("Windows 11 x64 is required.", "需要 Windows 11 x64。", "Windows 11 x64 が必要です。");
         case "space": return T("Setup requires 320 MiB free on each working drive.", "安装涉及的各个驱动器均需至少 320 MiB 可用空间。", "使用する各ドライブに 320 MiB の空き容量が必要です。");
         case "schema": case "journal": return T("Desktop data is incompatible or needs recovery. Open it with the compatible version first.", "桌面数据版本不兼容或需要恢复。请先使用兼容版本打开。", "データの互換性確認または復旧が必要です。対応するバージョンで開いてください。");
+        case "shared": return T("Choose a folder in your Windows user profile that other users cannot change.", "请选择 Windows 用户目录中其他用户无法修改的文件夹。", "ほかのユーザーが変更できない、ご自身の Windows ユーザーフォルダー内の場所を選んでください。");
         case "location": return T("Choose a new, empty local folder. Existing installations use their registered folder.", "请选择空的本地文件夹。已有安装使用原位置。", "空のローカルフォルダーを選択してください。更新には登録済みの場所を使用します。");
         case "version": return T("A newer version is installed.", "已安装较新版本。", "新しいバージョンがインストールされています。");
         case "removal": return T("Program files or registration remain. Keep your data and run setup to repair before trying again.", "程序文件或卸载注册项仍然存在。请保留数据，运行安装程序修复后再试。", "プログラムまたは登録情報が残っています。データを保持し、セットアップで修復して再試行してください。");
@@ -136,6 +137,7 @@ internal class Setup : Form
     {
         string dir=Guard.Registered("InstallLocation");
         if(dir==null)throw new IOException("archive");
+        Guard.ProgramAccess(dir);
         string interpreter=Path.Combine(dir,"runtime","python.exe");
         Guard.NoRedirect(interpreter);
         var info=new ProcessStartInfo(interpreter,"-I -B -m desktop.recovery "+op+(file==null?"":" "+Quote(file)));
@@ -263,7 +265,7 @@ internal class Setup : Form
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Setup());return 0;
         }catch(Exception ex){
-            string[] reasons={"space","schema","journal","busy","locked","version","location","private","archive","webview","windows"};
+            string[] reasons={"space","schema","journal","busy","locked","version","location","private","archive","webview","windows","shared"};
             int index=Array.IndexOf(reasons,ex.Message);
             if(index>=0){Console.Error.WriteLine("Maintenance stopped: "+reasons[index]);return 20+index;}
             if(ex.Message.StartsWith("MSI ",StringComparison.Ordinal)){Console.Error.WriteLine(ex.Message);return 40;}

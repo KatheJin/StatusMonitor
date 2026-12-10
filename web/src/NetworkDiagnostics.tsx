@@ -1,3 +1,4 @@
+import { native } from "./desktopData";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -671,8 +672,7 @@ export function NetworkDiagnostics({
             <pre>{JSON.stringify(run, null, 2)}</pre>
           </details>
           {desktop && run.state !== "running" && <div className="desktop-export"><p>{t("exportNote")}</p>
-            <button onClick={() => (window as Window & {chrome?: {webview?: {postMessage: (value: string) => void}}})
-              .chrome?.webview?.postMessage(JSON.stringify(run, null, 2))}>{t("saveReport")}</button></div>}
+            <button onClick={() => void native("export", lang, run.id).catch(() => setError(true))}>{t("saveReport")}</button></div>}
         </>
       )}
     </section>

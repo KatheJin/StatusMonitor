@@ -20,7 +20,7 @@ def run():
     exe = temp / "distribution/StatusMonitor-Setup-x64.exe"
     old = temp / "msi-fixtures/old.exe"
     broken = temp / "msi-fixtures/interrupted.exe"
-    dest = temp / "Installed 日本語 桌面"
+    dest = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Installed 日本語 桌面"
     desktop = Path(os.environ["LOCALAPPDATA"]) / "StatusMonitor Desktop Alpha"
     hist = desktop / "History/network.db"
     ai = desktop / "AI/runs.db"
@@ -72,6 +72,15 @@ def run():
     assert previous and not sql(ai, "SELECT ticket FROM runs")
     sibling = temp / "coexist-8770/network.db"
     boundary = digest(sibling)
+    # An unassigned SID exercises a non-owner write grant only on a new disposable folder.
+    shared_folder = dest.with_name("StatusMonitor RC shared test")
+    shared_folder.mkdir(parents=True, exist_ok=False)
+    subprocess.run(["icacls", shared_folder, "/grant", "*S-1-5-21-1000000001-1000000002-1000000003-1011:(OI)(CI)M"],
+                   check=True, stdout=subprocess.DEVNULL)
+    batch(exe, "install", shared_folder, "start", expected=31)
+    assert not any(shared_folder.iterdir()) and registered() is None
+    shared_folder.rmdir()
+    record("Setup rejects writable-by-others program folders before registration")
     popup = subprocess.Popen([exe])
     try:
         ui(popup, "capture", evidence / "desktop-installer.png")
@@ -82,6 +91,8 @@ def run():
         assert digest(previous_setup) == "d7e82598a25ee5a8a8847dac0d2ab735b10cda378546e8f2653219880c48c2b1"
         old = previous_setup
         record("Verified original 0.3.0 setup from PR #55")
+    else:
+        record("Using the generated 0.3.0 upgrade fixture")
     batch(old, "install", dest, "desktop")
     assert registered() == "0.3.0" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
@@ -205,6 +216,15 @@ def run():
         ui(child, "invoke", "Choose a test")
         ui(child, "invoke", "Start test")
         ui(child, "wait", "Review guidance")
+        exported = temp / "desktop-report-export.json"
+        ui(child, "invoke", "Export report")
+        ui(child, "export-file", exported)
+        ui(child, "wait", "Report saved")
+        data = json.loads(exported.read_bytes())
+        assert data["profile"] == "lab" and data["assessment"]["root_cause"] == "unknown"
+        assert sql(hist, "SELECT id FROM runs") == [(data["id"],)]
+        record("Native Save dialog exported the selected offline report")
+
     finally:
         close(child)
     assert sql(hist, "SELECT profile,state FROM runs") == [("lab", "completed")]
