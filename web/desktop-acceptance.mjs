@@ -131,6 +131,7 @@ try {
   const start=clock();
   launch();
   nativeAction("wait","No tests recorded yet.");
+  nativeAction("wait","Not measured");
   nativeAction("wait","Choose a test");
   measures.ready_ms=Math.round(clock()-start);
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
@@ -208,6 +209,10 @@ try {
     archive.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?,?)").run(fixtureId,"lab","synthetic",at,0,"completed",JSON.stringify(evidenceRow));
   } finally { archive.close(); }
   const origin=await openBrowserReport();
+  const readings = page.locator(".readings");
+  await expect(readings).toContainText("503");
+  await expect(readings).toContainText("200");
+  await expect(page.locator(".status-line")).toBeVisible();
   const requests=[];
   page.on("request",r=>requests.push([r.method(),new URL(r.url()).hostname,new URL(r.url()).pathname]));
   await page.getByRole("button",{name:"Diagnostics",exact:true}).click();
