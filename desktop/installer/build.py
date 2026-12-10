@@ -1,0 +1,184 @@
+"""Wrap an allowlisted portable build in a per-user MSI with an offline native UI."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from urllib.request import urlopen
+from uuid import UUID, uuid5
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+DESKTOP = Path(__file__).resolve().parents[1]
+VERSION = (DESKTOP / "VERSION").read_text().strip()
+UPGRADE = UUID("ccf47268-c393-4cd4-be55-85d194778b83")
+WIX_HASH = "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31"
+ARP = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\StatusMonitorDesktop"
+WIX = "http://schemas.microsoft.com/wix/2006/wi"
+
+
+def digest(file):
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def guid(key):
+    return str(uuid5(UPGRADE, key)).upper()
+
+
+def ident(prefix, key):
+    return prefix + hashlib.sha256(key.encode()).hexdigest()[:24]
+
+
+def child(parent, tag, **attrs):
+    return ET.SubElement(parent, tag, attrs)
+
+
+def tools(work):
+    archive = work / "wix.zip"
+    url = "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip"
+    with urlopen(url, timeout=90) as source, archive.open("xb") as out:
+        shutil.copyfileobj(source, out)
+    if digest(archive) != WIX_HASH:
+        raise ValueError("WiX tool checksum mismatch")
+    folder = work / "wix"
+    with ZipFile(archive) as zipfile:
+        zipfile.extractall(folder)
+    return folder
+
+
+def compile_ui(output, app, version, msi=None, failure_fixture=False):
+    csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    with tempfile.TemporaryDirectory() as temp:
+        meta = Path(temp) / "Version.cs"
+        meta.write_text(f'[assembly:System.Reflection.AssemblyVersion("{version}.0")]', encoding="ascii")
+        flags = ["/nologo", "/target:winexe", "/platform:x64", "/codepage:65001", "/optimize+",
+                 "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.Management.dll",
+                 "/win32manifest:" + str(DESKTOP / "app.manifest"), "/win32icon:" + str(app / "StatusMonitor.ico")]
+        if failure_fixture:
+            flags.append('/define:ROLLBACK_REHEARSAL')
+        if msi:
+            flags.append("/resource:" + str(msi) + ",payload.msi")
+        subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "installer/Setup.cs",
+                        DESKTOP / "installer/Guard.cs"], check=True)
+
+
+def wix_source(app, work, version, fail):
+    doc = ET.Element("Wix", xmlns=WIX)
+    product = child(doc, "Product", Id=guid("product/" + version), Name="Status Monitor Desktop",
+                    Language="1033", Version=version, Manufacturer="Status Monitor", UpgradeCode=str(UPGRADE))
+    child(product, "Package", InstallerVersion="500", Compressed="yes", InstallScope="perUser", InstallPrivileges="limited")
+    child(product, "MajorUpgrade", Schedule="afterInstallInitialize", DowngradeErrorMessage="A newer version is installed.")
+    child(product, "MediaTemplate", EmbedCab="yes")
+    for prop, value in (("ARPSYSTEMCOMPONENT", "1"), ("MSIRESTARTMANAGERCONTROL", "Disable"), ("REBOOT", "ReallySuppress")):
+        child(product, "Property", Id=prop, Value=value)
+    child(product, "Condition", Message="Windows x64 and transaction rollback are required.").text = "Installed OR (VersionNT64 AND NOT RollbackDisabled)"
+    target = child(product, "Directory", Id="TARGETDIR", Name="SourceDir")
+    local = child(target, "Directory", Id="LocalAppDataFolder")
+    programs = child(local, "Directory", Id="UserPrograms", Name="Programs")
+    install = child(programs, "Directory", Id="INSTALLFOLDER", Name="StatusMonitor")
+    start = child(target, "Directory", Id="ProgramMenuFolder")
+    desk = child(target, "Directory", Id="DesktopFolder")
+    feature = child(product, "Feature", Id="Application", Title="Status Monitor", Level="1")
+    desktop_feature = child(product, "Feature", Id="DesktopLink", Title="Desktop shortcut", Level="2")
+    def component(directory, key, group=feature):
+        cid = ident("C", key)
+        comp = child(directory, "Component", Id=cid, Guid=guid("component/" + key), Win64="yes")
+        child(comp, "RegistryValue", Root="HKCU", Key=r"Software\StatusMonitor\Desktop\Components",
+              Name=cid, Value=version, Type="string", KeyPath="yes")
+        child(group, "ComponentRef", Id=cid)
+        return comp
+
+    def add_folder(folder, directory):
+        key = folder.relative_to(app).as_posix()
+        comp = component(directory, "dir/" + key)
+        child(comp, "RemoveFolder", Id=ident("R", key), On="uninstall")
+        for file in sorted(folder.iterdir()):
+            rel = file.relative_to(app).as_posix()
+            if file.is_dir():
+                add_folder(file, child(directory, "Directory", Id=ident("D", rel), Name=file.name))
+            else:
+                child(comp, "File", Id=ident("F", rel), Name=file.name, Source=str(file), KeyPath="no")
+    add_folder(app, install)
+    admin = component(install, "registration")
+    maintenance = work / "StatusMonitorMaintenance.exe"
+    compile_ui(maintenance, app, version)
+    child(admin, "File", Id="MaintenanceExe", Source=str(maintenance))
+    for name, value in {"DisplayName": "Status Monitor Desktop", "DisplayVersion": version, "DisplayIcon": "[INSTALLFOLDER]StatusMonitor.exe",
+                        "Publisher": "Status Monitor", "InstallLocation": "[INSTALLFOLDER]", "ProductCode": "[ProductCode]",
+                        "UninstallString": '"[INSTALLFOLDER]StatusMonitorMaintenance.exe" --uninstall',
+                        "ModifyPath": '"[INSTALLFOLDER]StatusMonitorMaintenance.exe"'}.items():
+        child(admin, "RegistryValue", Root="HKCU", Key=ARP, Name=name, Type="string", Value=value)
+    for directory, name, exe, group in ((start, "Status Monitor", "StatusMonitor", feature),
+                                        (start, "Status Monitor Maintenance", "StatusMonitorMaintenance", feature),
+                                        (desk, "Status Monitor", "StatusMonitor", desktop_feature)):
+        comp = component(directory, directory.get("Id") + exe, group)
+        child(comp, "Shortcut", Id=ident("S", comp.get("Id")), Name=name, Target="[INSTALLFOLDER]" + exe + ".exe",
+              WorkingDirectory="INSTALLFOLDER")
+    if fail:
+        # A real deferred failure after file copying on the disposable runner only.
+        child(product, "CustomAction", Id="TestInterrupt", Directory="SystemFolder",
+              ExeCommand='"[SystemFolder]cmd.exe" /d /c exit 39', Execute="deferred", Return="check", Impersonate="yes")
+        child(target, "Directory", Id="SystemFolder")
+        child(child(product, "InstallExecuteSequence"), "Custom", Action="TestInterrupt", After="InstallFiles").text = "NOT Installed"
+    path = work / "product.wxs"
+    ET.ElementTree(doc).write(path, encoding="utf-8", xml_declaration=True)
+    return path
+
+
+def build(portable, output, fixtures):
+    app = portable / "StatusMonitor"
+    output.mkdir(parents=True, exist_ok=False)
+    build_info = json.loads((portable / "build.json").read_text())
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        binaries = tools(work)
+        versions = [(VERSION, False, output / "StatusMonitor-Setup-x64.exe")]
+        if fixtures:
+            if os.environ.get("GITHUB_ACTIONS") != "true":
+                raise ValueError("Disposable Actions runner required")
+            fixtures.mkdir(exist_ok=False)
+            versions += [("0.2.99", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
+        for i, (version, fail, exe) in enumerate(versions):
+            stage = work / str(i)
+            stage.mkdir()
+            source = wix_source(app, stage, version, fail)
+            obj = stage / "product.wixobj"
+            msi = stage / "product.msi"
+            subprocess.run([binaries / "candle.exe", "-nologo", "-arch", "x64", "-out", obj, source], check=True)
+            subprocess.run([binaries / "light.exe", "-nologo", "-out", msi, obj], check=True)
+            compile_ui(exe, app, version, msi, fail)
+    archive = output / "StatusMonitor-Portable-x64.zip"
+    shutil.copyfile(portable / "StatusMonitor-win-x64.zip", archive)
+    files = sorted(p for p in output.iterdir() if p.is_file())
+    sums = {p.name: digest(p) for p in files}
+    (output / "SHA256SUMS.txt").write_text("".join(f"{h}  {n}\n" for n, h in sums.items()), encoding="ascii")
+    shutil.copytree(app / "notices", output / "notices")
+    inventory = []
+    for info in sorted((app / "runtime/site").glob("*.dist-info")):
+        notices = [p for p in info.rglob("*") if p.is_file() and
+                   ("licenses" in p.relative_to(info).parts or p.name.lower().startswith(("license", "copying", "notice", "authors")))]
+        inventory.append({"distribution": info.name, "files": [p.relative_to(app).as_posix() for p in sorted(notices)]})
+        for p in notices:
+            dest = output / "notices" / info.name / p.relative_to(info)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(p, dest)
+    shutil.copyfile(app / "runtime/LICENSE.txt", output / "notices/CPython.txt")
+    (output / "notices/wheel-files.json").write_text(json.dumps(inventory, indent=2), encoding="utf-8")
+    report = dict(version=VERSION, source=build_info["source"], signed=False, upgrade_code=str(UPGRADE),
+                  product_code=guid("product/" + VERSION), wix="3.14.1", wix_sha256=WIX_HASH,
+                  portable_build=build_info, sha256=sums)
+    (output / "build-source.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("DISTRIBUTION " + json.dumps(report))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("portable", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--fixtures", type=Path)
+    args = parser.parse_args()
+    build(args.portable.resolve(), args.output.resolve(), args.fixtures)

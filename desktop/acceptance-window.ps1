@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
-if ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
+$setupCapture = $app.ProcessName -eq 'StatusMonitor-Setup-x64' -and $Action -eq 'capture'
+if ($app.ProcessName -ne 'StatusMonitor' -and !$setupCapture) { throw 'Unexpected window owner' }
 Add-Type @'
 using System;
 using System.Text;
@@ -41,7 +42,10 @@ public static class ProductWindow {
 '@
 $deadline = [datetime]::UtcNow.AddSeconds(100)
 do {
-    $handle = [ProductWindow]::Find($WindowPid)
+    if ($setupCapture) {
+        $app.Refresh()
+        $handle = if ($app.MainWindowTitle -eq 'Status Monitor Setup') { $app.MainWindowHandle } else { [IntPtr]::Zero }
+    } else { $handle = [ProductWindow]::Find($WindowPid) }
     if ($handle -ne [IntPtr]::Zero) {break}
     $app.Refresh()
     if ($app.HasExited) {throw 'Window closed'}

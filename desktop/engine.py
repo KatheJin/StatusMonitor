@@ -11,6 +11,7 @@ import shutil
 import socket
 import sqlite3
 import sys
+from desktop.activity import active
 import subprocess
 import threading
 
@@ -21,6 +22,7 @@ from dashboard.api import BASE, create_app
 from dashboard.diagnostic_journal import private_root
 from dashboard.network_reference import load_references
 from dashboard.network_runs import APP_ID, FILES, Runs
+from desktop.recovery import schema
 from desktop.features import grant_reports, path_choice, product, root
 from reporting.active_network import connection_details, perform
 from reporting.host_monitor import writer_lock
@@ -67,6 +69,8 @@ class DesktopRuns(Runs):
                 raise ValueError("Damaged desktop history")
             db.execute("CREATE TABLE IF NOT EXISTS desktop_shares(id TEXT PRIMARY KEY)")
             db.execute("CREATE TABLE IF NOT EXISTS desktop_preferences(name TEXT PRIMARY KEY, value TEXT)")
+            schema(db)
+            db.execute("DELETE FROM desktop_restored WHERE id NOT IN (SELECT id FROM runs)")
             db.execute("DELETE FROM desktop_shares WHERE id NOT IN (SELECT id FROM runs)")
             db.execute("UPDATE runs SET state='interrupted' WHERE state='running'")
 
@@ -137,6 +141,10 @@ def application(runs, port, token, references, ai=None):
         path = request.url.path
         if path.startswith("/api/") and not path.startswith(BASE + "/network-"):
             return JSONResponse({"error": "unknown_route"}, 404)
+        if path == BASE + "/network-ai-approve" and request.method == "POST":
+            with runs.read_db() as db:
+                if db.execute("SELECT 1 FROM desktop_restored WHERE id=?", (request.query_params.get("id"),)).fetchone():
+                    return JSONResponse({"error": "restored_report_read_only"}, 403)
         if path == BASE + "/network-start" and request.method == "POST":
             mode = request.query_params.get("path")
             try:
@@ -241,7 +249,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] not in ([], ["--simulate-ai"]):
             sys.exit(2)
-        asyncio.run(serve(sys.stdin, mock=sys.argv[1:] == ["--simulate-ai"]))
+        with active():
+            asyncio.run(serve(sys.stdin, mock=sys.argv[1:] == ["--simulate-ai"]))
     except (OSError, sqlite3.Error, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print("ERR " + startup_error(exc), flush=True)
         sys.exit(2)

@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import sys
+from desktop.activity import active
 import httpx
 from dashboard.network_key import load
 from dashboard.network_product import ProductJournal, SavedHistory
@@ -29,4 +30,5 @@ def main(args):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    with active():
+        sys.exit(main(sys.argv[1:]))

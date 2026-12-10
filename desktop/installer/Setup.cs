@@ -1,0 +1,228 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+internal class Setup : Form
+{
+    static readonly Version Build = Assembly.GetExecutingAssembly().GetName().Version;
+    static readonly bool Bundle = Assembly.GetExecutingAssembly().GetManifestResourceNames().Contains("payload.msi");
+    static readonly string DefaultPath = Path.Combine(Guard.Local, "Programs", "StatusMonitor");
+    static int lang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? 1 :
+                      CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja" ? 2 : 0;
+    static string T(string en, string zh, string ja) {return lang == 1 ? zh : lang == 2 ? ja : en;}
+    static string BuildText {get{return Build.ToString(3);}}
+    readonly ComboBox languages = new ComboBox();
+    readonly TextBox folder = new TextBox();
+    readonly Label title = new Label(), note = new Label(), result = new Label();
+    readonly Button browse = new Button(), execute = new Button(), backup = new Button(), restore = new Button();
+    readonly CheckBox option = new CheckBox();
+    bool working;
+
+    static string Explain(string code)
+    {
+        switch (code) {
+        case "busy": return T("Close Status Monitor, its AI sender and shared MCP sessions, then retry.", "请关闭桌面窗口、AI 发送进程和 MCP 共享会话后重试。", "アプリ、AI 送信処理、MCP セッションを閉じて再試行してください。");
+        case "webview": return T("Microsoft Edge WebView2 Runtime is required. Setup stays offline.", "需要 Microsoft Edge WebView2 Runtime。安装程序保持离线。", "Microsoft Edge WebView2 Runtime が必要です。セットアップはオフラインです。");
+        case "windows": return T("Windows 11 x64 is required.", "需要 Windows 11 x64。", "Windows 11 x64 が必要です。");
+        case "space": return T("Setup requires 320 MiB free on each working drive.", "安装涉及的各个驱动器均需至少 320 MiB 可用空间。", "使用する各ドライブに 320 MiB の空き容量が必要です。");
+        case "schema": case "journal": return T("Desktop data is incompatible or needs recovery. Open it with the compatible version first.", "桌面数据版本不兼容或需要恢复。请先使用兼容版本打开。", "データの互換性確認または復旧が必要です。対応するバージョンで開いてください。");
+        case "location": return T("Choose a new, empty local folder. Existing installations use their registered folder.", "请选择空的本地文件夹。已有安装使用原位置。", "空のローカルフォルダーを選択してください。更新には登録済みの場所を使用します。");
+        case "version": return T("A newer version is installed.", "已安装较新版本。", "新しいバージョンがインストールされています。");
+        case "archive": return T("Check backup format, remaining history capacity and pending AI records. For a new profile, open and close the app once.", "请检查备份格式、历史剩余容量及未决 AI 记录。新用户目录请先打开并关闭一次应用。", "バックアップ形式、履歴の空き枠、未確定の AI 記録を確認してください。新規環境ではアプリを一度開いて閉じてください。");
+        case "private": return T("Private storage could not be verified. Data was retained.", "无法验证私有目录，数据已保留。", "専用フォルダーを検証できないため、データを保持しました。");
+        default: return T("Operation stopped. Check free space, file access and Windows Installer.", "操作已停止。请检查磁盘空间、文件占用和 Windows Installer。", "処理を停止しました。空き容量、ファイル使用状況、Windows Installer を確認してください。");
+        }
+    }
+
+    Setup()
+    {
+        Text = Bundle ? "Status Monitor Setup" : "Status Monitor Maintenance";
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 10);
+        ClientSize = new Size(568, 350); MinimumSize = new Size(550, 390);
+        StartPosition = FormStartPosition.CenterScreen;
+        var panel = new TableLayoutPanel {Dock=DockStyle.Fill, Padding=new Padding(20), ColumnCount=2, RowCount=7};
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        Controls.Add(panel);
+        languages.DropDownStyle = ComboBoxStyle.DropDownList;
+        languages.Items.AddRange(new object[]{"English","简体中文","日本語"}); languages.SelectedIndex=lang;
+        languages.SelectedIndexChanged += (s,e)=>{lang=languages.SelectedIndex; Translate();};
+        title.AutoSize=true; title.Font=new Font(Font.FontFamily,16,FontStyle.Bold);
+        panel.Controls.Add(title,0,0); panel.Controls.Add(languages,1,0);
+        note.Dock=DockStyle.Fill; note.AutoSize=true; note.MaximumSize=new Size(520,0);
+        panel.Controls.Add(note,0,1); panel.SetColumnSpan(note,2);
+        folder.Dock=DockStyle.Fill; folder.Text=(Guard.Registered("InstallLocation") ?? DefaultPath).TrimEnd('\\');
+        folder.ReadOnly=!Bundle || Guard.Registered("InstallLocation")!=null;
+        panel.Controls.Add(folder,0,2); panel.Controls.Add(browse,1,2);
+        browse.Enabled=!folder.ReadOnly; browse.AutoSize=true;
+        browse.Click+=(s,e)=>{using(var d=new FolderBrowserDialog()) if(d.ShowDialog(this)==DialogResult.OK) folder.Text=d.SelectedPath;};
+        option.AutoSize=true; panel.Controls.Add(option,0,3); panel.SetColumnSpan(option,2);
+        var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
+        foreach(var button in new[]{execute,backup,restore}) {button.AutoSize=true; actions.Controls.Add(button);}
+        panel.Controls.Add(actions,0,4); panel.SetColumnSpan(actions,2);
+        result.AutoSize=true; result.MaximumSize=new Size(510,0); panel.Controls.Add(result,0,5); panel.SetColumnSpan(result,2);
+        backup.Visible=restore.Visible=!Bundle;
+        execute.Click+=async(s,e)=>{
+            if(!Bundle && MessageBox.Show(this, option.Checked ?
+                T("Permanently delete this app's history, settings, cost records, key, WebView data and MCP grants?",
+                  "永久删除此应用的历史、设置、费用记录、密钥、WebView 数据和 MCP 授权？","履歴、設定、費用記録、キー、WebView データ、MCP 許可を完全に削除しますか？"):
+                T("Uninstall and keep your private data?","卸载并保留桌面私有数据？","専用データを保持してアンインストールしますか？"),
+                Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            await Run(Bundle?"install":"uninstall",null);
+        };
+        backup.Click+=async(s,e)=>{using(var dialog=new SaveFileDialog{Filter="Status Monitor backup (*.smbackup)|*.smbackup",FileName="StatusMonitor-"+DateTime.Now.ToString("yyyy-MM-dd")+".smbackup"})
+            if(dialog.ShowDialog(this)==DialogResult.OK) await Run("backup",dialog.FileName);};
+        restore.Click+=async(s,e)=>{using(var dialog=new OpenFileDialog{Filter="Status Monitor backup (*.smbackup)|*.smbackup"})
+            if(dialog.ShowDialog(this)==DialogResult.OK && MessageBox.Show(this,T("Merge history and language, and stop sharing all reports?","合并检测历史和语言设置，并停止所有报告共享？","履歴と言語を統合し、すべてのレポート共有を停止しますか？"),Text,MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes) await Run("restore",dialog.FileName);};
+        FormClosing+=(s,e)=>{e.Cancel=working;};
+        Translate();
+    }
+
+    void Translate()
+    {
+        title.Text=(Bundle?T("Install or repair","安装或修复","インストール・修復"):T("Maintenance","应用维护","メンテナンス"))+"  "+BuildText;
+        note.Text=Bundle?T("Install for this Windows account. Start menu shortcuts are included. Setup runs offline.",
+            "仅为当前 Windows 用户安装。包含开始菜单快捷方式，全程离线。","現在のユーザー向けにオフラインでインストールします。スタートメニューに追加します。"):
+            T("Back up history, language and read-only AI cost records. Keys stay on this PC. Restoring clears report sharing.",
+              "备份检测历史、语言和只读 AI 费用记录。密钥留在本机。恢复会清除报告共享授权。",
+              "履歴、言語、読み取り専用の AI 費用記録を保存します。キーはこの PC に残り、復元時に共有を解除します。");
+        browse.Text=T("Browse…","浏览…","参照…");
+        option.Text=Bundle?T("Add a desktop shortcut","添加桌面快捷方式","デスクトップにショートカットを追加"):
+            T("Also delete private desktop data","同时删除桌面应用的私有数据","アプリの専用データも削除");
+        execute.Text=Bundle?T("Install / repair","安装 / 修复","インストール / 修復"):T("Uninstall…","卸载…","アンインストール…");
+        backup.Text=T("New backup…","新建备份…","バックアップ…");restore.Text=T("Restore…","恢复…","復元…");
+    }
+
+    async Task Run(string op,string file)
+    {
+        working=true; Controls[0].Enabled=false;
+        string location=folder.Text; bool flag=option.Checked;
+        result.Text=T("Working…","处理中…","処理中…");
+        try {
+            await Task.Run(()=>Operate(op,location,flag,file));
+            result.Text=T("Completed.","已完成。","完了しました。");
+            if(op=="uninstall"){working=false; Close();}
+        } catch(Exception ex){result.Text=Explain(ex.Message);}
+        finally{working=false;if(!IsDisposed)Controls[0].Enabled=true;}
+    }
+
+    [DllImport("msi.dll",CharSet=CharSet.Unicode)] static extern uint MsiInstallProduct(string package,string command);
+    [DllImport("msi.dll",CharSet=CharSet.Unicode)] static extern uint MsiConfigureProductEx(string product,int level,int state,string command);
+    [DllImport("msi.dll")] static extern uint MsiSetInternalUI(uint level,IntPtr window);
+#if ROLLBACK_REHEARSAL
+    [DllImport("msi.dll",CharSet=CharSet.Unicode)] static extern uint MsiEnableLog(uint mode,string path,uint attributes);
+#endif
+    static string Quote(string text)
+    {
+        if(text==null || text.Contains("\"") || text.Contains("\0"))throw new IOException("location");
+        return "\""+text.TrimEnd('\\')+"\"";
+    }
+
+    static void Recovery(string op,string file)
+    {
+        string dir=Guard.Registered("InstallLocation");
+        if(dir==null)throw new IOException("archive");
+        string interpreter=Path.Combine(dir,"runtime","python.exe");
+        Guard.NoRedirect(interpreter);
+        var info=new ProcessStartInfo(interpreter,"-I -B -m desktop.recovery "+op+(file==null?"":" "+Quote(file)));
+        info.WorkingDirectory=dir; info.UseShellExecute=false; info.CreateNoWindow=true;
+        using(var child=Process.Start(info)) {
+            if(!child.WaitForExit(90000)){child.Kill();child.WaitForExit();throw new IOException("archive");}
+            if(child.ExitCode!=0)throw new IOException("archive");
+        }
+    }
+
+    static void Unlocked(string location)
+    {
+        if(!File.Exists(Path.Combine(location,"StatusMonitor.exe")))return;
+        var inventory=Path.Combine(location,"SHA256SUMS.txt");
+        Guard.NoRedirect(inventory);
+        if(!File.Exists(inventory))throw new IOException("location");
+        foreach(string line in File.ReadLines(inventory)) {
+            if(line.Length<67 || line.Substring(64,2)!="  ")throw new IOException("location");
+            var path=Path.GetFullPath(Path.Combine(location,line.Substring(66)));
+            Guard.NoRedirect(path);
+            if(!Guard.Within(path,location))throw new IOException("location");
+            if(File.Exists(path))using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){}
+        }
+    }
+
+    static void Operate(string op,string dir,bool flag,string file)
+    {
+        using(var guard=new Guard()) {
+            if(op=="backup"||op=="restore"){Guard.DataVersion();Recovery(op,file);return;}
+            string code=Guard.Registered("ProductCode");
+            MsiSetInternalUI(2,IntPtr.Zero);
+            if(op=="uninstall") {
+                Guid id;
+                if(!Guid.TryParseExact(code,"B",out id))throw new IOException("location");
+                if(flag){Guard.DataVersion();Guard.PurgeTree(false);Recovery("check-delete",null);}
+                uint rc=MsiConfigureProductEx(code,0,2,"REMOVE=ALL REBOOT=ReallySuppress MSIRESTARTMANAGERCONTROL=Disable");
+                if(rc!=0)throw new IOException("MSI "+rc);
+                if(flag)Guard.PurgeTree(true);
+                return;
+            }
+            Guard.SystemReady();Guard.DataVersion();Guard.Location(dir,320L*1024*1024);
+            Version old;
+            if(code!=null && (!Version.TryParse(Guard.Registered("DisplayVersion"),out old) || old>new Version(BuildText)))throw new IOException("version");
+            if(code!=null)Unlocked(dir);
+            using(var payload=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.msi")) {
+                if(payload==null)throw new IOException("location");
+                string temp=Path.Combine(Path.GetTempPath(),"StatusMonitor-"+Guid.NewGuid().ToString("N")+".msi");
+                try {
+                    using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) payload.CopyTo(output);
+                    string args="REBOOT=ReallySuppress INSTALLFOLDER="+Quote(Path.GetFullPath(dir))+
+                        " ADDLOCAL="+(flag?"Application,DesktopLink":"Application");
+                    if(Guard.Registered("DisplayVersion")==BuildText)args+=" REINSTALL=Application REINSTALLMODE=vamus";
+#if ROLLBACK_REHEARSAL
+                    if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new IOException("location");
+                    if(MsiEnableLog(0x1fff,Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"),"rollback.log"),0)!=0)
+                        throw new IOException("fixture");
+#endif
+                    uint rc=MsiInstallProduct(temp,args);
+                    if(rc!=0)throw new IOException("MSI "+rc);
+                } finally {File.Delete(temp);}
+            }
+        }
+    }
+
+    static void Detached(string[] args)
+    {
+        // Load our maintenance UI into memory, so the installed executable can be removed normally.
+        string ps=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+        var info=new ProcessStartInfo(ps,"-NoProfile -NonInteractive -STA -Command "+
+            "\"$ErrorActionPreference='Stop'; $a=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($env:SM_MAINT_IMAGE)); "+
+            "$rc=$a.EntryPoint.Invoke($null,(,[string[]]@('--memory-ui'))); exit $rc\"");
+        info.EnvironmentVariables["SM_MAINT_IMAGE"]=Assembly.GetExecutingAssembly().Location;
+        info.UseShellExecute=false;info.CreateNoWindow=true;
+        Process.Start(info).Dispose();
+    }
+
+    [STAThread] public static int Main(string[] args)
+    {
+        try {
+            if(args.Length>0 && args[0]=="--batch"){
+                if(args.Length==4 && args[1]=="install" && Bundle && (args[3]=="desktop"||args[3]=="start"))
+                    Operate("install",args[2],args[3]=="desktop",null);
+                else if(args.Length==3 && args[1]=="uninstall" && Bundle && (args[2]=="keep"||args[2]=="delete-confirmed"))
+                    Operate("uninstall",null,args[2]=="delete-confirmed",null);
+                else if(args.Length==3 && (args[1]=="backup"||args[1]=="restore"))Operate(args[1],null,false,args[2]);
+                else return 2;
+                return 0;
+            }
+            if(!Bundle && (args.Length==0 || args.SequenceEqual(new[]{"--uninstall"}))){Detached(args);return 0;}
+            if(args.Length!=0 && !args.SequenceEqual(new[]{"--memory-ui"}))return 2;
+            Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new Setup());return 0;
+        }catch(Exception ex){Console.Error.WriteLine("Maintenance stopped: "+ (ex is IOException ? ex.Message : ex.GetType().Name));return 3;}
+    }
+}

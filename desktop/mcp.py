@@ -2,6 +2,7 @@
 import asyncio
 import sqlite3
 import sys
+from desktop.activity import active
 
 from desktop.features import DesktopShare, root
 
@@ -21,4 +22,5 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with active():
+        sys.exit(main())

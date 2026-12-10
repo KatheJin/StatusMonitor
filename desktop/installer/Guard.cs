@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Management;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using Microsoft.Win32;
+
+internal sealed class Guard : IDisposable
+{
+    internal static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    internal static readonly string Data = Path.Combine(Local, "StatusMonitor Desktop Alpha");
+    internal const string Arp = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\StatusMonitorDesktop";
+    internal static readonly SecurityIdentifier Sid = WindowsIdentity.GetCurrent().User;
+    Mutex gate, single;
+    bool gateHeld, singleHeld;
+
+    static bool Take(Mutex mutex)
+    {
+        try { return mutex.WaitOne(0); }
+        catch (AbandonedMutexException) { return true; }
+    }
+
+    internal Guard()
+    {
+        string hash;
+        using (var sha = SHA256.Create())
+            hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Data))).Replace("-", "").ToLowerInvariant();
+        string prefix = @"Global\StatusMonitor.Desktop." + hash;
+        try {
+            gate = new Mutex(false, prefix + ".Gate");
+            gateHeld = Take(gate);
+            if (!gateHeld) throw new IOException("busy");
+            EventWaitHandle ev;
+            if (EventWaitHandle.TryOpenExisting(prefix + ".Active", out ev)) {
+                ev.Dispose();
+                throw new IOException("busy");
+            }
+            single = new Mutex(false, @"Local\StatusMonitor.Desktop.Alpha." + Sid.Value);
+            singleHeld = Take(single);
+            if (!singleHeld) throw new IOException("busy");
+            // Earlier portable builds have no activity event. Match their specific entry points.
+            using (var query = new ManagementObjectSearcher("SELECT * FROM Win32_Process WHERE Name='python.exe' AND " +
+                "(CommandLine LIKE '%-m desktop.mcp%' OR CommandLine LIKE '%-m desktop.sender%' OR CommandLine LIKE '%-m desktop.engine%')"))
+            using (var results = query.Get()) {
+                foreach (ManagementObject proc in results) using (proc) {
+                    using (var owner = proc.InvokeMethod("GetOwnerSid", null, null))
+                        if ((uint)owner["ReturnValue"] != 0 || String.Equals((string)owner["Sid"], Sid.Value))
+                            throw new IOException("busy");
+                }
+            }
+        } catch { Dispose(); throw; }
+    }
+
+    public void Dispose()
+    {
+        if (single != null) { if (singleHeld) single.ReleaseMutex(); single.Dispose(); single = null; }
+        if (gate != null) { if (gateHeld) gate.ReleaseMutex(); gate.Dispose(); gate = null; }
+    }
+
+    internal static string Registered(string name)
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(Arp))
+            return key == null ? null : key.GetValue(name) as string;
+    }
+
+    internal static void NoRedirect(string path)
+    {
+        if (String.IsNullOrWhiteSpace(path) || path.StartsWith(@"\\") || !Path.IsPathRooted(path) ||
+            path.Substring(2).Contains(":") || path.Contains("\"")) throw new IOException("location");
+        for (var info = new DirectoryInfo(Path.GetFullPath(path)); info != null; info = info.Parent)
+            if ((info.Exists || File.Exists(info.FullName)) && (File.GetAttributes(info.FullName) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("location");
+    }
+
+    internal static bool Within(string child, string parent)
+    {
+        string prefix = Path.GetFullPath(parent).TrimEnd('\\') + "\\";
+        return (Path.GetFullPath(child).TrimEnd('\\') + "\\").StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static void CheckDataRoot()
+    {
+        NoRedirect(Data);
+        if (!Directory.Exists(Data)) return;
+        var acl = Directory.GetAccessControl(Data);
+        if (!acl.AreAccessRulesProtected || !Sid.Equals(acl.GetOwner(typeof(SecurityIdentifier)))) throw new IOException("private");
+        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+            if (!rule.IdentityReference.Equals(Sid) && rule.IdentityReference.Value != "S-1-5-18") throw new IOException("private");
+    }
+
+    static void Header(string sub, string name, uint id, uint version)
+    {
+        string directory = Path.Combine(Data, sub);
+        if (!Directory.Exists(directory)) return;
+        string path = Path.Combine(directory, name);
+        NoRedirect(path);
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)) {
+            var header = new byte[100];
+            if (stream.Read(header, 0, header.Length) != 100 ||
+                Encoding.ASCII.GetString(header, 0, 16) != "SQLite format 3\0" ||
+                NetworkInt(header, 68) != id || NetworkInt(header, 60) != version) throw new IOException("schema");
+        }
+        if (File.Exists(path + "-journal") || File.Exists(path + "-wal")) throw new IOException("journal");
+    }
+
+    static uint NetworkInt(byte[] bytes, int i)
+    { return ((uint)bytes[i] << 24) | ((uint)bytes[i+1] << 16) | ((uint)bytes[i+2] << 8) | bytes[i+3]; }
+
+    internal static void DataVersion()
+    {
+        CheckDataRoot();
+        Header("History", "network.db", 0x534d4e44, 1);
+        Header("AI", "runs.db", 0x534d4e41, 0);
+        Header("Simulation", "runs.db", 0x534d4e41, 0);
+    }
+
+    internal static void Location(string path, long bytes)
+    {
+        NoRedirect(path);
+        var info = new DirectoryInfo(path);
+        if (info.Parent == null || Within(path, Data) || Within(Data, path)) throw new IOException("location");
+        string existing = Registered("InstallLocation");
+        if (existing != null && !(Within(path, existing) && Within(existing, path))) throw new IOException("location");
+        if (info.Exists && info.EnumerateFileSystemInfos().Any() && existing == null) throw new IOException("location");
+        foreach (var dir in new[]{path, Path.GetTempPath(), Local}) {
+            var drive = new DriveInfo(Path.GetPathRoot(dir));
+            if (drive.DriveType != DriveType.Fixed || drive.AvailableFreeSpace < bytes) throw new IOException("space");
+        }
+    }
+
+    internal static void SystemReady()
+    {
+        using (var os = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) {
+            int build;
+            if (!Environment.Is64BitProcess || !Int32.TryParse(os.GetValue("CurrentBuildNumber") as string, out build) ||
+                build < 22000) throw new IOException("windows");
+        }
+        const string client = @"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+        foreach (var hive in new[]{RegistryHive.CurrentUser, RegistryHive.LocalMachine})
+            using (var baseKey = RegistryKey.OpenBaseKey(hive, hive == RegistryHive.LocalMachine ? RegistryView.Registry32 : RegistryView.Default))
+            using (var key = baseKey.OpenSubKey(client)) {
+                Version v;
+                if (key != null && Version.TryParse(key.GetValue("pv") as string, out v) && v > new Version(0,0,0,0)) return;
+            }
+        throw new IOException("webview");
+    }
+
+    // Never accept a purge path from UI, arguments, registry or archive contents.
+    internal static void PurgeTree(bool remove)
+    {
+        CheckDataRoot();
+        if (!Directory.Exists(Data)) return;
+        var known = new HashSet<string>{"History","AI","Simulation","Credentials","WebView"};
+        var root = new DirectoryInfo(Data);
+        foreach (var entry in root.GetFileSystemInfos()) {
+            if (!known.Contains(entry.Name) || !(entry is DirectoryInfo)) throw new IOException("private");
+            Walk((DirectoryInfo)entry, false);
+        }
+        if (remove) {
+            foreach (var child in root.GetDirectories()) Walk(child, true);
+            root.Delete(false);
+        }
+    }
+
+    static void Walk(DirectoryInfo folder, bool remove)
+    {
+        NoRedirect(folder.FullName);
+        foreach (var item in folder.GetFileSystemInfos()) {
+            if ((item.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("private");
+            var dir = item as DirectoryInfo;
+            if (dir != null) Walk(dir, remove);
+            else if (remove) item.Delete();
+        }
+        if (remove) folder.Delete(false);
+    }
+}

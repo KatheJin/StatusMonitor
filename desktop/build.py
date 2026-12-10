@@ -20,7 +20,7 @@ WEBVIEW = "1.0.3537.50"
 MODULES = {
     "app": "http_status",
     "dashboard": "api data diagnostic_journal network_reference network_runs network_product network_key network_sender network_share network_mcp",
-    "desktop": "engine features sender mcp",
+    "desktop": "engine features sender mcp activity recovery",
     "reporting": ("active_network connection_environment correlation evidence grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
                   "network_fixture network_path network_plan network_resolver openai_provider paired_preflight path_history provider "
