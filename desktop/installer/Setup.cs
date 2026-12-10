@@ -37,6 +37,7 @@ internal class Setup : Form
         case "schema": case "journal": return T("Desktop data is incompatible or needs recovery. Open it with the compatible version first.", "桌面数据版本不兼容或需要恢复。请先使用兼容版本打开。", "データの互換性確認または復旧が必要です。対応するバージョンで開いてください。");
         case "location": return T("Choose a new, empty local folder. Existing installations use their registered folder.", "请选择空的本地文件夹。已有安装使用原位置。", "空のローカルフォルダーを選択してください。更新には登録済みの場所を使用します。");
         case "version": return T("A newer version is installed.", "已安装较新版本。", "新しいバージョンがインストールされています。");
+        case "removal": return T("Program files or registration remain. Keep your data and run setup to repair before trying again.", "程序文件或卸载注册项仍然存在。请保留数据，运行安装程序修复后再试。", "プログラムまたは登録情報が残っています。データを保持し、セットアップで修復して再試行してください。");
         case "archive": return T("Check backup format, remaining history capacity and pending AI records. For a new profile, open and close the app once.", "请检查备份格式、历史剩余容量及未决 AI 记录。新用户目录请先打开并关闭一次应用。", "バックアップ形式、履歴の空き枠、未確定の AI 記録を確認してください。新規環境ではアプリを一度開いて閉じてください。");
         case "private": return T("Private storage could not be verified. Data was retained.", "无法验证私有目录，数据已保留。", "専用フォルダーを検証できないため、データを保持しました。");
         default: return T("Operation stopped. Check free space, file access and Windows Installer.", "操作已停止。请检查磁盘空间、文件占用和 Windows Installer。", "処理を停止しました。空き容量、ファイル使用状況、Windows Installer を確認してください。");
@@ -169,9 +170,13 @@ internal class Setup : Form
             if(op=="uninstall") {
                 Guid id;
                 if(!Guid.TryParseExact(code,"B",out id))throw new IOException("location");
+                string installed = Guard.Registered("InstallLocation");
+                Guard.Location(installed,0);
                 if(flag){Guard.DataVersion();Guard.PurgeTree(false);Recovery("check-delete",null);}
-                uint rc=MsiConfigureProductEx(code,0,2,"REMOVE=ALL REBOOT=ReallySuppress MSIRESTARTMANAGERCONTROL=Disable");
+                uint rc=MsiConfigureProductEx(code,0,2,"REMOVE=ALL REBOOT=ReallySuppress MSIRESTARTMANAGERCONTROL=Disable INSTALLFOLDER="+Quote(installed));
                 if(rc!=0)throw new IOException("MSI "+rc);
+                if (Guard.Registered("ProductCode") != null || File.Exists(Path.Combine(installed,"StatusMonitor.exe")))
+                    throw new IOException("removal");
                 if(flag)Guard.PurgeTree(true);
                 return;
             }

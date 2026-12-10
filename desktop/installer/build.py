@@ -76,6 +76,11 @@ def wix_source(app, work, version, fail):
     child(product, "MediaTemplate", EmbedCab="yes")
     for prop, value in (("ARPSYSTEMCOMPONENT", "1"), ("MSIRESTARTMANAGERCONTROL", "Disable"), ("REBOOT", "ReallySuppress")):
         child(product, "Property", Id=prop, Value=value)
+    # Also resolve the selected path inside MSI maintenance and nested major-upgrade
+    # removals, which can run without the bootstrapper's original directory property.
+    location = child(product, "Property", Id="INSTALLFOLDER", Secure="yes")
+    child(location, "RegistrySearch", Id="RegisteredFolder", Root="HKCU", Key=ARP,
+          Name="InstallLocation", Type="raw", Win64="yes")
     child(product, "Condition", Message="Windows x64 and transaction rollback are required.").text = "Installed OR (VersionNT64 AND NOT RollbackDisabled)"
     target = child(product, "Directory", Id="TARGETDIR", Name="SourceDir")
     programs = child(target, "Directory", Id="LocalAppDataFolder")

@@ -177,7 +177,9 @@ def run():
     record("Logical backup and atomic restore, revoked grants, inert accounting, retained uncertain dispatch")
     subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",
                     "desktop/installer/maintenance-ui.ps1", str(dest)], check=True, timeout=150)
-    assert registered() is None and not app.exists() and not start.exists() and not shortcut.exists()
+    remnants = {"registration": registered(), "program": app.exists(), "start": start.exists(), "desktop": shortcut.exists()}
+    assert not any(remnants.values()), f"Keep-data uninstall remnants: {remnants}"
+    record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
     batch(exe, "install", dest, "start")
     assert start.exists() and not shortcut.exists()
@@ -185,7 +187,9 @@ def run():
     assert sql(ai, "SELECT ticket,status FROM runs") == [(sentinel,"uncertain")]
     sql(ai, "DELETE FROM runs WHERE ticket=? AND status='uncertain'", (sentinel,))
     batch(exe, "uninstall", "delete-confirmed")
-    assert not desktop.exists() and not dest.exists() and registered() is None and not start.exists()
+    assert not desktop.exists(), "Private desktop root survived explicit removal"
+    assert not dest.exists(), "Installed program directory survived removal"
+    assert registered() is None and not start.exists() and not shortcut.exists()
     assert backup.is_file() and digest(sibling) == boundary
     record("Keep-data uninstall, reinstall, explicit private-data removal and 8770 isolation")
 
