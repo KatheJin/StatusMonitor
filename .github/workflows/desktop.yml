@@ -57,6 +57,13 @@ jobs:
           node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
       - uses: actions/upload-artifact@v4
         with:
+          name: StatusMonitor-open-after-extract
+          path: ${{ runner.temp }}/portable/StatusMonitor/
+          retention-days: 30
+          if-no-files-found: error
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v4
+        with:
           name: StatusMonitor-win-x64
           path: |
             ${{ runner.temp }}/portable/StatusMonitor-win-x64.zip

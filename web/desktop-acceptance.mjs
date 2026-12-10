@@ -50,12 +50,12 @@ function nativeAction(action, value) {
   if (p.status !== 0) throw Error("Native window " + action + " failed: " + (p.stderr || p.error || p.status));
 }
 function launch() {
-  child = spawn(exe, [], {cwd:path.dirname(exe),env:clean,stdio:["ignore","ignore","inherit"]});
+  child = spawn(exe, ["--simulate-ai"], {cwd:path.dirname(exe),env:clean,stdio:["ignore","ignore","inherit"]});
 }
 async function openBrowserReport() {
   // Separate test client of the real packaged engine, using only the closed, disposable Alpha store.
   const token=randomBytes(32).toString("hex");
-  testEngine=spawn(path.join(path.dirname(exe),"runtime","python.exe"),["-I","-B","-m","desktop.engine"],
+  testEngine=spawn(path.join(path.dirname(exe),"runtime","python.exe"),["-I","-B","-m","desktop.engine","--simulate-ai"],
     {env:clean,cwd:path.dirname(exe),stdio:["pipe","pipe","inherit"],windowsHide:true});
   const lines=createInterface({input:testEngine.stdout});
   const ready=once(lines,"line",{signal:AbortSignal.timeout(45000)});
@@ -73,8 +73,7 @@ async function openBrowserReport() {
   });
   page=await context.newPage();
   await page.goto(origin);
-  await page.locator(".lang select").selectOption("en-US");
-  await expect(page.locator(".net-profile")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Overview",exact:true})).toBeVisible();
   return origin;
 }
 async function close(abrupt = false) {
@@ -106,15 +105,19 @@ try {
   const start=clock();
   launch();
   nativeAction("wait","No tests recorded yet.");
-  nativeAction("wait","Start test");
+  nativeAction("wait","Choose a test");
   measures.ready_ms=Math.round(clock()-start);
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
   nativeAction("capture",path.join(evidence,"desktop-first-run.png"));
   const second=spawnSync(exe,[],{env:clean,cwd:path.dirname(exe),timeout:5000});
   assert.equal(second.status,0);
+  nativeAction("invoke","Choose a test");
   nativeAction("invoke","Start test");
-  nativeAction("wait","Review local checks");
+  nativeAction("wait","Review guidance");
   nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
+  for(const [name,file] of [["History","history"],["Overview","overview"],["Independent reference","reference"],["Settings","settings"]]) {
+    nativeAction("invoke",name);nativeAction("capture",path.join(evidence,"desktop-"+file+".png"));
+  }
   const rows=inventory(child.pid);
   measures.processes_after_test=rows.length;
   measures.after_test_working_set_bytes=bytes(rows);
@@ -134,11 +137,11 @@ try {
   } finally { saved.close(); }
   const reopen=clock();
   launch();
-  nativeAction("wait","Review local checks");
+  nativeAction("wait","Open report");
   measures.reopen_ms=Math.round(clock()-reopen);
   await close(true);
   launch();
-  nativeAction("wait","Review local checks");
+  nativeAction("wait","Open report");
   await close();
   // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
   const fixtureId = "00000000000000000000000000000052";
@@ -153,29 +156,40 @@ try {
   const origin=await openBrowserReport();
   const requests=[];
   page.on("request",r=>requests.push([r.method(),new URL(r.url()).hostname,new URL(r.url()).pathname]));
-  const select=page.locator(".desktop-mode select");
-  for (const mode of ["gateway","internet-once"]) {
+  await page.getByRole("button",{name:"Diagnostics",exact:true}).click();
+  const select=page.getByLabel("Test mode");
+  for (const mode of ["gateway","internet-once","vpn-once","proxy","lab-proxy"]) {
     await select.selectOption(mode);
-    await expect(page.locator(".net-primary")).toBeDisabled();
-    await expect(page.locator(".net-launch input[type=checkbox]")).not.toBeChecked();
+    await expect(page.getByRole("button",{name:"Start test"})).toBeDisabled();
+    await expect(page.getByRole("checkbox")).not.toBeChecked();
   }
-  await expect(page.locator(".net-launch")).toContainText("dns.google");
+  await select.selectOption("internet-once");
+  await expect(page.locator(".scope")).toContainText("dns.google");
   await select.selectOption("lab");
   const forbidden=await fetch(new URL("/api/dashboard/v1/network-history",origin));
   assert.equal(forbidden.status,403);
-  await expect(page.locator(".net-history option")).toHaveCount(2);
-  await page.locator(".net-history select").selectOption(id);
-  await expect(page.locator(".net-verdict")).toBeVisible();
+  await page.getByRole("button",{name:"History",exact:true}).click();
+  await expect(page.locator("button.record")).toHaveCount(2);
+  await page.locator("button.record").last().click();
+  await expect(page.locator(".result")).toBeVisible();
   const record=await page.evaluate(async id=>(await fetch("/api/dashboard/v1/network-run?id="+id,{headers:{"X-Dashboard-Client":"dashboard-v1"}})).json(),id);
   assert.equal(record.assessment.root_cause,"unknown");
   const preview=await page.evaluate(async id=>(await fetch("/api/dashboard/v1/network-ai-preview?model=gpt-5.4-mini-2026-03-17&id="+id,{headers:{"X-Dashboard-Client":"dashboard-v1"}})).json(),id);
-  assert.equal(preview.enabled,false); assert.equal(preview.configured,false);
+  assert.equal(preview.enabled,true); assert.equal(preview.configured,true);
+  await page.getByRole("button",{name:"Settings",exact:true}).click();
   for(const lang of ["zh-CN","ja-JP","en-US"]){
-    await page.locator(".lang select").selectOption(lang);
+    await page.getByLabel("Language").selectOption(lang);
     await expect(page.locator("html")).toHaveAttribute("lang",lang);
-    await expect(page.locator(".net-verdict")).toBeVisible();
+    for(const width of [600,820,1120]){
+      await page.setViewportSize({width,height:680});
+      assert.ok(await page.evaluate(()=>document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth+1));
+    }
   }
-  await page.locator(".net-history select").selectOption(fixtureId);
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(()=>document.activeElement!==document.body));
+  await page.getByRole("button",{name:"Troubleshooting",exact:true}).click();
+  await page.getByLabel("Selected report").selectOption(fixtureId);
+  await expect(page.getByLabel("Selected report")).toHaveValue(fixtureId);
   await page.getByRole("button",{name:"Review local checks"}).click();
   const advice=page.locator(".net-advice");
   await expect(advice).toContainText("K-HTTP@1#origin");
@@ -183,13 +197,29 @@ try {
   await advice.getByRole("button",{name:"Run offline simulation"}).click();
   await expect(advice.getByRole("heading",{name:"Simulated AI analysis · Model unavailable"})).toBeVisible();
   await expect(advice).toContainText("K-HTTP@1#origin");
-  await expect(page.locator(".net-verdict")).toBeVisible();
+  await expect(advice).toBeVisible();
   assert.deepEqual(requests.filter(([m])=>m==="POST").map(r=>r[2]),["/api/dashboard/v1/network-simulate"]);
   assert.ok(requests.every(([,h])=>h==="127.0.0.1"));
+  const product=page.locator(".net-product");
+  await product.getByRole("button",{name:"Preview one request"}).click();
+  await product.getByRole("checkbox").check();
+  await product.getByRole("button",{name:"Authorize and send once"}).click();
+  await expect(product).toContainText("Simulated transport",{timeout:60000});
+  await expect(product).toContainText("Validated selections");
   await browser.close(); browser=undefined;
   const ended=once(testEngine,"exit",{signal:AbortSignal.timeout(10000)});
   testEngine.stdin.end();
   assert.equal((await ended)[0],0); testEngine=undefined;
+  launch();
+  nativeAction("wait","Open report");
+  nativeAction("invoke","Troubleshooting");
+  nativeAction("invoke","Preview one request");
+  nativeAction("wait","Usage below comes from a test receipt. External requests and actual charges are zero.");
+  nativeAction("capture",path.join(evidence,"desktop-ai-analysis.png"));
+  nativeAction("invoke","Settings");
+  nativeAction("wait","Configure key");
+  nativeAction("capture",path.join(evidence,"desktop-ai-settings.png"));
+  await close();
   assert.ok(sentinel.listening);
   assert.deepEqual(await developerHistory(),before8770);
   measures.coexisting_lab_port = 8770;

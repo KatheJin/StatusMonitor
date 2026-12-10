@@ -5,7 +5,8 @@ const models = ["gpt-5.4-mini-2026-03-17", "gpt-5.4-2026-03-05"];
 const strings:Record<string,[string,string,string]> = {
   title:["用自己的 OpenAI 密钥分析","自分の OpenAI キーで分析","Analyze with your OpenAI key"],
   desktopTitle:["AI 请求预览","AI リクエストのプレビュー","AI request preview"],
-  desktopIntro:["仅在本机预览所选报告会发送的内容。桌面 Alpha 支持离线模拟，暂未提供密钥配置或发送功能。","選んだレポートから送信される内容を端末上で確認できます。デスクトップ Alpha ではオフライン模擬を利用でき、キーの登録や送信は未対応です。","Preview what this report would send. The desktop Alpha supports offline simulation. Key setup and sending are planned for a later version."],
+  desktopIntro:["先查看发送内容与费用估算，再决定是否授权一次。","送信内容と概算費用を確認してから、1回の送信を許可できます。","Review the exact payload and estimated cost before approving one request."],
+  desktopSetup:["请在设置中配置 OpenAI 密钥。","設定で OpenAI キーを登録してください。","Configure your OpenAI key in Settings."],
   intro:["可选。模型只为本次检测选择排查步骤，测量结果和本地诊断始终可用。","任意です。モデルは今回の確認手順を選びます。測定結果とローカル診断はいつでも利用できます。","Optional. The model selects checks for this run. Measurements and local guidance remain available."],
   preview:["预览单次请求","1 回分の送信内容を確認","Preview one request"],
   payload:["查看完整发送内容","送信する本文を表示","Inspect exact request body"],
@@ -100,7 +101,7 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false}:{id:strin
       <dl><dt>{t("target")}</dt><dd>{p.destination}</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd>
       <dt>{t("limits")}</dt><dd>{p.max_output_tokens} · {p.timeout_seconds} s · {p.retries}</dd></dl>
       <details><summary>{t("payload")} · {p.bytes} B</summary><pre>{data.wire}</pre><code>SHA-256 · {data.body_sha256}</code></details>
-      {!data.enabled ? !desktop && <p>{t("disabled")}</p> : !data.configured && <p>{t("setup")} <code>python -m dashboard.network_sender configure</code></p>}
+      {!data.enabled ? !desktop && <p>{t("disabled")}</p> : !data.configured && <p>{desktop?t("desktopSetup"): <>{t("setup")} <code>python -m dashboard.network_sender configure</code></>}</p>}
       {!s && data.configured && <div><label><input type="checkbox" checked={agree} disabled={busy} onChange={e=>setAgree(e.target.checked)}/> {t("consent")}</label>
         <button disabled={!agree||busy} onClick={()=>read(true)}>{t("send")}</button></div>}</>}
       {s && <article aria-live="polite"><h4>{t("outcome")} · {t(s.status)}</h4>

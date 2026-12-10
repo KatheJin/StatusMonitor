@@ -18,7 +18,7 @@ import { NetworkAssessment, assessmentWords, type Assessment } from "./NetworkAs
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
 
-const words: Record<string, [string, string, string]> = {
+export const networkWords: Record<string, [string, string, string]> = {
   modeSelect: ["选择本次检测", "今回の診断", "Choose a test"],
   consent: ["允许上述网络请求，仅本次有效", "上記の通信を今回のみ許可する", "Allow the network requests described above for this test only"],
   saveReport: ["导出报告", "レポートを書き出す", "Export report"],
@@ -303,7 +303,7 @@ export function NetworkDiagnostics({
       ? "standard"
       : "";
   const t = (key: string) =>
-    words[key]?.[languages.indexOf(lang)] ?? tr(lang, key);
+    networkWords[key]?.[languages.indexOf(lang)] ?? tr(lang, key);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;

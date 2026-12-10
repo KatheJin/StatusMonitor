@@ -16,7 +16,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-internal sealed class DesktopWindow : Form
+internal sealed partial class DesktopWindow : Form
 {
     const string Title = "Status Monitor";
     readonly string install = AppDomain.CurrentDomain.BaseDirectory;
@@ -24,6 +24,7 @@ internal sealed class DesktopWindow : Form
     readonly WebView2 browser = new WebView2();
     readonly Label status = new Label();
     readonly string[] grant;
+    readonly bool simulate;
     readonly Job engineJob = new Job();
     Process engine;
     bool closing;
@@ -36,9 +37,12 @@ internal sealed class DesktopWindow : Form
         return lang == "zh" ? zh : lang == "ja" ? ja : en;
     }
 
-    DesktopWindow(string[] reference)
+    DesktopWindow(string[] reference, bool simulateAi)
     {
+        simulate = simulateAi;
         grant = reference;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        AutoScaleMode = AutoScaleMode.Dpi;
         Text = Title;
         StartPosition = FormStartPosition.CenterScreen;
         Width = 1070; Height = 800; MinimumSize = new Size(650, 460);
@@ -85,21 +89,31 @@ internal sealed class DesktopWindow : Form
         var root = Path.Combine(local, "StatusMonitor Desktop Alpha");
         var user = WindowsIdentity.GetCurrent().User;
         EnsurePrivateDirectory(root, user);
-        string history = Path.Combine(root, "History");
-        if (EnsurePrivateDirectory(history, user))
+        SetupStore(root, "History", user, "network.db", "network.writer.lock");
+        CheckLocalDirectory(Path.Combine(root, "WebView"));
+        return root;
+    }
+
+    static FileSecurity OwnerRights(SecurityIdentifier user)
+    {
+        var owner = new FileSecurity();
+        owner.SetOwner(user);
+        owner.SetAccessRuleProtection(true, false);
+        owner.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
+        return owner;
+    }
+
+    static void SetupStore(string root, string name, SecurityIdentifier user, params string[] files)
+    {
+        string directory = Path.Combine(root, name);
+        if (EnsurePrivateDirectory(directory, user))
         {
             // Elevated runner tokens can default new file ownership to Administrators.
             // Set the creator SID at creation; never re-ACL an existing file or directory.
-            var owner = new FileSecurity();
-            owner.SetOwner(user);
-            owner.SetAccessRuleProtection(true, false);
-            owner.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, AccessControlType.Allow));
-            foreach (string file in new[] {"network.db", "network.writer.lock"})
-                using (new FileStream(Path.Combine(history, file), FileMode.CreateNew, FileSystemRights.FullControl,
-                    FileShare.None, 4096, FileOptions.None, owner)) {}
+            foreach (string file in files)
+                using (new FileStream(Path.Combine(directory, file), FileMode.CreateNew, FileSystemRights.FullControl,
+                    FileShare.None, 4096, FileOptions.None, OwnerRights(user))) {}
         }
-        CheckLocalDirectory(Path.Combine(root, "WebView"));
-        return root;
     }
 
     bool SameOrigin(string address)
@@ -114,13 +128,19 @@ internal sealed class DesktopWindow : Form
         try
         {
             string root = DataRoot();
+            try {
+                var sid = WindowsIdentity.GetCurrent().User;
+                SetupStore(root, simulate ? "Simulation" : "AI", sid, "runs.db", "invoker.writer.lock");
+                SetupStore(root, "Credentials", sid);
+            } catch (IOException) {} catch (UnauthorizedAccessException) {}
             reason = "starting_engine";
-            var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"), "-I -B -m desktop.engine");
+            var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"),
+                "-I -B -m desktop.engine" + (simulate ? " --simulate-ai" : ""));
             start.WorkingDirectory = install;
             start.UseShellExecute = false; start.CreateNoWindow = true;
             start.RedirectStandardInput = true; start.RedirectStandardOutput = true;
             start.EnvironmentVariables.Clear();
-            foreach (var name in new[] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","PSExecutionPolicyPreference"})
+            foreach (var name in new[] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","PSExecutionPolicyPreference","CI","GITHUB_ACTIONS"})
                 if (Environment.GetEnvironmentVariable(name) != null)
                     start.EnvironmentVariables[name] = Environment.GetEnvironmentVariable(name);
             start.EnvironmentVariables["LOCALAPPDATA"] = local;
@@ -166,10 +186,14 @@ internal sealed class DesktopWindow : Form
                 if (SameOrigin(e.Request.Uri)) e.Request.Headers.SetHeader("X-Status-Window", token);
                 else e.Response = env.CreateWebResourceResponse(null, 403, "Local only", "");
             };
-            core.WebMessageReceived += (s, e) => {
+            core.WebMessageReceived += async (s, e) => {
                 if (!SameOrigin(e.Source)) return;
                 string report;
                 try { report = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
+                if (report != null && report.StartsWith("native|", StringComparison.Ordinal)) {
+                    await NativeRequest(report, root, core);
+                    return;
+                }
                 if (report == null || report.Length > 131072 || !report.StartsWith("{")) return;
                 using (var dialog = new SaveFileDialog {Filter="JSON (*.json)|*.json", FileName="StatusMonitor-report.json"})
                     if (dialog.ShowDialog(this) == DialogResult.OK)
@@ -229,7 +253,9 @@ internal sealed class DesktopWindow : Form
     [STAThread] static int Main(string[] args)
     {
         string[] reference = new string[0];
-        if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();
+        bool simulate = args.Length == 1 && args[0] == "--simulate-ai";
+        if (simulate) {}
+        else if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();
         else if (args.Length == 3 && args[0] == "--reference-pair") reference = args.Skip(1).ToArray();
         else if (args.Length != 0) return 2;
         bool first;
@@ -239,7 +265,7 @@ internal sealed class DesktopWindow : Form
             if (!first) { SetForegroundWindow(FindWindow(null, Title)); return 0; }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new DesktopWindow(reference));
+            Application.Run(new DesktopWindow(reference, simulate));
             mutex.ReleaseMutex();
         }
         return 0;
