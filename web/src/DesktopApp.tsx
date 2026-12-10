@@ -537,6 +537,7 @@ export function DesktopApp() {
                 <p className="meta">
                   {date(chosenRun)} · {t(modeKey(chosenRun.profile))}
                 </p>
+                {chosenRun.evidence.comparison ? <button title={t("exportNote")} disabled={busy} onClick={() => void host("export", chosenRun.id)}><FileDown size={16}/>{t("saveReport")}</button> : <>
                 <h3>{chosenRun.assessment ? t(chosenRun.assessment.summary) : t(chosenRun.state)}</h3>
                 {dnsHint&&<p className="notice">{t(dnsHint)}</p>}
                 {chosenRun.profile.startsWith("lab") && <p>{t("offlineLimit")}</p>}
@@ -582,6 +583,7 @@ export function DesktopApp() {
                     );
                   })}
                 </details>
+                </>}
                 <details>
                   <summary>{t("technical")}</summary>
                   {chosenRun.stages
@@ -592,7 +594,7 @@ export function DesktopApp() {
                         <div className="stage-values">{stageDetails(key, chosenRun.evidence[key], t)}</div>
                       </details>
                     ))}
-                  {chosenRun.assessment && <NetworkAssessment a={chosenRun.assessment} t={t} />}
+                  {!chosenRun.evidence.comparison && chosenRun.assessment && <NetworkAssessment a={chosenRun.assessment} t={t} />}
                   <details>
                     <summary>{t("rawEvidence")}</summary>
                     <pre>{JSON.stringify(chosenRun, null, 2)}</pre>

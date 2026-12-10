@@ -211,7 +211,13 @@ def run():
     assert registered() is None and not start.exists() and not shortcut.exists()
     assert backup.is_file() and digest(sibling) == boundary
     record("Keep-data uninstall, reinstall, explicit private-data removal and 8770 isolation")
+    # Exercise an explicitly selected folder outside the account profile on this disposable runner.
+    from uuid import uuid4
+    dest = Path(os.environ["SystemDrive"] + "/") / ("StatusMonitor-" + uuid4().hex)
+    assert not dest.exists()
     batch(exe, "install", dest, "start")
+    assert (dest / "StatusMonitor.exe").is_file()
+    record("User-selected new folder on a fixed drive outside the profile")
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
         ui(child, "wait", "Not measured")
@@ -221,7 +227,7 @@ def run():
             ui(child, "wait", control)
         ui(child, "capture", evidence / "desktop-installed-settings.png")
         ui(child, "invoke", "Remote tests")
-        ui(child, "wait", "Website")
+        ui(child, "wait", "Manage nodes")
         ui(child, "capture", evidence / "desktop-installed-remote.png")
         ui(child, "invoke", "Overview")
         ui(child, "invoke", "Choose a test")

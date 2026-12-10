@@ -204,7 +204,8 @@ internal sealed class Guard : IDisposable
             var drive = new DriveInfo(Path.GetPathRoot(dir));
             if (drive.DriveType != DriveType.Fixed || drive.AvailableFreeSpace < bytes) throw new IOException("space");
         }
-        if(bytes>0) PrepareNewFolder(info);
+        if (bytes > 0) PrepareNewFolder(info);
+        else ProgramAccess(info.FullName);
     }
 
     [StructLayout(LayoutKind.Sequential)]

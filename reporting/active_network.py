@@ -5,6 +5,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 import ipaddress
 import json
+import math
 import re
 from pathlib import Path
 import statistics
@@ -153,13 +154,22 @@ def resolve_a(name):
         row = json.loads(payload)
         if not isinstance(row, dict) or row.get("outcome") not in {"resolved", "name_not_found", "resolver_failure", "resolver_timeout"}:
             raise ValueError("Invalid resolver result")
+        elapsed = row.get("elapsed_ms")
+        if type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0:
+            raise ValueError("Invalid resolver duration")
+        if row["outcome"] == "resolved":
+            if not isinstance(row.get("address"), str):
+                raise ValueError("Missing resolver address")
+            ipaddress.IPv4Address(row["address"])
+        elif "address" not in row or row["address"] is not None:
+            raise ValueError("Unexpected resolver address")
         return row
     except subprocess.TimeoutExpired as error:
         entered = (error.stdout or b"").startswith(b"lookup-started")
         return dict(outcome="unavailable", address=None, elapsed_ms=None,
                     reason="resolver_worker_deadline" if entered else "resolver_start_deadline",
                     worker_elapsed_ms=round((monotonic()-began)*1000, 1))
-    except FAILURES:
+    except (*FAILURES, OverflowError, RecursionError):
         return dict(outcome="unavailable", address=None, elapsed_ms=None, reason="resolver_execution_error")
 
 

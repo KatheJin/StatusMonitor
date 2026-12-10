@@ -1,5 +1,10 @@
 export const desktopCopy: Record<string, [string, string, string]> = {
   imports:["导入历史报告","過去のレポートを読み込む","Import historical reports"],
+  publicScope: [
+    "向已识别的私网网关发送最多 3 次回显请求，使用系统 DNS 解析 one.one.one.one 和 dns.google，再向两者各发送一次 HTTPS HEAD 请求。再次检测前需等待 60 秒并重新授权。",
+    "確認したプライベートゲートウェイに最大 3 回の Echo を送ります。OS で one.one.one.one と dns.google を名前解決し、各サイトに HTTPS HEAD を 1 回送ります。再検査は 60 秒後に改めて許可してください。",
+    "Send up to three echoes to the identified private gateway. Resolve one.one.one.one and dns.google through the OS and send one HTTPS HEAD to each. Wait 60 seconds and approve again before repeating.",
+  ],
   customWebsite:["检测指定网站","サイトを指定して検査","Test a specific website"],
   website:["网站检测","サイト検査","Website test"], paired:["双端检测","両地点の検査","Two-location test"],
   dataManagement:["数据管理","データ管理","Data management"],
@@ -94,11 +99,6 @@ export const desktopCopy: Record<string, [string, string, string]> = {
     "请等待两次检测间隔结束",
     "次の検査が可能になるまでお待ちください",
     "Waiting for the one-minute interval",
-  ],
-  used: [
-    "本次启动的公网授权已用完",
-    "今回の外部検査は実施済みです",
-    "Internet test already used this session",
   ],
   result: ["诊断结果", "検査結果", "Test result"],
   technical: ["专业证据", "詳細な観測", "Technical evidence"],

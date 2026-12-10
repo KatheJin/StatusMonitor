@@ -67,6 +67,18 @@ def test_resolver_distinguishes_negative_answer_timeout_and_absent_tool(monkeypa
     assert net.resolve_a("fixture.test.")["elapsed_ms"] == 8000
 
 
+@pytest.mark.parametrize("body", [
+    b'{"outcome":"resolved"}',
+    b'{"outcome":"resolved","address":"fixture.invalid","elapsed_ms":4}',
+    b'{"outcome":"resolver_timeout","address":null,"elapsed_ms":-1}',
+])
+def test_malformed_resolver_reply_is_an_execution_error(monkeypatch, body):
+    monkeypatch.setattr(net.subprocess, "run", lambda *a, **kw:
+                        CompletedProcess(a, 0, b"lookup-started\n" + body + b"\n"))
+    row = net.resolve_a("fixture.invalid")
+    assert (row["outcome"], row["elapsed_ms"], row["reason"]) == ("unavailable", None, "resolver_execution_error")
+
+
 def test_public_protocol_is_pinned_bounded_and_separates_resolver_timing(monkeypatch):
     calls = []
     monkeypatch.setattr(net, "destination_check", lambda address, expected:

@@ -11,7 +11,7 @@ from reporting.observer_gateway import LOCAL, OBSERVER, website
 from reporting.proxy_paths import probe
 from reporting.remote_observer import target_digest
 
-FAILURES = (ValueError, TypeError, KeyError, OSError, sqlite3.Error, subprocess.SubprocessError, AttributeError)
+FAILURES = (ValueError, TypeError, KeyError, OSError, sqlite3.Error, subprocess.SubprocessError, AttributeError, OverflowError, RecursionError)
 
 
 def nodes(db):

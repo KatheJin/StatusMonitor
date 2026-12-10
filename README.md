@@ -28,7 +28,7 @@ Reports stay in your Windows account. Exporting or backing up can copy local add
 | --- | --- |
 | WinForms, WebView2, React, loopback FastAPI and SQLite | [Component map](docs/handover.md) · [Desktop architecture and local data](docs/windows-desktop.md) |
 | Deterministic assessments, runbooks, optional AI and independent reference | [Diagnostic evidence and comparisons](docs/active-network-diagnostics.md) · [Model approval and receipts](docs/network-product-ai.md) · [Controlled ablation results](docs/diagnostic-ablation-study.md) |
-| Release and maintenance | [Candidate audit and operator gates](docs/release-candidate.md) · [Roadmap](docs/development-plan.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md) |
+| Release and maintenance | [0.3.2 qualification and operator gates](docs/desktop-032.md) · [0.3.1 release audit](docs/release-candidate.md) · [Roadmap](docs/development-plan.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md) |
 | Separate monitoring installation and frozen ML research | [Operator commands](docs/windows-runtime.md) · [Controlled study and limitations](docs/ml-controlled-study.md) |
 
 The remaining sections describe the separate developer and operator services.

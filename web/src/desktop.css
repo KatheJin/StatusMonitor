@@ -481,3 +481,5 @@ pre {
 .state[data-kind=incomplete],.state[data-kind=interrupted] {color:var(--warning);background:#fff2dc}
 .notice[role=alert] {color:var(--bad)}
 @media (forced-colors:active){button:focus-visible,summary:focus-visible{outline:2px solid Highlight}.shell nav button[aria-current]{border:2px solid Highlight}}
+
+.phase-list meter { display: block; width: 100%; height: .45rem; margin-top: .2rem; accent-color: var(--brand, #4656C5); }
