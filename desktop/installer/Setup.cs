@@ -67,6 +67,7 @@ internal class Setup : Form
         browse.Click+=(s,e)=>{using(var d=new FolderBrowserDialog()) if(d.ShowDialog(this)==DialogResult.OK) folder.Text=d.SelectedPath;};
         if (Bundle && Guard.Registered("ProductCode") != null)
             option.Checked = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Status Monitor.lnk"));
+        option.FlatStyle=FlatStyle.System;
         option.AutoSize=true; panel.Controls.Add(option,0,3); panel.SetColumnSpan(option,2);
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
         foreach(var button in new[]{execute,backup,restore}) {button.AutoSize=true; actions.Controls.Add(button);}

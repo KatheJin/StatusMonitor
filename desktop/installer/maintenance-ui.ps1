@@ -12,6 +12,11 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public class MaintenanceDialog {
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll")] public static extern IntPtr GetLastActivePopup(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr dialog,int id);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd,uint command);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr w,IntPtr l);
 }
 '@
@@ -30,14 +35,33 @@ do {
 if (!$window) { throw 'Registered maintenance window unavailable' }
 $owner = Get-Process -Id $window.Current.ProcessId
 $purge = Find-Name $window 'Also delete private desktop data' $scope::Descendants
-if ($purge.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'Off') { throw 'Deletion must be opt-in' }
+if (!$purge) { throw 'Private data checkbox unavailable' }
+$check = [IntPtr]$purge.Current.NativeWindowHandle
+if ($check -eq [IntPtr]::Zero -or ![MaintenanceDialog]::IsWindowEnabled($check)) { throw 'Expected a native enabled checkbox' }
+# BM_GETCHECK measures the system checkbox. Exercise both positions before uninstalling at its default.
+foreach ($expectedState in @(0,1,0)) {
+    $state = [MaintenanceDialog]::SendMessage($check,0xF0,[IntPtr]::Zero,[IntPtr]::Zero).ToInt32()
+    if ($state -ne $expectedState) { throw "Unexpected private-data choice: expected $expectedState, observed $state" }
+    if ($expectedState -eq 1 -or !$toggled) {
+        [void][MaintenanceDialog]::SendMessage($check,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)
+        $toggled = $true
+    }
+}
 $button = Find-Name $window ('Uninstall' + [char]0x2026) $scope::Descendants
 if (!$button -or ![MaintenanceDialog]::PostMessage([IntPtr]$button.Current.NativeWindowHandle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Uninstall unavailable' }
+# The Yes/No confirmation is a separate owned native dialog. IDYES and IDNO
+# are stable across the three Windows UI languages.
+$rootHandle = [IntPtr]$window.Current.NativeWindowHandle
+$yes = [IntPtr]::Zero
 do {
-    $yes = Find-Name $window 'Yes' $scope::Descendants
-    if ($yes) { break }
+    $dialog = [MaintenanceDialog]::GetLastActivePopup($rootHandle)
+    if ($dialog -ne $rootHandle -and [MaintenanceDialog]::GetWindow($dialog,4) -eq $rootHandle) {
+        $yes = [MaintenanceDialog]::GetDlgItem($dialog,6)
+        $no = [MaintenanceDialog]::GetDlgItem($dialog,7)
+        if ($yes -ne [IntPtr]::Zero -and $no -ne [IntPtr]::Zero) { break }
+    }
     Start-Sleep -Milliseconds 200
 } while ([DateTime]::UtcNow -lt $deadline)
-if (!$yes) { throw 'Explicit keep-data confirmation unavailable' }
-$yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+if ($yes -eq [IntPtr]::Zero -or $no -eq [IntPtr]::Zero) { throw 'Explicit keep-data confirmation unavailable' }
+if (![MaintenanceDialog]::PostMessage($yes,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Could not confirm keep-data uninstall' }
 if (!$owner.WaitForExit(90000) -or $owner.ExitCode) { throw 'Registered uninstall did not complete' }
