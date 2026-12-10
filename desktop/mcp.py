@@ -1,5 +1,6 @@
 """Packaged stdio client entry. Fixed desktop archive; grant changes apply on each call."""
 import asyncio
+import sqlite3
 from contextlib import closing
 import sys
 
@@ -15,7 +16,7 @@ def main():
             db.execute("PRAGMA trusted_schema=OFF")
             if not db.execute("SELECT 1 FROM desktop_shares LIMIT 1").fetchone():
                 return 2
-    except (ValueError, OSError, __import__("sqlite3").Error):
+    except (ValueError, OSError, sqlite3.Error):
         return 2
     from dashboard.network_mcp import serve
     asyncio.run(serve(reader))

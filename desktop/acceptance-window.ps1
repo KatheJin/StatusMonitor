@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -13,6 +13,20 @@ while ($app.MainWindowHandle -eq 0 -and [datetime]::UtcNow -lt $deadline) {
 }
 $handle = $app.MainWindowHandle
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+if ($Action -in 'narrow','restore') {
+    $window = $root.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+    if ($Action -eq 'narrow') { $window.Resize(680,590) }
+    else { $window.Resize(1070,800) }
+    exit 0
+}
+if ($Action -eq 'share-first') {
+    $type = New-Object System.Windows.Automation.PropertyCondition (
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::CheckBox)
+    $box = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$type)
+    if (!$box) { throw 'No shareable report' }
+    $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    exit 0
+}
 if ($Action -eq 'capture') {
     Add-Type @'
 using System;
@@ -51,6 +65,12 @@ do {
     if ($element -and $element.Current.IsEnabled) {
         if ($Action -eq 'invoke') {
             $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        }
+        if ($Action -eq 'focus') {
+            $pattern = $null
+            if ($element.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern,[ref]$pattern)) {
+                $pattern.ScrollIntoView()
+            }
         }
         exit 0
     }

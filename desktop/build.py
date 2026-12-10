@@ -59,6 +59,18 @@ def build(output):
         # Install wheels at build time. The embedded runtime never invokes pip or user site packages.
         subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps", "--no-compile",
                         "--target", runtime / "site", "-r", ROOT / "desktop/requirements-win64.txt"], check=True)
+        # The pinned SDK uses these Windows bindings for stdio and child ownership.
+        # Stage the needed files without registering COM or executing pywin32's .pth hooks.
+        subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps", "--no-compile",
+                        "--target", scratch/"win-bindings", "pywin32==312"], check=True)
+        bindings = scratch/"win-bindings"
+        for name in ("win32api.pyd","win32job.pyd","_win32sysloader.pyd","pywintypes314.dll","pywintypes.py","win32con.py"):
+            matches = list(bindings.rglob(name))
+            if len(matches) != 1:
+                raise ValueError("Missing or ambiguous Windows stdio dependency: " + name)
+            shutil.copyfile(matches[0], runtime/name)
+        dist_info = next(bindings.glob("pywin32-*.dist-info"))
+        shutil.copytree(dist_info, runtime/"site"/dist_info.name)
         sdk = scratch / "webview.nupkg"
         fetch(f"https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/{WEBVIEW}/microsoft.web.webview2.{WEBVIEW}.nupkg", sdk)
         sdk_hash = digest(sdk)

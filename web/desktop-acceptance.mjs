@@ -35,7 +35,7 @@ for (const k of ["SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","LOCALAPPDATA"
 clean.PATH = path.join(process.env.SystemRoot,"System32");
 const measures = {};
 const historyFile = path.join(base,"History","network.db");
-let child, browser, page, development, testEngine;
+let child, browser, page, development, testEngine, mcpClient;
 async function developerHistory() {
   const res = await fetch("http://127.0.0.1:8770/api/dashboard/v1/network-history",
     {headers:{"X-Dashboard-Client":"dashboard-v1"},signal:AbortSignal.timeout(2000)});
@@ -48,6 +48,25 @@ function nativeAction(action, value) {
     path.resolve("desktop/acceptance-window.ps1"),String(child.pid),action,value],
     {encoding:"utf8",windowsHide:true,timeout:115000});
   if (p.status !== 0) throw Error("Native window " + action + " failed: " + (p.stderr || p.error || p.status));
+}
+async function credential(operation, button) {
+  const invoke=spawn(ps,["-NoProfile","-NonInteractive","-STA","-File",path.resolve("desktop/acceptance-window.ps1"),String(child.pid),"invoke",button],
+    {stdio:"inherit",windowsHide:true});
+  const completed=once(invoke,"exit",{signal:AbortSignal.timeout(40000)});
+  const dialog=spawnSync(ps,["-NoProfile","-NonInteractive","-STA","-File",path.resolve("desktop/acceptance-key.ps1"),String(child.pid),operation],
+    {encoding:"utf8",windowsHide:true,timeout:30000});
+  assert.equal(dialog.status,0,dialog.stderr);
+  assert.equal((await completed)[0],0);
+  nativeAction("wait",operation==="forget"?"Configure key":"Replace key");
+  const keyFile=path.join(base,"Credentials","openai.dpapi");
+  if(operation==="forget") await assert.rejects(fs.access(keyFile),{code:"ENOENT"});
+  else {
+    assert.ok(!(await fs.readFile(keyFile)).includes(Buffer.from("desktop-test-fixture")));
+    const check=spawnSync(path.join(path.dirname(exe),"runtime","python.exe"),["-I","-B","-c",
+      "from desktop.features import root;from dashboard.network_key import load;import sys;assert load(root()/'Credentials')=='desktop-test-fixture-'+sys.argv[1]",operation],
+      {env:clean,windowsHide:true,timeout:30000});
+    assert.equal(check.status,0);
+  }
 }
 function launch() {
   child = spawn(exe, ["--simulate-ai"], {cwd:path.dirname(exe),env:clean,stdio:["ignore","ignore","inherit"]});
@@ -215,10 +234,35 @@ try {
   nativeAction("invoke","Troubleshooting");
   nativeAction("invoke","Preview one request");
   nativeAction("wait","Usage below comes from a test receipt. External requests and actual charges are zero.");
+  nativeAction("focus","Usage below comes from a test receipt. External requests and actual charges are zero.");
   nativeAction("capture",path.join(evidence,"desktop-ai-analysis.png"));
   nativeAction("invoke","Settings");
   nativeAction("wait","Configure key");
   nativeAction("capture",path.join(evidence,"desktop-ai-settings.png"));
+  await credential("save","Configure key");
+  await credential("replace","Replace key");
+  await credential("forget","Remove key");
+  nativeAction("share-first","");
+  nativeAction("invoke","Save sharing scope");
+  nativeAction("wait","Stop sharing");
+  const interpreter=path.join(path.dirname(exe),"runtime","python.exe");
+  mcpClient=spawn(interpreter,["-I","-B",path.resolve("desktop/acceptance-mcp.py")],
+    {env:{...clean,GITHUB_ACTIONS:"true"},windowsHide:true,stdio:["pipe","pipe","inherit"]});
+  const channel=createInterface({input:mcpClient.stdout})[Symbol.asyncIterator]();
+  const exited=once(mcpClient,"exit",{signal:AbortSignal.timeout(50000)});
+  assert.equal((await channel.next()).value,"SHARED");
+  nativeAction("invoke","Stop sharing");
+  await expect.poll(()=>{
+    const reader=new DatabaseSync(historyFile,{readOnly:true});
+    try{return reader.prepare("SELECT count(*) AS n FROM desktop_shares").get().n;}finally{reader.close();}
+  }).toBe(0);
+  mcpClient.stdin.end("revoked\n");
+  assert.equal((await channel.next()).value,"REVOKED");
+  assert.equal((await exited)[0],0);mcpClient=undefined;
+  const off=spawnSync(interpreter,["-I","-B","-m","desktop.mcp"],{env:clean,windowsHide:true,timeout:10000});
+  assert.equal(off.status,2);
+  nativeAction("narrow","");nativeAction("invoke","Overview");nativeAction("capture",path.join(evidence,"desktop-compact.png"));
+  nativeAction("restore","");
   await close();
   assert.ok(sentinel.listening);
   assert.deepEqual(await developerHistory(),before8770);
@@ -229,6 +273,7 @@ try {
   if(child && child.exitCode===null) child.kill();
   if(development && development.exitCode===null) development.kill();
   sentinel.close();
+  if(mcpClient && mcpClient.exitCode===null) mcpClient.kill();
   if(testEngine && testEngine.exitCode===null) testEngine.kill();
   if(browser?.isConnected()) await browser.close();
 }
