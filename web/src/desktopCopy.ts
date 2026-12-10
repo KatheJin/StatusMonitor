@@ -1,4 +1,6 @@
 export const desktopCopy: Record<string, [string, string, string]> = {
+  notMeasured: ["尚未检测", "未測定", "Not measured"],
+  idle: ["当前无检测任务", "検査は待機中", "No test running"],
   overview: ["概览", "概要", "Overview"],
   diagnostics: ["网络检测", "ネットワーク検査", "Diagnostics"],
   historyPage: ["检测历史", "検査履歴", "History"],

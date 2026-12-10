@@ -3,7 +3,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   ChevronRight,
-  Clock3,
   Database,
   FileDown,
   Globe2,
@@ -12,13 +11,10 @@ import {
   LayoutDashboard,
   ListChecks,
   Monitor,
-  Network,
-  Radio,
   ScanLine,
   Settings2,
   Share2,
   ShieldCheck,
-  Workflow,
 } from "lucide-react";
 import { languages, tr, type Lang } from "./i18n";
 import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
@@ -188,6 +184,7 @@ export function DesktopApp() {
   function go(p: Page) {
     viewSaved(false);
     notify("");
+    if (p === "overview") select("");
     show(p);
   }
   function open(row: Row, p: Page) {
@@ -252,26 +249,29 @@ export function DesktopApp() {
   }
   function table(items: Row[]) {
     return items.length ? (
-      <div className="record-table">
-        <div className="record labels">
-          <span>{t("date")}</span>
-          <span>{t("mode")}</span>
-          <span>{t("state")}</span>
-        </div>
-        {items.map((row) => (
-          <button
-            className="record"
-            key={row.id}
-            aria-label={t("report") + " · " + date(row) + " · " + t(modeKey(row.profile))}
-            onClick={() => open(row, "diagnostics")}
-          >
-            <span>
-              <Clock3 size={15} />
-              {date(row)}
-            </span>
-            <span>{t(modeKey(row.profile))}</span>
-            <span className="state">
-              <span>
+      <table className="record-table">
+        <thead>
+          <tr>
+            <th>{t("date")}</th>
+            <th>{t("mode")}</th>
+            <th>{t("state")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((row) => (
+            <tr key={row.id}>
+              <td>
+                <button
+                  className="record"
+                  onClick={() => open(row, "diagnostics")}
+                  aria-label={t("report") + " · " + date(row) + " · " + t(modeKey(row.profile))}
+                >
+                  {date(row)}
+                  <ChevronRight size={13} />
+                </button>
+              </td>
+              <td>{t(modeKey(row.profile))}</td>
+              <td>
                 {t(row.state)}
                 {row.outcome && (
                   <small className="record-outcome">
@@ -280,12 +280,11 @@ export function DesktopApp() {
                     )}
                   </small>
                 )}
-              </span>
-              <ChevronRight size={15} />
-            </span>
-          </button>
-        ))}
-      </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     ) : (
       <div className="empty">
         <HistoryIcon />
@@ -328,10 +327,12 @@ export function DesktopApp() {
             <h1>{t(page)}</h1>
             <p>{t(intro[page])}</p>
           </div>
-          <span className="storage">
-            <Database size={15} />
-            {t("onDevice")}
-          </span>
+          {page === "overview" && (
+            <button className="primary" onClick={() => go("diagnostics")}>
+              <ScanLine size={15} />
+              {t("choose")}
+            </button>
+          )}
         </header>
         {failure && (
           <p role="alert">
@@ -345,48 +346,51 @@ export function DesktopApp() {
         )}
         {page === "overview" && (
           <>
-            <section className="hero">
-              <div>
-                <div className="hero-icon">
-                  <Radio />
-                </div>
-                <h2>{t(latest ? "lastTitle" : "firstTitle")}</h2>
-                <p>
-                  {latest
-                    ? date(latest) + " · " + t(modeKey(latest.profile)) + " · " + t(latest.state)
-                    : t("firstText")}
-                </p>
-                <button
-                  className="primary"
-                  onClick={() => (latest ? open(latest, "diagnostics") : go("diagnostics"))}
-                >
-                  {t(latest ? "report" : "choose")}
-                  <ArrowRight size={16} />
-                </button>
+            <section className="observation panel">
+              <div className="section-title">
+                <h2>{t("lastTitle")}</h2>
+                {latest && (
+                  <button onClick={() => open(latest, "diagnostics")}>
+                    {t("report")}
+                    <ChevronRight size={14} />
+                  </button>
+                )}
               </div>
-              <div aria-hidden="true" className="path-art">
-                <div />
-                <div />
-                <div />
-                <Network size={60} strokeWidth={1.3} />
-              </div>
+              <p className="meta">
+                {latest
+                  ? date(latest) + " · " + t(modeKey(latest.profile)) + " · " + t(latest.state)
+                  : t(h ? "notMeasured" : "working")}
+              </p>
+              <dl className="readings">
+                {(latest?.profile.includes("/") && chosenRun?.id === latest.id
+                  ? chosenRun.stages.filter((key) => !["environment", "summary"].includes(key))
+                  : ["target", "control", "icmp"]
+                ).map((key) => {
+                  const sample = chosenRun?.id === latest?.id ? chosenRun?.evidence[key] : undefined;
+                  return (
+                    <div key={key}>
+                      <dt>{t(key)}</dt>
+                      <dd>
+                        {sample
+                          ? stageReading(key, sample, t)
+                          : t(
+                              failure
+                                ? "missing"
+                                : !h || (latest && !chosenRun)
+                                  ? "working"
+                                  : latest
+                                    ? "missing"
+                                    : "notMeasured",
+                            )}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              {latest?.profile.startsWith("lab") || !latest ? (
+                <p className="scope-note">{t("offlineLimit")}</p>
+              ) : null}
             </section>
-            <div className="metrics">
-              {[
-                [Database, "records", h?.items.length],
-                [Workflow, "lastMode", latest ? t(modeKey(latest.profile)) : "—"],
-                [Share2, "sharing", h?.shared.length],
-              ].map(([Icon, label, value]) => {
-                const Glyph = Icon as typeof Database;
-                return (
-                  <div key={String(label)}>
-                    <Glyph size={18} />
-                    <span>{t(String(label))}</span>
-                    <strong>{String(value ?? "—")}</strong>
-                  </div>
-                );
-              })}
-            </div>
             <section className="panel">
               <div className="section-title">
                 <h2>{t("recent")}</h2>
@@ -720,6 +724,14 @@ export function DesktopApp() {
           </>
         )}
       </main>
+      <footer className="status-line">
+        <span>
+          <Database size={13} />
+          {t("onDevice")}
+        </span>
+        <span>{t(failure ? "failed" : active ? "running" : "idle")}</span>
+        <span>{lang}</span>
+      </footer>
     </div>
   );
 }
