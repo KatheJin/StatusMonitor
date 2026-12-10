@@ -112,14 +112,19 @@ export function DesktopApp() {
         : mode === "proxy"
           ? "proxy:" + scheme + "://127.0.0.1:" + port
           : mode;
-  const external = ["internet-once", "vpn-once", "proxy"].includes(mode),
-    wait = !!h && h.available_after * 1000 > Date.now();
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (!h || h.available_after * 1000 <= Date.now()) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [h?.available_after]);
+  const secondsLeft = Math.max(0, Math.ceil((h?.available_after ?? 0) - clock / 1000));
+  const wait = secondsLeft > 0;
   const canStart =
     h &&
     !busy &&
     !active &&
     !wait &&
-    !(external && h.desktop_public_used) &&
     (mode === "lab" || allowed) &&
     (mode !== "vpn-once" || adapters.some((a) => a.up && String(a.index) === index)) &&
     (mode !== "proxy" || (/^[1-9][0-9]{0,4}$/.test(port) && +port <= 65535));
@@ -502,15 +507,7 @@ export function DesktopApp() {
                 )}
                 <button className="primary" disabled={!canStart} onClick={() => void start()}>
                   <ScanLine size={16} />
-                  {t(
-                    active
-                      ? "running"
-                      : external && h?.desktop_public_used
-                        ? "used"
-                        : wait
-                          ? "cooldown"
-                          : "start",
-                  )}
+                  {active ? t("running") : wait ? t("cooldown") + " · " + secondsLeft + " s" : t("start")}
                 </button>
               </section>
             )}

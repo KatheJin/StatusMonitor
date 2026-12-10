@@ -1,0 +1,27 @@
+# Desktop 0.3.2 qualification
+
+Baseline: 0.3.1, PR #56, 655f819c0ec37e0d7a0ce48148805a7af4d083de. The operator confirmed a clean local main, history persistence and JSON export. The private 04:46 report remains with its owner. Their observations were three gateway replies, median 1 ms, zero loss, two resolver deadlines roughly four seconds apart and no completed TCP, TLS or HTTP attempt. Total duration was about 25.4 s. The underlying resolver failure is unknown.
+
+## Design specification
+
+Use a flat, original continuous S with two endpoint nodes, white on an indigo tile. Generate native multi-resolution ICO and PNG from one geometry. Use the same artwork in the shell, setup, maintenance, shortcuts and README. Keep the 16 px silhouette legible without text, gradients or shadows.
+
+| Role | Value or behavior |
+| --- | --- |
+| Canvas / navigation / surface | #F7F8FB / #EDEFF5 / #FFFFFF |
+| Brand / ink / secondary ink | #4656C5 / #202432 / #51576A |
+| Divider / selected surface | #D5D9E5 / #E1E4FA |
+| Success / warning / failure | #166544 / #8D5100 / #AB3141 on pale status surfaces; accompany color with text or an icon |
+| Type | Segoe UI Variable or Segoe UI, with OS CJK fallbacks; sentence case, tabular numbers for measurements |
+| Structure | Light navigation rail, clear page heading and single primary action. A compact result strip shows measured latency, loss and response time with units. Unmeasured values use a dash and explicit label. Keep detailed stages and imported evidence expandable. |
+| Interaction | Visible 2 px indigo keyboard focus, readable disabled text, system high-contrast overrides. Controls wrap at compact widths. Keep native pickers and confirmations; apply shared palette and icon to app-owned dialogs and setup. |
+
+## Checkpoints
+
+1. Resolver deadline versus execution failure, scoped repeat authorization and visible cooldown.
+2. Owner-managed node transport, endpoint restrictions, paired receipt verification and durable history. Exercise local fixtures and mocked cloud dispatch only.
+3. Desktop comparison, language, scoped targets and settings maintenance entry points.
+4. Apply the visual system to the native and web surfaces, installer and icons. Verify using the installed package.
+5. Build 0.3.2, test upgrade, rollback, repair and removal, verify checksums, save actual screenshots and review the exact merge. Publication and real cross-network trials require separate authorization.
+
+The resolver previously gave process startup and the OS lookup a single four-second budget. The new helper starts an eight-second lookup deadline after interpreter startup. The independent twelve-second process watchdog reports startup, execution or worker errors separately. These bounds and the sanitized operator observation do not establish the cause on the operator's machine. Desktop users can authorize another check after the shared sixty-second cooldown; the development service retains its existing one-shot policy. Local focused suites recorded 35 passes and two sandbox private-ACL failures; the hosted suite covers these cases.

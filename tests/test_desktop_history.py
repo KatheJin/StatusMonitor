@@ -26,16 +26,17 @@ def test_version_retention_restart_and_consent(tmp_path):
                 db.execute("INSERT INTO runs VALUES (?,?,?,'2000-01-01',0,'completed','{}')",
                            (f"{i:032x}", "lab", "synthetic"))
         key = runs.start("internet-once")
-        runs.pool.shutdown()
-        assert runs.history()["desktop_public_used"] is True
+        runs.pool.submit(lambda: None).result()
+        with pytest.raises(Busy):
+            runs.start("internet-once")
         assert len(runs.history()["items"]) == 20
         with runs.db() as db:
             row = db.execute("SELECT profile,state,evidence FROM runs WHERE id=?", (key,)).fetchone()
             assert (row["profile"], row["state"]) == ("internet-once", "completed")
             assert '"fixture": "internet-once"' in row["evidence"]
             db.execute("UPDATE runs SET epoch=0 WHERE id=?", (key,))
-        with pytest.raises(Busy):
-            runs.start("internet-once")
+        key = runs.start("internet-once")
+        runs.pool.submit(lambda: None).result()
         with runs.db() as db:
             db.execute("UPDATE runs SET state='running' WHERE id=?", (key,))
         backup = tmp_path / "backup.db"

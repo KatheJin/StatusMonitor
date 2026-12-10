@@ -142,15 +142,25 @@ def connection_details():
 
 def resolve_a(name):
     """Bound libc/Windows resolver latency without leaving work in an unkillable thread."""
+    began = monotonic()
     try:
         child = Path(__file__).with_name("network_resolver.py")
         raw = subprocess.run([sys.executable, "-I", "-S", str(child), name], env=child_env(),
-                             capture_output=True, timeout=4, check=True)
-        return json.loads(raw.stdout)
-    except subprocess.TimeoutExpired:
-        return dict(outcome="resolver_timeout", address=None, elapsed_ms=None)
+                             capture_output=True, timeout=12, check=True)
+        marker, payload = raw.stdout.splitlines()
+        if marker != b"lookup-started":
+            raise ValueError("Invalid resolver response")
+        row = json.loads(payload)
+        if not isinstance(row, dict) or row.get("outcome") not in {"resolved", "name_not_found", "resolver_failure", "resolver_timeout"}:
+            raise ValueError("Invalid resolver result")
+        return row
+    except subprocess.TimeoutExpired as error:
+        entered = (error.stdout or b"").startswith(b"lookup-started")
+        return dict(outcome="unavailable", address=None, elapsed_ms=None,
+                    reason="resolver_worker_deadline" if entered else "resolver_start_deadline",
+                    worker_elapsed_ms=round((monotonic()-began)*1000, 1))
     except FAILURES:
-        return dict(outcome="unavailable", address=None, elapsed_ms=None)
+        return dict(outcome="unavailable", address=None, elapsed_ms=None, reason="resolver_execution_error")
 
 
 def usable_public(address):
@@ -288,6 +298,9 @@ def perform(profile, publish, *, vpn_index=None):
         dns_rows = {}
         for name, answer in resolved.items():
             dns_rows[name] = {field: answer[field] for field in ("outcome", "elapsed_ms", "observed_utc")}
+            for field in ("reason", "worker_elapsed_ms"):
+                if field in answer:
+                    dns_rows[name][field] = answer[field]
             if not local_targets and answer["outcome"] == "resolved" and usable_public(answer["address"]):
                 dns_rows[name]["resolved_ipv4"] = answer["address"]
         emit("dns", {"scope": "os_resolver", "targets": dns_rows})

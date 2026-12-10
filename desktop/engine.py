@@ -48,8 +48,6 @@ class DesktopPolicy:
 class DesktopRuns(Runs):
     def __init__(self, path):
         super().__init__(path, "lab", perform, DesktopPolicy())
-        self.public_used = False
-        self.approval_lock = threading.Lock()
 
     def setup(self):
         if self.path.exists() and self.path.stat().st_size > CAPACITY:
@@ -84,16 +82,8 @@ class DesktopRuns(Runs):
     def start(self, path="lab"):
         if shutil.disk_usage(self.path.parent).free < CAPACITY:
             raise OSError("Insufficient space")
-        with self.approval_lock:
-            policy, choice, index = path_choice(path)
-            external = policy.profile in {"internet-once", "path-once", "vpn-once"}
-            if external and self.public_used:
-                from dashboard.network_runs import Busy
-                raise Busy()
-            key = super().start(choice, policy=policy, vpn_index=index)
-            if external:
-                self.public_used = True
-            return key
+        policy, choice, index = path_choice(path)
+        return super().start(choice, policy=policy, vpn_index=index)
 
     @contextmanager
     def read_db(self):
@@ -120,7 +110,7 @@ class DesktopRuns(Runs):
                 row["outcome"] = codes.get(row["id"])
             shared = [r[0] for r in db.execute("SELECT id FROM desktop_shares INNER JOIN runs USING(id) LIMIT 8")]
             lang = db.execute("SELECT value FROM desktop_preferences WHERE name='language'").fetchone()
-        return view | {"desktop_public_used": self.public_used, "shared": shared, "language": lang[0] if lang else None}
+        return view | {"shared": shared, "language": lang[0] if lang else None}
 
 
 @contextmanager

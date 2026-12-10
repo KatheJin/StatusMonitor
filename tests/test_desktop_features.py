@@ -35,7 +35,7 @@ def test_desktop_passes_only_approved_path_to_worker(tmp_path, mode, expected, a
             assert runs.history()["items"][0]["profile"] == expected
             with pytest.raises(Busy):
                 runs.start("internet-once")
-        assert runs.history()["desktop_public_used"]
+        assert not runs.history()["spent"]
     finally:
         runs.pool.shutdown()
 
@@ -59,7 +59,7 @@ def test_desktop_loopback_proxy_mode_measures_each_selected_path(tmp_path, monke
         assert (sample["zone"], sample["status"]) == ("loopback", 200)
         if kind != "system":
             assert sample["proxy_peer"] and sample["dns"]["outcome"] == "delegated"
-    assert not runs.history()["desktop_public_used"]
+    assert not runs.history()["spent"]
 
 
 def test_evicted_report_no_longer_authorizes_mcp(tmp_path):

@@ -14,7 +14,6 @@ export type History = {
   shared: string[];
   language: Lang | null;
   available_after: number;
-  desktop_public_used: boolean;
 };
 export type NativeResult = {
   error?: string;

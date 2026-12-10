@@ -60,7 +60,11 @@ def test_resolver_distinguishes_negative_answer_timeout_and_absent_tool(monkeypa
     def timeout(*a, **kw):
         raise TimeoutExpired("fixture", 4)
     monkeypatch.setattr(net.subprocess, "run", timeout)
-    assert net.resolve_a("fixture.test.")["outcome"] == "resolver_timeout"
+    assert net.resolve_a("fixture.test.")["reason"] == "resolver_start_deadline"
+    def reply(*args, **kw):
+        return CompletedProcess(args, 0, b'lookup-started\n{"outcome":"resolver_timeout","address":null,"elapsed_ms":8000}\n')
+    monkeypatch.setattr(net.subprocess, "run", reply)
+    assert net.resolve_a("fixture.test.")["elapsed_ms"] == 8000
 
 
 def test_public_protocol_is_pinned_bounded_and_separates_resolver_timing(monkeypatch):
