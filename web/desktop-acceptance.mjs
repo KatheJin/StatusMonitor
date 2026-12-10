@@ -177,7 +177,8 @@ try {
   nativeAction("wait","Open report");
   measures.reopen_ms=Math.round(clock()-reopen);
   await close(true);
-  launch();
+  // Initialize the separate simulation journal through the same native private-store setup.
+  launch(true);
   nativeAction("wait","Open report");
   await close();
   // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
