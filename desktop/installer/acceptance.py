@@ -74,10 +74,10 @@ def run():
     assert previous and not sql(ai, "SELECT ticket FROM runs")
     sibling = temp / "coexist-8770/network.db"
     boundary = digest(sibling)
-    # An unassigned SID exercises a non-owner write grant only on a new disposable folder.
+    # The built-in Guests group is resolvable on the runner. Grant only on this empty test folder.
     shared_folder = dest.with_name("StatusMonitor RC shared test")
     shared_folder.mkdir(parents=True, exist_ok=False)
-    subprocess.run(["icacls", shared_folder, "/grant", "*S-1-5-21-1000000001-1000000002-1000000003-1011:(OI)(CI)M"],
+    subprocess.run(["icacls", shared_folder, "/grant", "*S-1-5-32-546:(OI)(CI)M"],
                    check=True, stdout=subprocess.DEVNULL)
     batch(exe, "install", shared_folder, "start", expected=31)
     assert not any(shared_folder.iterdir()) and registered() is None

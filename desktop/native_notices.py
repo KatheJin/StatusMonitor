@@ -12,6 +12,15 @@ from urllib.parse import quote
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
+# Match the source reviewed alongside the locked Windows wheels.
+SOURCE_HASHES = {
+    ("cryptography", "51.0.1"): "1f763c5bcb70bd3edcf94ba085ea576de3e1f8ca77703b7c06838a67762d7483",
+    ("pydantic-core", "2.46.5"): "10416c15b8839ecc4ef4d0885da76da6fd0f67333a0eb8aff6d93c4b8f2910fc",
+    ("rpds-py", "2026.9.1"): "4793ef7f78268b124b73fa933440f01d258bbae01de9fa53e9080c9ab0425a12",
+}
+OPENSSL_NOTICE_HASH = "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+
+
 def read(url, sha256=None):
     with urlopen(url, timeout=60) as response:
         data = response.read(96 * 1024 * 1024 + 1)
@@ -81,7 +90,9 @@ def collect(destination, versions, openssl_versions):
         for name, version in sorted(versions.items()):
             index = json.loads(read(f"https://pypi.org/pypi/{name}/{version}/json"))
             source, = (file for file in index["urls"] if file["packagetype"] == "sdist")
-            checksum = source["digests"]["sha256"]
+            checksum = SOURCE_HASHES[(name.lower().replace("_", "-"), version)]
+            if source["digests"]["sha256"] != checksum:
+                raise ValueError("Native source differs from reviewed version")
             sources.append(dict(name=name, version=version, source=source["url"], sha256=checksum))
             with tarfile.open(fileobj=BytesIO(read(source["url"], checksum)), mode="r:gz") as archive:
                 locks = [m for m in archive if PurePosixPath(m.name).name == "Cargo.lock" and m.isfile()]
@@ -105,7 +116,7 @@ def collect(destination, versions, openssl_versions):
             if not re.fullmatch(r"[34]\.\d+\.\d+", version):
                 raise ValueError("Review OpenSSL version " + version)
             url = f"https://raw.githubusercontent.com/openssl/openssl/openssl-{version}/LICENSE.txt"
-            data = read(url)
+            data = read(url, OPENSSL_NOTICE_HASH)
             output.writestr(f"openssl-{version}/LICENSE.txt", data)
             sources.append(dict(name="OpenSSL", version=version, source=url, notice_sha256=hashlib.sha256(data).hexdigest()))
         index = dict(scope="Upstream native source locks, including build, optional and test dependencies. "

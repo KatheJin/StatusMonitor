@@ -16,6 +16,8 @@ The MIT license in LICENSE covers the project's own code, original application m
 
 The release's Third-Party-Notices.zip collects the full texts, wheel and frontend inventories and CPython notices for offline reading. The per-file SHA256SUMS.txt inside the portable folder enumerates the shipped code, binaries and assets. The separate sums beside the downloads identify the release files. Preserve notices supplied within packages, including any NOTICE and additional license files for bundled components.
 
+The reviewed 0.3.1 source locks cover 150 Rust crate versions. Their license alternatives permit use under MIT or Apache-2.0 where GPL or LGPL is also offered. Preserve Unicode conditions where they occur alongside another license, the LLVM exception where specified, and upstream copyright and attribution texts. The two OpenSSL implementations report 3.5.10 and 4.1.1. Both supplied notice texts are Apache-2.0. Each Windows Python wheel retains its own terms.
+
 The research corpus follows its [separate OONI data notice](https://github.com/KatheJin/StatusMonitor/blob/main/demo/public_network/data/NOTICE.md). The desktop build takes its local knowledge from the curated knowledge directory. OONI measurements, frozen experimental inputs and private user histories are outside the distribution.
 
 [Python Windows binary terms](https://github.com/python/cpython/blob/v3.14.11/PC/crtlicense.txt) · [Microsoft redistribution terms](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files) · [WebView2 deployment](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)

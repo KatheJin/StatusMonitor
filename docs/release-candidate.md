@@ -32,6 +32,10 @@ The #55 runner recorded 8.50 s to first controls, 2.83 s to reopen, 9 processes 
 
 For this candidate use the Windows **push to main** run at the promotion SHA. `acceptance.json` records window dimensions, DPI, first controls, reopen, process count, cumulative CPU seconds and aggregate working set, including a 30-second idle sample. The installer log and `installation.json` record which version and fixture were exercised. `build-source.json` and the RELEASE ASSET log entries identify the actual files and sizes. PrintWindow captures the native app and setup. Shared memory pages can be counted more than once. Automation contributes to elapsed time. This short observation cannot establish day-long behavior.
 
+A local repeated-use simulation exercised 300 completed runs with a synthetic collector and 61-second virtual intervals. At iterations 20, 150 and 300, exactly 20 reports remained. Database sizes were 61,440, 69,632 and 69,632 bytes. Python process handle counts were 219 at all three samples and 218 after worker shutdown (217 before startup). One Python thread remained and SQLite quick_check passed. Wall time was 34.66 seconds. This exercises retention and worker cleanup independently of WebView2 or prolonged Windows use.
+
+The qualification [packaging run](https://github.com/KatheJin/StatusMonitor/actions/runs/48612289162) verified four release asset hashes and all 1,380 portable file hashes before installer tests. Its Windows job then stopped while preparing an ACL fixture because icacls could not resolve the unassigned SID. The replacement fixture grants the resolvable built-in Guests group access only to an empty temporary test folder. The release requires a complete subsequent passing run.
+
 ## Build and promote
 
 1. Build on a fresh Windows x64 checkout of the intended commit. Follow [.github/workflows/desktop.yml](../.github/workflows/desktop.yml) for pinned Node, Python, npm lockfile, wheel hashes, CPython embeddable archive, WebView2 and WiX inputs. Use new output directories. Compiler, MSI, ZIP timestamps and runner tool updates can change binary hashes between builds.
