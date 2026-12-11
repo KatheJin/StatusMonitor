@@ -295,11 +295,16 @@ def perform(profile, publish, *, vpn_index=None):
     def emit(stage, data):
         publish(stage, {**data, "observed_utc": now()})
 
-    emit("resources", resources())
+    # Ordinary internet probes do not depend on optional PowerShell counters
+    # or a VPN inventory. Collect that context afterwards so cold CIM startup
+    # cannot prevent the user from seeing DNS and transport evidence.
+    defer_context = profile == "internet-once"
+    if not defer_context:
+        emit("resources", resources())
     budget()
-    active_route = route()
-    connection = connection_details()
-    emit("route", {**active_route, "connection": connection, **({"expected_vpn_index": vpn_index} if vpn else {})})
+    active_route = {**route(), "observed_utc": now()}
+    connection = {} if defer_context else connection_details()
+    publish("route", {**active_route, "connection": connection, **({"expected_vpn_index": vpn_index} if vpn else {})})
     local_targets = profile in {"lab", "gateway"}
     address = "127.0.0.1" if profile == "lab" else active_route.get("gateway")
     # An on-link, loopback or public default next hop cannot authorize gateway traffic.
@@ -340,5 +345,10 @@ def perform(profile, publish, *, vpn_index=None):
             paths.append(outcome)
             emit(role, outcome)
     budget()
+    if defer_context:
+        connection = connection_details()
+        publish("route", {**active_route, "connection": connection, "connection_observed_utc": now()})
+        emit("resources", resources())
+        budget()
     withheld = vpn and any(r["quality"] == "skipped" for r in paths)
     emit("summary", dict(code="vpn_withheld" if withheld else conclusion(paths), elapsed_ms=round((monotonic()-begin)*1000, 1)))
