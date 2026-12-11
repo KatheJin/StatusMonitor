@@ -1,0 +1,103 @@
+{
+  "run": 48815297609,
+  "source": "dbc9d4023be84a0b229f02ced8d6c6a5ecf73b8a",
+  "environment": "GitHub-hosted Windows 11 Arm, x64 emulation, filtered standard user. The installed measurements used the offline fixture. Operator P0 evidence is recorded separately in docs/desktop-033.md.",
+  "images": [
+    {
+      "name": "desktop-installed-result",
+      "w": 1024,
+      "h": 751,
+      "size": 48671,
+      "sha256": "587521a7149aed35e679e9cec00b8becab824d47554662f6b04e5b27a091f465",
+      "sha": "7bae93c07e1b203d066b6116f9d1414ed131a190"
+    },
+    {
+      "name": "desktop-installer-complete",
+      "w": 816,
+      "h": 539,
+      "size": 18026,
+      "sha256": "bbcff601d6e2d316496e659e7dba1b8a0c54f43ab37219614d20bcac1d749bcc",
+      "sha": "6d4aa0cdd65db584bedfe7263fe05804ddac2cb4"
+    },
+    {
+      "name": "desktop-installed-guidance",
+      "w": 1024,
+      "h": 751,
+      "size": 42898,
+      "sha256": "314240a9d2be280a1efa8fd084b2a4c358e1baf875b47cd51be3a8e535c8f97a",
+      "sha": "2e1d9713589abb3e919bdac610f141ce21f525ca"
+    },
+    {
+      "name": "desktop-installed-overview",
+      "w": 1024,
+      "h": 751,
+      "size": 47914,
+      "sha256": "4bab6dca1812702826410a7e56ab22c653e9121638513838dc0fbb12d809de3b",
+      "sha": "0c109fa5cd4d5a647f4adb55ab086105868c7c1c"
+    },
+    {
+      "name": "desktop-installer",
+      "w": 816,
+      "h": 539,
+      "size": 17623,
+      "sha256": "306e53fe06777d2d7ce726949c5ecfa4a08e03ff3b166c3704ce7eb9a4fc6c89",
+      "sha": "13334ebb1ce123507ddc1f023cc29eda1c6f73e3"
+    },
+    {
+      "name": "desktop-installed-compact",
+      "w": 680,
+      "h": 590,
+      "size": 34748,
+      "sha256": "69a856ac82a4697960e78d79cc9d5c3d0a77befe069ba793fa7df3ad7d5ec5dc",
+      "sha": "ca7292ef738178f6836a7c1c0654688db372cceb"
+    },
+    {
+      "name": "desktop-installed",
+      "w": 1024,
+      "h": 751,
+      "size": 40507,
+      "sha256": "11923b1f6c8bda3d71d822274d6b10b54af29160aad5c2dff56b11fee1cb5c2d",
+      "sha": "b6dac893ebcafe369a2c1713e974fee5a9c6cc94"
+    },
+    {
+      "name": "desktop-installed-history",
+      "w": 1024,
+      "h": 751,
+      "size": 30739,
+      "sha256": "cfc0a16bc37191a0ea69e23b4ab777e1db4d2f92e52ff537ad230aff1af4b067",
+      "sha": "294e01c69c508cfe110a3ac049f77096c85c713f"
+    },
+    {
+      "name": "desktop-installer-location",
+      "w": 816,
+      "h": 539,
+      "size": 20391,
+      "sha256": "28287d9c1be15efff52ef5ace2aea6e5f0bb9bc5c40950329bd33084036a6d97",
+      "sha": "9d699290b9e9aca7543c5f733697e3eb8e025999"
+    },
+    {
+      "name": "desktop-installed-settings",
+      "w": 1024,
+      "h": 751,
+      "size": 46909,
+      "sha256": "ea451f7294e343cb4ee7eeb9a334a9b595832a123fe83835d6d1db6e8897c18b",
+      "sha": "682c32c3204a3029da78e2adb9329fc9feaac82e"
+    },
+    {
+      "name": "desktop-installed-remote",
+      "w": 1024,
+      "h": 751,
+      "size": 38335,
+      "sha256": "f37fe805112c282a3a5ed05d2c8c55c02328207e661d0e497355f7c162f564a9",
+      "sha": "a53b27fa7f72869ffaf042764b636fa76ffa19e9"
+    },
+    {
+      "name": "desktop-installer-progress",
+      "w": 816,
+      "h": 539,
+      "size": 16643,
+      "sha256": "b92a30df40dda5a03e535a03d6caf2a18fe167c30b1310cfd2bff8d9438bef3d",
+      "sha": "92f249b51eef0e11ea6b3d9f8c2443a75d9d7734"
+    }
+  ]
+}
