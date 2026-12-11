@@ -43,9 +43,21 @@ The desktop title area shares the navigation and content surfaces with the clien
 
 ### Field build issued
 
-The [P0 portable build](https://github.com/KatheJin/StatusMonitor/actions/runs/48739088264/artifacts/16498626023) was built for PR #58 at topic commit 36ffeb26a666615f5bbe70cadfc00b012de710f2. SHA-256 is 5f0d55a81526a41cb3fcdf33bfacc1e301b63b8cfd3dbf27b1a7aed0711e2a96. Its isolated packaged-runtime step passed. Operator results on the original Windows 11 machine are pending. Thirty focused tests passed locally; two existing disposable SQLite tests could not set the private ACL in the Work sandbox.
+The [P0 portable build](https://github.com/KatheJin/StatusMonitor/actions/runs/48739088264/artifacts/16498626023) was built for PR #58 at topic commit 36ffeb26a666615f5bbe70cadfc00b012de710f2. SHA-256 is 5f0d55a81526a41cb3fcdf33bfacc1e301b63b8cfd3dbf27b1a7aed0711e2a96. Its isolated packaged-runtime step passed. The operator subsequently completed the field observations below. Thirty focused tests passed locally; two existing disposable SQLite tests could not set the private ACL in the Work sandbox.
 
 The installer checkpoint separates welcome, destination, installation and completion. Installation uses the MSI transaction, a marquee and a fixed footer. A same-version interactive launch reads registration and offers launch/exit. An elevated interactive session directs the user to Start. The per-user package intentionally refuses Windows and Program Files paths. Selecting another empty location during upgrade uses the existing MSI family and an explicit requested folder after registry discovery. Failure, rollback and registration are checked on disposable Windows.
+
+### Original Windows 11 field results, December 11 JST
+
+| Field check | Operator observation |
+| --- | --- |
+| Offline loopback demo | Both local endpoints responded. |
+| First default internet test | Both configured endpoints returned success or redirection. |
+| Local website at 18:31:32 | DNS 9.2 ms, TCP 23.9 ms, TLS 52.0 ms and HTTP 200. Only the local observation was requested. |
+| Independent PowerShell comparison at 18:42:15–18:42:18 | All three names resolved to IPv4 and the direct HTTPS checks returned HTTP 200. The commands took place after the desktop website test. |
+| Repeat the default test in the same window after cooldown | Pending final regression. The completed runs establish measurements in the listed modes. Their process identity was not recorded. |
+
+The field evidence applies to the portable P0 build above. Original reports, network addresses and device inventories remain with the operator.
 
 ## Desktop experience checkpoint
 
