@@ -14,7 +14,11 @@ import type { Lang } from "./i18n";
 const words: Record<string, [string, string, string]> = {
   website: ["目标网站", "対象サイト", "Website"],
   node: ["远程节点", "リモートノード", "Remote node"],
-  none: ["仅从本机检测", "この端末のみ", "This computer only"],
+  none: ["选择远程节点","リモートノードを選択","Select a remote node"],
+  noNode: ["先在设置中添加节点。仅检查本机网站时，请打开「网络检测」。","先に設定でノードを追加してください。この端末だけでサイトを確認する場合は「ネットワーク検査」を開いてください。","Add a node in Settings. For a website check on this computer alone, open Network tests."],
+  local_dns: ["正在本机解析域名","この端末で名前解決中","Resolving the website on this computer"],
+  local_transfer: ["正在向已验证的地址建立 HTTPS 连接","確認済みアドレスへ HTTPS 接続中","Connecting to the verified address over HTTPS"],
+  local_incomplete: ["本机检测未取得完整测量结果。请查看各阶段。","端末側の測定が完了しませんでした。各段階を確認してください。","The local check has incomplete measurements. Review the stages below."],
   run: ["开始网站检测", "サイトを検査", "Test website"],
   consent: [
     "允许本次从本机及所选节点向该网站发送 DNS 查询和 HTTPS HEAD 请求。",
@@ -225,7 +229,8 @@ export function PairResults({
   if (!row || !row.url) return null;
   const w = (k: string) => localize(lang, k, t);
   const verdict =
-    row.status === "received" ? row.comparison?.comparison : row.status;
+    row.status === "received" ? row.comparison?.comparison :
+    row.status === "local_only" && !row.local?.sample.status ? "local_incomplete" : row.status;
   const durations = [row.local, row.remote].flatMap((r) =>
     r ? phases(r.sample, w).map((p) => p[2] ?? 0) : [],
   );
@@ -247,7 +252,7 @@ export function PairResults({
       {row.local?.sample.dns.outcome === "unavailable" && <p>{t("dnsWorkerHint")}</p>}
       {durations.some((n) => n > 0) && <small>{w("timingScale")}</small>}
       <div className="pair-columns">
-        {(["local", "remote"] as const).map((side) => {
+        {(row.node ? (["local", "remote"] as const) : (["local"] as const)).map((side) => {
           const s = row[side]?.sample;
           return (
             <section key={side}>
@@ -304,8 +309,10 @@ export function RemoteTests({
   t,
   report,
   cooldown,
-  started,
+  started, settings = false, openSettings,
 }: {
+  settings?: boolean;
+  openSettings?: () => void;
   lang: Lang;
   t: (k: string) => string;
   report?: Report;
@@ -366,9 +373,9 @@ export function RemoteTests({
       <section className="panel website-form">
         <h2>
           <Globe2 />
-          {w("website")}
+          {settings ? w("node") : w("website")}
         </h2>
-        <label>
+        {!settings && <label>
           {w("website")}
           <input
             type="url"
@@ -380,7 +387,7 @@ export function RemoteTests({
               approve(false);
             }}
           />
-        </label>
+        </label>}
         <label>
           {w("node")}
           <select
@@ -398,7 +405,8 @@ export function RemoteTests({
             ))}
           </select>
         </label>
-        <details>
+        {!settings && <><button onClick={openSettings}>{w("manage")}</button>{!nodes.length && <p>{w("noNode")}</p>}</>}
+        {settings && <details>
           <summary>{w("manage")}</summary>
           <div className="actions">
             <button onClick={() => edit(empty("ssh"))}>
@@ -473,8 +481,8 @@ export function RemoteTests({
               </div>
             </form>
           )}
-        </details>
-        {node && (
+        </details>}
+        {!settings && <>{node && (
           <details>
             <summary>{w("clock")}</summary>
             <label>
@@ -503,7 +511,7 @@ export function RemoteTests({
         <button
           className="primary"
           disabled={
-            !grant ||
+            !node || !grant ||
             busy ||
             !url.trim() ||
             cooldown > 0 ||
@@ -520,10 +528,10 @@ export function RemoteTests({
         >
           {w("run")}
           {cooldown > 0 ? " · " + cooldown + " s" : ""}
-        </button>
+        </button></>}
         {message && <p role="status">{w(message)}</p>}
       </section>
-      <PairResults report={report} lang={lang} t={t} />
+      {!settings && report?.profile === "paired" && <PairResults report={report} lang={lang} t={t} />}
     </>
   );
 }

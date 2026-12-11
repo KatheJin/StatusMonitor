@@ -107,10 +107,16 @@ class DesktopRuns(Runs):
     def history(self):
         view = super().history()
         with self.read_db() as db:
-            codes = dict(db.execute("SELECT id, json_extract(evidence,'$.summary.code') FROM runs "
-                                    "WHERE json_valid(evidence) ORDER BY rowid DESC LIMIT 20"))
+            details = {r["id"]: r for r in db.execute(
+                "SELECT id, json_extract(evidence,'$.summary.code') AS outcome, "
+                "json_extract(evidence,'$.comparison.url') AS website, "
+                "json_extract(evidence,'$.comparison.node') AS node FROM runs "
+                "WHERE json_valid(evidence) ORDER BY rowid DESC LIMIT 20")}
             for row in view["items"]:
-                row["outcome"] = codes.get(row["id"])
+                item = details.get(row["id"])
+                if item:
+                    row["outcome"] = item["outcome"]
+                    row.update({k: item[k] for k in ("website", "node") if item[k] is not None})
             shared = [r[0] for r in db.execute("SELECT id FROM desktop_shares INNER JOIN runs USING(id) LIMIT 8")]
             lang = db.execute("SELECT value FROM desktop_preferences WHERE name='language'").fetchone()
         return view | {"shared": shared, "language": lang[0] if lang else None}

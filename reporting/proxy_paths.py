@@ -62,7 +62,7 @@ def stages(plan):
     return ("environment", *plan.split("/")[1].split("+"), "summary")
 
 
-def probe(target, url, zone, kind, endpoint, *, check_budget=None):
+def probe(target, url, zone, kind, endpoint, *, check_budget=None, on_stage=None):
     if kind not in KINDS or (kind == "system" and endpoint is not None):
         raise ValueError("Invalid path")
     if kind != "system" and (not endpoint or proxy_endpoint(endpoint)[0] != kind):
@@ -71,7 +71,11 @@ def probe(target, url, zone, kind, endpoint, *, check_budget=None):
     dns = {"outcome": "literal", "elapsed_ms": None}
     if kind == "system":
         if zone == "external":
+            if on_stage:
+                on_stage("local_dns", {})
             dns = net.resolve_a(target + ".")
+            if on_stage and dns["outcome"] == "resolved" and net.usable_public(dns["address"]):
+                on_stage("local_transfer", {"dns": {k: dns[k] for k in ("outcome", "elapsed_ms")}})
             if check_budget:
                 check_budget()
         result = net.target_result(target, url, zone, dns)

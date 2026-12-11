@@ -51,8 +51,8 @@ const intro = {
   references: "refIntro",
   settings: "settingsIntro",
 };
-const modes = ["lab", "gateway", "internet-once", "vpn-once", "proxy", "lab-proxy"];
-const scopeKeys = ["labScope", "gatewayScope", "publicScope", "vpn-onceScope", "proxyScope", "proxyLabScope"];
+const modes = ["lab", "gateway", "internet-once", "vpn-once", "proxy", "lab-proxy", "website"];
+const scopeKeys = ["labScope", "gatewayScope", "publicScope", "vpn-onceScope", "proxyScope", "proxyLabScope", "siteScope"];
 const preferred = (): Lang =>
   navigator.language.startsWith("zh") ? "zh-CN" : navigator.language.startsWith("ja") ? "ja-JP" : "en-US";
 
@@ -97,6 +97,10 @@ export function DesktopApp() {
   const [ids, chooseIds] = useState<string[]>([]);
   const loadedLang = useRef(false),
     shareEdited = useRef(false);
+  const [site, setSite] = useState("");
+  const [settingsFocus, setSettingsFocus] = useState("");
+  const [advanced, setAdvanced] = useState(false);
+  const needsCheck = ["vpn-once", "proxy", "lab-proxy"].includes(mode);
   const [showSaved, viewSaved] = useState(false);
   const main = useRef<HTMLElement>(null),
     initial = useRef(true),
@@ -126,7 +130,7 @@ export function DesktopApp() {
     !busy &&
     !active &&
     !wait &&
-    (mode === "lab" || allowed) &&
+    (mode !== "website" || /^https:\/\/[^\s]+$/i.test(site.trim())) && (!needsCheck || allowed) &&
     (mode !== "vpn-once" || adapters.some((a) => a.up && String(a.index) === index)) &&
     (mode !== "proxy" || (/^[1-9][0-9]{0,4}$/.test(port) && +port <= 65535));
   useEffect(() => {
@@ -192,6 +196,15 @@ export function DesktopApp() {
     if (p === "overview") select("");
     show(p);
   }
+  function settingsAt(id: string) {
+    go("settings");
+    setSettingsFocus(id);
+  }
+  useEffect(() => {
+    if (page !== "settings" || !settingsFocus) return;
+    document.getElementById(settingsFocus)?.focus();
+    setSettingsFocus("");
+  }, [page, settingsFocus]);
   function open(row: Row, p: Page) {
     report(undefined);
     select(row.id);
@@ -231,11 +244,14 @@ export function DesktopApp() {
     working(true);
     notify("");
     try {
-      const result = await request<{ id: string }>(
+      const result = mode === "website"
+        ? {id:(await native("compareWebsite", lang, JSON.stringify({url:site.trim(),node:"",bound:null,consent:true}))).run}
+        : await request<{ id: string }>(
         "start?path=" + encodeURIComponent(scope),
         undefined,
         scope,
       );
+      if (!result.id) throw Error("missing_run");
       select(result.id);
       report(undefined);
       refresh((v) => v + 1);
@@ -275,7 +291,8 @@ export function DesktopApp() {
                   <ChevronRight size={13} />
                 </button>
               </td>
-              <td>{t(modeKey(row.profile))}</td>
+              <td>{row.website || t(modeKey(row.profile))}
+                <small className="record-outcome">{row.node ? t("thisPC") + " · " + row.node : t("thisPC")}</small></td>
               <td>
                 {t(row.state)}
                 {row.outcome && (
@@ -449,12 +466,14 @@ export function DesktopApp() {
                   <select value={mode} onChange={(e) => selectMode(e.target.value)} disabled={busy || active}>
                     {modes.map((m) => (
                       <option key={m} value={m}>
-                        {t(modeKey(m))}
+                        {t("choice_" + m)}
                       </option>
                     ))}
                   </select>
                 </label>
-                <button className="text-link" onClick={()=>go("references")}>{t("customWebsite")} <ArrowUpRight size={15}/></button>
+                {mode === "website" && <label className="field">{t("siteAddress")}
+                  <input type="url" maxLength={256} placeholder="https://example.org/" value={site}
+                    disabled={busy || active} onChange={e=>setSite(e.target.value)} /></label>}
                 {mode === "vpn-once" && (
                   <div className="fields">
                     <button disabled={busy} onClick={() => void host("adapters")}>
@@ -515,7 +534,7 @@ export function DesktopApp() {
                     <p>{t(scopeKeys[modes.indexOf(mode)])}</p>
                   </div>
                 </div>
-                {mode !== "lab" && (
+                {needsCheck && (
                   <label className="check">
                     <input type="checkbox" checked={allowed} onChange={(e) => allow(e.target.checked)} />
                     {t("allow")}
@@ -523,7 +542,7 @@ export function DesktopApp() {
                 )}
                 <button className="primary" disabled={!canStart} onClick={() => void start()}>
                   <ScanLine size={16} />
-                  {active ? t("running") : wait ? t("cooldown") + " · " + secondsLeft + " s" : t("start")}
+                  {active ? t("running") : wait ? t("cooldown") + " · " + secondsLeft + " s" : t(["website","gateway","internet-once"].includes(mode) ? "contactOnce" : "start")}
                 </button>
               </section>
             )}
@@ -537,7 +556,8 @@ export function DesktopApp() {
                 <p className="meta">
                   {date(chosenRun)} · {t(modeKey(chosenRun.profile))}
                 </p>
-                {chosenRun.evidence.comparison ? <button title={t("exportNote")} disabled={busy} onClick={() => void host("export", chosenRun.id)}><FileDown size={16}/>{t("saveReport")}</button> : <>
+                {chosenRun.evidence.comparison ? <div className="actions"><button onClick={()=>go("analysis")}>{t("localAdvice")}</button>
+                  <button title={t("exportNote")} disabled={busy} onClick={() => void host("export", chosenRun.id)}><FileDown size={16}/>{t("saveReport")}</button></div> : <>
                 <h3>{chosenRun.assessment ? t(chosenRun.assessment.summary) : t(chosenRun.state)}</h3>
                 {dnsHint&&<p className="notice">{t(dnsHint)}</p>}
                 {chosenRun.profile.startsWith("lab") && <p>{t("offlineLimit")}</p>}
@@ -613,20 +633,24 @@ export function DesktopApp() {
                   {!h?.items.length && <option value="">—</option>}
                   {h?.items.map((row) => (
                     <option key={row.id} value={row.id}>
-                      {date(row)} · {t(modeKey(row.profile))}
+                      {date(row)} · {row.website || t(modeKey(row.profile))}
                     </option>
                   ))}
                 </select>
               </label>
-              {!chosenRun?.assessment && <p>{t("chooseReport")}</p>}
+              {chosenRun?.evidence.comparison ? <PairResults report={chosenRun} lang={lang} t={t}/> :
+               chosenRun?.assessment ? <div className="guidance-summary"><h2>{t(chosenRun.assessment.summary)}</h2>
+                <p>{t("unknownRoot")}</p><p><b>{t("nextStep")}</b> · {t(chosenRun.assessment.next_check)}</p></div> : <p>{t("chooseReport")}</p>}
             </section>
-            {chosenRun?.assessment && (
+            {chosenRun?.assessment && !chosenRun.evidence.comparison && (
               <>
-                <NetworkAdvice key={chosenRun.id} id={chosenRun.id} lang={lang} translate={t} />
+                <NetworkAdvice desktop key={chosenRun.id} id={chosenRun.id} lang={lang} translate={t} />
                 {info.simulation && <p className="notice">{t("mockMode")}</p>}
+                {!info.configured && !info.simulation && <button onClick={()=>settingsAt("ai-settings")}>{t("keySetupLink")}</button>}
                 <NetworkProductAdvice
                   key={chosenRun.id + "product"}
                   desktop
+                  insufficient={Boolean(dnsHint) || chosenRun.evidence.summary?.code === "insufficient"}
                   readOnly={chosenRun.restored}
                   id={chosenRun.id}
                   lang={lang}
@@ -638,7 +662,7 @@ export function DesktopApp() {
         )}
         {page === "references" && (
           <>
-            <RemoteTests lang={lang} t={t} report={chosenRun} cooldown={secondsLeft} started={id=>{select(id);report(undefined);refresh(v=>v+1)}}/>
+            <RemoteTests openSettings={()=>settingsAt("node-settings")} lang={lang} t={t} report={chosenRun} cooldown={secondsLeft} started={id=>{select(id);report(undefined);refresh(v=>v+1)}}/>
             <details className="panel"><summary>{t("imports")}</summary>
             <section>
               <Globe2 className="accent" />
@@ -659,6 +683,7 @@ export function DesktopApp() {
         {page === "settings" && (
           <>
             <section className="panel">
+              <h2>{t("generalSettings")}</h2>
               <label className="field">
                 {t("lang")}
                 <select
@@ -678,12 +703,13 @@ export function DesktopApp() {
                 </select>
               </label>
             </section>
+            <div tabIndex={-1} id="node-settings"><RemoteTests settings lang={lang} t={t} cooldown={secondsLeft} started={()=>{}}/></div>
             <section className="panel"><h2><Database/>{t("dataManagement")}</h2>
               <p>{t(info.installed ? "retentionHint" : "portableHint")}</p>
               <div className="actions">{["backup","restore","maintenance","uninstall"].map(action=>
                 <button key={action} disabled={busy||active||(!info.installed&&["maintenance","uninstall"].includes(action))}
                   onClick={()=>void host(action)}>{t(action)}</button>)}</div></section>
-            <section className="panel">
+            <section className="panel" id="ai-settings" tabIndex={-1}>
               <div className="section-title">
                 <h2>
                   <KeyRound />
@@ -703,7 +729,8 @@ export function DesktopApp() {
               <p className="meta">{t("otherModels")}</p>
             </section>
             <section className="panel">
-              <h2>
+              <button aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("advancedSettings")}</button>
+              {advanced && <><h2>
                 <Share2 />
                 {t("mcpTitle")}
               </h2>
@@ -744,6 +771,7 @@ export function DesktopApp() {
                   <pre>{JSON.stringify({ mcpServers: { "status-monitor": info.client } }, null, 2)}</pre>
                 </details>
               )}
+              </>}
             </section>
           </>
         )}

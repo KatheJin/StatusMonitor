@@ -262,6 +262,7 @@ try {
   await page.getByRole("button",{name:"Review local checks"}).click();
   const advice=page.locator(".net-advice");
   await expect(advice).toContainText("K-HTTP@1#origin");
+  await advice.locator("summary").click();
   await advice.getByLabel("Simulation scenario").selectOption("unavailable");
   await advice.getByRole("button",{name:"Run offline simulation"}).click();
   await expect(advice.getByRole("heading",{name:"Simulated AI analysis · Model unavailable"})).toBeVisible();
@@ -296,6 +297,7 @@ try {
   await fs.copyFile(path.join(base, "Credentials", "openai.dpapi"), stagedKey);
   await credential("forget","Remove key");
   await assert.rejects(fs.access(stagedKey), {code:"ENOENT"});
+  nativeAction("invoke","Advanced settings and MCP");
   nativeAction("share-first","");
   nativeAction("invoke","Save sharing scope");
   nativeAction("wait","Stop sharing");

@@ -57,7 +57,7 @@ type Data = {enabled:boolean;configured:boolean;wire:string|null;body_sha256:str
 const base = "/api/dashboard/v1/network-ai-";
 const headers = {"X-Dashboard-Client":"dashboard-v1"};
 
-export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=false}:{id:string;lang:Lang;desktop?:boolean;readOnly?:boolean;translate:(key:string)=>string}){
+export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=false,insufficient=false}:{insufficient?:boolean;id:string;lang:Lang;desktop?:boolean;readOnly?:boolean;translate:(key:string)=>string}){
   const [model,setModel]=useState(models[0]), [data,setData]=useState<Data>(), [agree,setAgree]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const generation=useRef(0);
@@ -100,11 +100,13 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=f
       {models.map(m=><option key={m}>{m}</option>)}</select></label> <button disabled={busy} onClick={()=>read(false)}>{t("preview")}</button>
     {busy && <p role="status">{t("waiting")}</p>}{error && <p role="alert">{t(error)}</p>}
     {p && data && <>{p.max_requests===0 ? <p>{t(p.status==="input_limit"?"tooLarge":"noPlan")}</p>:<>
-      <dl><dt>{t("target")}</dt><dd>{p.destination}</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd>
-      <dt>{t("limits")}</dt><dd>{p.max_output_tokens} · {p.timeout_seconds} s · {p.retries}</dd></dl>
+      <dl><dt>{t("target")}</dt><dd>OpenAI</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd></dl>
+      <details><summary>{translate("technical")}</summary><dl><dt>{t("target")}</dt><dd>{p.destination}</dd>
+      <dt>{t("limits")}</dt><dd>{p.max_output_tokens} · {p.timeout_seconds} s · {p.retries}</dd></dl></details>
       <details><summary>{t("payload")} · {p.bytes} B</summary><pre>{data.wire}</pre><code>SHA-256 · {data.body_sha256}</code></details>
       {!data.enabled ? <p>{t(desktop?"desktopUnavailable":"disabled")}</p> : !data.configured && <p>{desktop?t("desktopSetup"): <>{t("setup")} <code>python -m dashboard.network_sender configure</code></>}</p>}
-      {!readOnly && !s && data.configured && <div><label><input type="checkbox" checked={agree} disabled={busy} onChange={e=>setAgree(e.target.checked)}/> {t("consent")}</label>
+      {insufficient && <p>{t("noPlan")}</p>}
+      {!insufficient && !readOnly && !s && data.configured && <div><label><input type="checkbox" checked={agree} disabled={busy} onChange={e=>setAgree(e.target.checked)}/> {t("consent")}</label>
         <button disabled={!agree||busy} onClick={()=>read(true)}>{t("send")}</button></div>}</>}
       {s && <article aria-live="polite"><h4>{t("outcome")} · {t(s.status)}</h4>
         {r && <><p>{r.mode && t(r.mode)} · {p.model}</p>{r.mode==="mock" && <p>{t("mockUsage")}</p>}<p>{t("use")} {r.input_tokens??t("unknown")} / {r.output_tokens??t("unknown")} · {t("latency")} {r.latency_ms==null?t("unknown"):r.latency_ms+" ms"} · {t("cost")} {r.estimated_usd==null?t("unknown"):"USD "+r.estimated_usd}</p>

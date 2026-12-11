@@ -43,7 +43,7 @@ const labels:Record<string,[string,string,string]>={
   selectedChecks:["以下核查均可从本地建议获得。模拟模型选择了核查重点和顺序。","以下はローカルでも利用できる手順です。模擬モデルが確認箇所と順序を選びました。","These checks are also available locally. The simulation selected the focus and order."],
   tooLarge:["证据超出单次请求限额；本地报告仍可阅读。","観測が1回の上限を超えました。ローカル診断は引き続き利用できます。","Evidence exceeds the single-request limit. The local report remains available."],
 };
-export function NetworkAdvice({id,lang,translate}:{id:string;lang:Lang;translate:(k:string)=>string}) {
+export function NetworkAdvice({id,lang,translate,desktop=false}:{desktop?:boolean;id:string;lang:Lang;translate:(k:string)=>string}) {
   const [profile,setProfile]=useState("openai"),[scenario,setScenario]=useState("standard");
   const [study,setStudy]=useState<Study>(),[result,setResult]=useState<Result>();
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -65,6 +65,25 @@ export function NetworkAdvice({id,lang,translate}:{id:string;lang:Lang;translate
     }catch(e){if(current.current===ctrl){setError(e instanceof Error && e.message==="conflict"?"conflict":"error");setStudy(undefined);}}
     finally{clearTimeout(deadline);if(current.current===ctrl)setBusy(false);}
   }
+  const detailTitle = translate("technical");
+  const clinical = study && <>
+    {Object.entries(study.findings).map(([key, f])=><article key={key}><b>{translate(f.rule)}</b>
+      <ul>{Object.keys(f.tests).map(test=><li key={test}>{study.procedures[test][lang]}</li>)}</ul></article>)}
+    {Object.entries(study.cards).map(([key, c])=><article key={key}><p>{c.guidance[lang]}</p><small>{c.limitations[lang]}</small></article>)}
+    {!Object.keys(study.cards).length && <p>{t(study.retrieval==="unavailable"?"libraryError":"noLibrary")}</p>}
+  </>;
+  if (desktop) return <section className="net-advice"><h3>{t("library")}</h3>
+    {!study && <button disabled={busy} onClick={()=>read(false)}>{t("open")}</button>}
+    {busy && <p role="status">{t("loading")}</p>}{error && <p role="alert">{t(error)}</p>}
+    {clinical}
+    {study && <details><summary>{detailTitle}</summary>
+      <p>{t("localRefs")}</p>{Object.entries(study.references).map(([a,ref])=><p key={a}><code>{a} → {ref}</code></p>)}
+      {Object.keys(study.cards).map(id=><code key={id}>{id} </code>)}
+      {study.preview.potential_calls>0 && <><label>{t("scenario")} <select value={scenario} disabled={busy} onChange={e=>{setScenario(e.target.value);setResult(undefined);}}>
+        {["standard","mixed","unavailable"].map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label>
+        <button disabled={busy} onClick={()=>read(true)}>{t("mock")}</button></>}
+      {result && <h4>{t("result")} · {t(result.status)}</h4>}</details>}
+  </section>;
   return <section className="net-advice" aria-label={t("title")}>
     <h3>{t("title")}{study && <small> · {translate(study.origin)}</small>}</h3><p>{t("noModel")}</p>
     {!study && <button disabled={busy} onClick={()=>read(false)}>{t("open")}</button>}

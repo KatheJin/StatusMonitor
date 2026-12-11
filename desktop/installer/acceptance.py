@@ -286,6 +286,18 @@ def run():
         assert data["profile"] == "lab" and data["assessment"]["root_cause"] == "unknown"
         assert sql(hist, "SELECT id FROM runs") == [(data["id"],)]
         record("Native Save dialog exported the selected offline report")
+        ui(child, "focus", "Test result")
+        ui(child, "capture", evidence / "desktop-installed-result.png")
+        ui(child, "invoke", "Review guidance")
+        ui(child, "wait", "Review local checks")
+        ui(child, "capture", evidence / "desktop-installed-guidance.png")
+        for page, marker, name in (("History", "Browse the last 20 tests saved on this device.", "history"),
+                                   ("Overview", "Latest observation", "overview")):
+            ui(child, "invoke", page)
+            ui(child, "wait", marker)
+            ui(child, "capture", evidence / ("desktop-installed-" + name + ".png"))
+        ui(child, "narrow", "")
+        ui(child, "capture", evidence / "desktop-installed-compact.png")
 
     finally:
         close(child)

@@ -3,7 +3,7 @@ import type { Assessment } from "./NetworkAssessment";
 import type { Sample } from "./NetworkDiagnostics";
 import type { Lang } from "./i18n";
 
-export type Row = { id: string; profile: string; state: string; started: string; outcome?: string | null };
+export type Row = { id: string; profile: string; state: string; started: string; outcome?: string | null; website?: string; node?: string };
 export type Report = Row & {
   assessment?: Assessment;
   restored?: boolean;
