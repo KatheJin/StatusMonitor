@@ -6,8 +6,8 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
 $setupWindow = $app.ProcessName -eq 'StatusMonitor-Setup-x64'
 if ($setupWindow) {
-    $allowed = $Action -in @('capture','setup-folder') -or ($Action -eq 'invoke' -and $Value -in @('Next','Back','Install','Finish')) -or
-        ($Action -eq 'wait' -and $Value -in @('Next','Install','Upgrade','Finish','Installation complete','Already installed'))
+    $allowed = $Action -in @('capture','setup-folder') -or ($Action -eq 'invoke' -and $Value -in @('Next','Back','Install','Upgrade','Return to location','Finish')) -or
+        ($Action -eq 'wait' -and $Value -in @('Next','Install','Upgrade','Finish','Installation complete','Already installed','Move to another folder',('Open uninstall options'+[char]0x2026)))
     if (!$allowed) { throw 'Unexpected setup action' }
 } elseif ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
 Add-Type @'
@@ -49,7 +49,7 @@ public static class ProductWindow {
         if (owner!=pid || !IsChild(parent,button) || !IsWindowEnabled(button) || !IsWindowVisible(button)) return false;
         var caption=new StringBuilder(40);
         ReadText(button,0x000d,(IntPtr)caption.Capacity,caption);
-        if ((label!="Next" && label!="Back" && label!="Install" && label!="Finish") || caption.ToString()!=label) return false;
+        if ((label!="Next" && label!="Back" && label!="Install" && label!="Upgrade" && label!="Return to location" && label!="Finish") || caption.ToString()!=label) return false;
         return PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero);
     }
     public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
