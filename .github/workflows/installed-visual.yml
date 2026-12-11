@@ -1,0 +1,101 @@
+name: Inspect installed 0.3.3 windows
+on:
+  push:
+    branches: [qa/022a-native-evidence]
+    paths: [.github/workflows/installed-visual.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 70455ea8258e69d9525746c7bd136246b78dc855
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          run-id: 48811132996
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - name: Open the actual installed application on a clean user profile
+        shell: pwsh
+        run: |
+          python desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" 667d47b7e19753b3eb9c0e4dde508f6e7980f3a8
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          @'
+          import os, subprocess, sys, sqlite3, ctypes
+          from pathlib import Path
+          out=Path(os.environ["RUNNER_TEMP"])/"evidence"
+          out.mkdir(exist_ok=False)
+          installer=out.parent/"distribution/StatusMonitor-Setup-x64.exe"
+          dest=Path(os.environ["LOCALAPPDATA"])/"Programs/StatusMonitor"
+          db=Path(os.environ["LOCALAPPDATA"])/"StatusMonitor Desktop Alpha/History/network.db"
+          assert not dest.exists() and not db.exists() and not ctypes.windll.shell32.IsUserAnAdmin()
+          def ctl(app,action,value):
+              subprocess.run(["powershell.exe","-NoProfile","-STA","-File","desktop/acceptance-window.ps1",str(app.pid),action,str(value)],check=True,timeout=90)
+          def shot(app,name):
+              ctl(app,"capture",out/("desktop-"+name+".png"))
+              print("captured",name,flush=True)
+          app=subprocess.Popen([installer])
+          ctl(app,"wait","Next")
+          shot(app,"installer")
+          ctl(app,"invoke","Next")
+          ctl(app,"wait","Install")
+          ctl(app,"setup-folder",r"C:\Apps\StatusMonitor")
+          shot(app,"installer-location")
+          ctl(app,"setup-folder",dest)
+          ctl(app,"invoke","Install")
+          shot(app,"installer-progress")
+          ctl(app,"wait","Installation complete")
+          shot(app,"installer-complete")
+          ctl(app,"invoke","Finish")
+          assert app.wait(timeout=15)==0
+          app=subprocess.Popen([dest/"StatusMonitor.exe"])
+          ctl(app,"wait","Not measured")
+          ctl(app,"frame","")
+          shot(app,"installed")
+          ctl(app,"invoke","Settings")
+          ctl(app,"wait","Create backup")
+          shot(app,"installed-settings")
+          ctl(app,"invoke","Remote tests")
+          ctl(app,"wait","Manage nodes")
+          shot(app,"installed-remote")
+          ctl(app,"invoke","Overview")
+          ctl(app,"invoke","Choose a test")
+          ctl(app,"invoke","Start test")
+          ctl(app,"wait","Review guidance")
+          ctl(app,"focus","Test result")
+          shot(app,"installed-result")
+          ctl(app,"invoke","Review guidance")
+          ctl(app,"wait","Review local checks")
+          shot(app,"installed-guidance")
+          for page,marker in (("History","Browse the last 20 tests saved on this device."),("Overview","Latest observation")):
+              ctl(app,"invoke",page)
+              ctl(app,"wait",marker)
+              shot(app,"installed-"+page.lower())
+          ctl(app,"narrow","")
+          shot(app,"installed-compact")
+          subprocess.run(["powershell.exe","-NoProfile","-STA","-File","desktop/hosted-display.ps1",str(app.pid)],check=True,timeout=100)
+          subprocess.run(["powershell.exe","-NoProfile","-Command","(Get-Process -Id "+str(app.pid)+").CloseMainWindow()"],check=True)
+          assert app.wait(timeout=20)==0
+          with sqlite3.connect(db) as con:
+              assert con.execute("SELECT profile,state FROM runs").fetchall()==[("lab","completed")]
+          '@ | Set-Content "$env:RUNNER_TEMP/inspect_installed.py" -Encoding utf8
+          $launcher=Get-Content scripts/desktop_standard_user.py -Raw
+          $launcher.Replace('"desktop/installer/acceptance.py"', 'str(Path(os.environ["RUNNER_TEMP"])/"inspect_installed.py")') | Set-Content "$env:RUNNER_TEMP/filtered_user.py" -Encoding utf8
+          python "$env:RUNNER_TEMP/filtered_user.py" setup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-screenshots-and-measurements
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 30
