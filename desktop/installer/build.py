@@ -107,6 +107,12 @@ def wix_source(app, work, version, fail):
         key = folder.relative_to(app).as_posix()
         comp = component(directory, "dir/" + key)
         child(comp, "RemoveFolder", Id=ident("R", key), On="uninstall")
+        # The 0.3.2 MSI groups these two content-hashed assets under the same
+        # directory component. Retire only the known predecessor names in 0.3.3.
+        if version == "0.3.3" and key == "application/ui/assets":
+            for name in ("desktop-BefuJ10Q.js", "desktop-ByphtLju.css"):
+                if not (folder / name).exists():
+                    child(comp, "RemoveFile", Id=ident("Old", name), Name=name, On="install")
         for file in sorted(folder.iterdir()):
             rel = file.relative_to(app).as_posix()
             if file.is_dir():
