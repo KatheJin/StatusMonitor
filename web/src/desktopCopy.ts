@@ -1,4 +1,5 @@
 export const desktopCopy: Record<string, [string, string, string]> = {
+  targetPlace: ["检测目标与位置","検査対象と測定場所","Target and location"],
   generalSettings: ["常规与语言","一般と言語","General and language"],
   advancedSettings: ["高级设置与 MCP","詳細設定と MCP","Advanced settings and MCP"],
   keySetupLink: ["在设置中配置 AI 密钥","設定で AI キーを登録","Set up an AI key in Settings"],

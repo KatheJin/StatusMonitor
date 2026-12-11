@@ -108,8 +108,11 @@ class DesktopRuns(Runs):
         view = super().history()
         with self.read_db() as db:
             details = {r["id"]: r for r in db.execute(
-                "SELECT id, json_extract(evidence,'$.summary.code') AS outcome, "
-                "json_extract(evidence,'$.comparison.url') AS website, "
+                "SELECT id, CASE WHEN profile='website' THEN coalesce("
+                "json_extract(evidence,'$.comparison.local.sample.outcome'), 'insufficient') "
+                "ELSE json_extract(evidence,'$.summary.code') END AS outcome, "
+                "coalesce(json_extract(evidence,'$.comparison.url'), CASE WHEN profile IN ('internet-once','vpn-once') "
+                "THEN json_extract(evidence,'$.target.target') || ' · ' || json_extract(evidence,'$.control.target') END) AS website, "
                 "json_extract(evidence,'$.comparison.node') AS node FROM runs "
                 "WHERE json_valid(evidence) ORDER BY rowid DESC LIMIT 20")}
             for row in view["items"]:

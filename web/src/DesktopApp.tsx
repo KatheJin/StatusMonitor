@@ -274,7 +274,7 @@ export function DesktopApp() {
         <thead>
           <tr>
             <th>{t("date")}</th>
-            <th>{t("mode")}</th>
+            <th>{t("targetPlace")}</th>
             <th>{t("state")}</th>
           </tr>
         </thead>
@@ -320,6 +320,7 @@ export function DesktopApp() {
   const dnsHint=pathsSkipped && dnsRows.length>0 ?
     dnsRows.every(r=>r.outcome==="resolver_timeout")?"dnsDeadlineHint":
     dnsRows.every(r=>r.outcome==="unavailable")?"dnsWorkerHint":null:null;
+  const localSite = chosenRun?.profile === "website";
   return (
     <div className="shell">
       <aside>
@@ -550,7 +551,7 @@ export function DesktopApp() {
                 </div>
                 <PairResults report={chosenRun} lang={lang} t={t}/>
                 <p className="meta">
-                  {date(chosenRun)} · {t(modeKey(chosenRun.profile))}
+                  {date(chosenRun)} · {t(modeKey(chosenRun.profile))} {localSite ? "· " + t("thisPC") : ""}
                 </p>
                 {chosenRun.evidence.comparison ? <div className="actions"><button onClick={()=>go("analysis")}>{t("localAdvice")}</button>
                   <button title={t("exportNote")} disabled={busy} onClick={() => void host("export", chosenRun.id)}><FileDown size={16}/>{t("saveReport")}</button></div> : <>
@@ -642,7 +643,7 @@ export function DesktopApp() {
               <>
                 <NetworkAdvice desktop key={chosenRun.id} id={chosenRun.id} lang={lang} translate={t} />
                 {info.simulation && <p className="notice">{t("mockMode")}</p>}
-                {!info.configured && !info.simulation && <button onClick={()=>settingsAt("ai-settings")}>{t("keySetupLink")}</button>}
+                {!info.configured && !info.simulation && !dnsHint && chosenRun.evidence.summary?.code !== "insufficient" && <button onClick={()=>settingsAt("ai-settings")}>{t("keySetupLink")}</button>}
                 <NetworkProductAdvice
                   key={chosenRun.id + "product"}
                   desktop
