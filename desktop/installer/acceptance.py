@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import winreg
+from zipfile import ZipFile
 
 
 def run():
@@ -235,11 +236,20 @@ def run():
     assert not any(remnants.values()), f"Keep-data uninstall remnants: {remnants}"
     record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
-    batch(old, "install", dest, "start")
-    assert registered() == "0.3.2"
+    batch(old, "install", dest, "desktop")
+    assert registered() == "0.3.2" and shortcut.is_file()
     batch(exe, "install", dest, "start")
     assert registered() == version and start.exists() and not shortcut.exists()
-    record("In-place major upgrade retained its selected directory and shortcut choice")
+    with ZipFile(temp / "distribution/StatusMonitor-Portable-x64.zip") as portable:
+        manifest = portable.read("StatusMonitor/SHA256SUMS.txt").decode("utf-8")
+        expected_files = {"SHA256SUMS.txt", "StatusMonitorMaintenance.exe"}
+        for line in manifest.splitlines():
+            value, filename = line.split("  ", 1)
+            assert digest(dest / filename) == value, f"Upgraded payload differs: {filename}"
+            expected_files.add(filename)
+        actual_files = {item.relative_to(dest).as_posix() for item in dest.rglob("*") if item.is_file()}
+        assert actual_files == expected_files, f"Installed inventory difference: {actual_files ^ expected_files}"
+    record("In-place major upgrade retained its directory, shortcut choice and exact new payload")
     # Only this synthetic unresolved row can be cleared in the disposable fixture.
     assert sql(ai, "SELECT ticket,status FROM runs") == [(sentinel,"uncertain")]
     sql(ai, "DELETE FROM runs WHERE ticket=? AND status='uncertain'", (sentinel,))

@@ -72,7 +72,9 @@ def wix_source(app, work, version, fail):
     product = child(doc, "Product", Id=guid("product/" + version), Name="Status Monitor Desktop",
                     Language="1033", Version=version, Manufacturer="Status Monitor", UpgradeCode=str(UPGRADE))
     child(product, "Package", InstallerVersion="500", Compressed="yes", InstallScope="perUser", InstallPrivileges="limited")
-    child(product, "MajorUpgrade", Schedule="afterInstallInitialize", DowngradeErrorMessage="A newer version is installed.")
+    # Keep the predecessor registered while the new payload executes. An early
+    # nested removal can orphan its cached MSI on rollback for a standard user.
+    child(product, "MajorUpgrade", Schedule="afterInstallExecute", DowngradeErrorMessage="A newer version is installed.")
     child(product, "MediaTemplate", EmbedCab="yes")
     for prop, value in (("ARPSYSTEMCOMPONENT", "1"), ("MSIRESTARTMANAGERCONTROL", "Disable"), ("REBOOT", "ReallySuppress")):
         child(product, "Property", Id=prop, Value=value)

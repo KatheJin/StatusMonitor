@@ -44,6 +44,9 @@ internal partial class Setup : Form
             "先在设置中备份历史。打开卸载选项，不勾选“同时删除桌面应用的私有数据”。卸载完成后重新运行安装程序，选择新目录。也可以返回原目录直接升级。",
             "設定で履歴をバックアップしてください。アンインストールの画面で「アプリの専用データも削除」を選ばずに削除し、セットアップを再度開いて新しい場所を指定します。現在の場所に戻って更新することもできます。");
         case "removal": return T("Windows still has a registered installation. Keep your data and check the Windows Installer event log.","Windows 中仍有安装注册信息。请保留数据并查看 Windows Installer 事件日志。","インストール登録が残っています。データを保持し、Windows Installer のイベントログを確認してください。");
+        case "MSI 1612": return T("Windows Installer cannot find the source for the installed version. Keep your data and locate that version's original setup before trying again.",
+            "Windows Installer 找不到已安装版本的安装源。请保留数据，找到该版本的原始安装程序后再继续。",
+            "Windows Installer がインストール済みのバージョンのソースを見つけられません。データを残し、そのバージョンのセットアップを用意してください。");
         case "MSI 1625": return T("Windows policy blocked this installation. Ask your administrator whether per-user MSI installation is allowed. If your organization permits it, use the portable edition.",
             "Windows 策略阻止了安装。请向管理员确认是否允许当前用户安装 MSI。如果组织允许，可以使用便携版。",
             "Windows のポリシーによりインストールできません。ユーザー別 MSI の利用可否を管理者に確認してください。組織で許可されていればポータブル版も使えます。");
@@ -232,7 +235,10 @@ internal partial class Setup : Form
                         string args="REBOOT=ReallySuppress INSTALLFOLDER="+Quote(Path.GetFullPath(dir))+" SMREQUESTEDFOLDER="+Quote(Path.GetFullPath(dir));
                         if (Guard.Registered("DisplayVersion")==BuildText)
                             args+=" REINSTALL=Application REINSTALLMODE=vamus"+(flag?" ADDLOCAL=DesktopLink":" REMOVE=DesktopLink");
-                        else args+=" ADDLOCAL="+(flag?"Application,DesktopLink":"Application");
+                        else {
+                            args+=" ADDLOCAL="+(flag?"Application,DesktopLink":"Application");
+                            if(code!=null)args+=" REINSTALLMODE=amus"+(flag?"":" REMOVE=DesktopLink");
+                        }
 #if ROLLBACK_REHEARSAL
                     if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")!="true")throw new IOException("location");
                     if(MsiEnableLog(0x1fff,Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"),"rollback.log"),0)!=0)
