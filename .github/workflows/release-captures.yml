@@ -11,13 +11,13 @@ jobs:
     timeout-minutes: 4
     strategy:
       matrix:
-        image: [desktop-installer, desktop-installer-location, desktop-installer-progress]
+        image: [desktop-first-run, desktop-compact, desktop-assessment]
     steps:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           repository: KatheJin/StatusMonitor
-          run-id: 48740095495
+          run-id: 48741456426
           name: desktop-screenshots-and-measurements
           path: captures
       - name: Verify and transfer the requested native PNG
@@ -28,7 +28,7 @@ jobs:
           from pathlib import Path
           import base64, hashlib, os, struct
           name=os.environ['IMAGE']
-          assert name in ('desktop-installer','desktop-installer-location','desktop-installer-progress')
+          assert name in ('desktop-first-run','desktop-compact','desktop-assessment')
           data=(Path('captures')/(name+'.png')).read_bytes()
           assert data.startswith(b'\x89PNG\r\n\x1a\n') and len(data) <= 1500000
           width,height=struct.unpack('>II',data[16:24])
