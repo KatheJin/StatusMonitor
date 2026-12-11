@@ -1,13 +1,13 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
 $setupWindow = $app.ProcessName -eq 'StatusMonitor-Setup-x64'
 if ($setupWindow) {
-    $allowed = $Action -eq 'capture' -or ($Action -eq 'invoke' -and $Value -in @('Next','Back')) -or
-        ($Action -eq 'wait' -and $Value -in @('Next','Install / repair'))
+    $allowed = $Action -in @('capture','setup-folder') -or ($Action -eq 'invoke' -and $Value -in @('Next','Back','Install','Finish')) -or
+        ($Action -eq 'wait' -and $Value -in @('Next','Install','Upgrade','Finish','Installation complete','Already installed'))
     if (!$allowed) { throw 'Unexpected setup action' }
 } elseif ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
 Add-Type @'
@@ -48,7 +48,7 @@ public static class ProductWindow {
         if (owner!=pid || !IsChild(parent,button) || !IsWindowEnabled(button) || !IsWindowVisible(button)) return false;
         var caption=new StringBuilder(40);
         ReadText(button,0x000d,(IntPtr)caption.Capacity,caption);
-        if ((label!="Next" && label!="Back") || caption.ToString()!=label) return false;
+        if ((label!="Next" && label!="Back" && label!="Install" && label!="Finish") || caption.ToString()!=label) return false;
         return PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero);
     }
     public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
@@ -189,13 +189,15 @@ if ($Action -eq 'share-first') {
     $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     exit 0
 }
+if ($Action -eq 'setup-folder') {
+    if (!$setupWindow -or ($Value -ne 'C:\Apps\StatusMonitor' -and $Value -notmatch '^[A-Za-z]:\\StatusMonitor-[a-f0-9]{32}$')) {throw 'Invalid fixture destination'}
+    if (![ProductWindow]::SetSetupFolder($handle,$WindowPid,$Value)) {throw 'Setup destination unavailable'}
+    exit 0
+}
 if ($Action -eq 'capture') {
-    if ($setupWindow) {
-        # Wait for the native edit control and verify its displayed value before capturing.
-        while (![ProductWindow]::SetSetupFolder($handle,$WindowPid,'C:\Apps\StatusMonitor')) {
-            if ([datetime]::UtcNow -ge $deadline) { throw 'Setup folder control did not become ready' }
-            Start-Sleep -Milliseconds 200
-        }
+    if ($setupWindow -and [IO.Path]::GetFileName($Value) -eq 'desktop-installer-progress.png') {
+        $stage = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'Installing Status Monitor')
+        if (!$root.FindFirst([Windows.Automation.TreeScope]::Descendants,$stage)) {throw 'Expected live installation progress'}
     }
     Add-Type @'
 using System;

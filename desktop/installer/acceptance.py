@@ -85,9 +85,12 @@ def run():
     record("Setup rejects writable-by-others program folders before registration")
     popup = subprocess.Popen([exe])
     try:
+        ui(popup, "wait", "Next")
         ui(popup, "capture", evidence / "desktop-installer.png")
         ui(popup, "invoke", "Next")
-        ui(popup, "wait", "Install / repair")
+        ui(popup, "wait", "Install")
+        ui(popup, "setup-folder", r"C:\Apps\StatusMonitor")
+        ui(popup, "capture", evidence / "desktop-installer-location.png")
         ui(popup, "invoke", "Back")
         ui(popup, "wait", "Next")
         assert registered() is None
@@ -161,14 +164,24 @@ def run():
     record("Connected read-only MCP session blocks changes and releases guard on disconnect")
 
     prior = digest(dest / "StatusMonitorMaintenance.exe")
-    batch(broken, "install", dest, "desktop", expected=40)
+    original = dest
+    relocated = dest.with_name("Relocated Status Monitor")
+    assert not relocated.exists()
+    batch(broken, "install", relocated, "desktop", expected=40)
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
     assert registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     record("Deferred MSI failure rolled back the old product, files and registration")
-    batch(exe, "install", dest, "desktop")
+    assert not (relocated / "StatusMonitor.exe").exists()
+    batch(exe, "install", relocated, "desktop")
+    dest = relocated
+    app = dest / "StatusMonitor.exe"
+    assert not (original / "StatusMonitor.exe").exists() and app.is_file()
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, arp) as key:
+        assert Path(winreg.QueryValueEx(key,"InstallLocation")[0]) == dest
+    record("Transactional upgrade relocation, old files removed and new location registered")
     assert registered() == version and digest(dest / "StatusMonitorMaintenance.exe") != prior
     record("Upgrade committed and the installed maintenance executable changed version")
     batch(old, "install", dest, "desktop", expected=25)
@@ -221,7 +234,25 @@ def run():
     from uuid import uuid4
     dest = Path(os.environ["SystemDrive"] + "/") / ("StatusMonitor-" + uuid4().hex)
     assert not dest.exists()
-    batch(exe, "install", dest, "start")
+    wizard = subprocess.Popen([exe])
+    try:
+        ui(wizard, "invoke", "Next")
+        ui(wizard, "wait", "Install")
+        ui(wizard, "setup-folder", str(dest))
+        ui(wizard, "invoke", "Install")
+        ui(wizard, "capture", evidence / "desktop-installer-progress.png")
+        ui(wizard, "wait", "Installation complete")
+        ui(wizard, "capture", evidence / "desktop-installer-complete.png")
+        ui(wizard, "invoke", "Finish")
+        assert wizard.wait(timeout=15) == 0
+    finally:
+        if wizard.poll() is None:
+            close(wizard)
+    same = subprocess.Popen([exe])
+    try:
+        ui(same, "wait", "Already installed")
+    finally:
+        close(same)
     assert (dest / "StatusMonitor.exe").is_file()
     record("User-selected new folder on a fixed drive outside the profile")
     child = subprocess.Popen([dest / "StatusMonitor.exe"])

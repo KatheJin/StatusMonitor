@@ -4,6 +4,10 @@ The Windows 11 x64 release candidate is unsigned. The operator will announce the
 
 Compare the download with SHA256SUMS.txt from the same build. In PowerShell, run `Get-FileHash .\StatusMonitor-Setup-x64.exe -Algorithm SHA256`. By using the included Microsoft Distributable Code, you agree to its additional Windows binary conditions in runtime/LICENSE.txt. See the accompanying THIRD-PARTY-NOTICES.md.
 
+## 0.3.3 field checkpoint
+
+Public Beta is paused. See the [field qualification guide](desktop-033.md). Setup opens a welcome page, lets you choose a writable folder on a local fixed drive and shows Windows Installer activity. Upgrading defaults to the existing location and can move the program in the MSI transaction. The desktop data stays in the Windows account. At the same version Setup offers launch or exit. For a manual move, back up, uninstall with **Keep data**, then install in the new folder. This per-user package does not provide an elevated machine-wide installation under Program Files. Use a writable private location on C: or D:. Windows protects the system directories.
+
 ## Using the desktop workspace
 
 Overview shows the timestamp and measured stage results of the latest recorded test. A fresh workspace labels unmeasured stages explicitly. The fixed navigation and status bar stay visible while the work area scrolls. The first launch starts no test. Diagnostics lets you select a scope, see its destinations and decide whether to run it. The loopback demo sends local ICMP and two local HTTP HEAD requests. Success establishes that the fixtures answered on this computer. Gateway and internet reachability require other observations. History lists this device's twenty most recent runs. Open one to see its conclusion and next check, expand stages or technical evidence, or export the selected report to a new JSON file in a writable local folder through the native Save dialog. Existing files are preserved. Exports can include local addresses and interface information.

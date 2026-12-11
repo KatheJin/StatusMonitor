@@ -11,7 +11,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-internal class Setup : Form
+internal partial class Setup : Form
 {
     static readonly Version Build = Assembly.GetExecutingAssembly().GetName().Version;
     static readonly bool Bundle = Assembly.GetExecutingAssembly().GetManifestResourceNames().Contains("payload.msi");
@@ -25,9 +25,8 @@ internal class Setup : Form
     readonly Label title = new Label(), note = new Label(), result = new Label();
     readonly Button browse = new Button(), execute = new Button(), backup = new Button(), restore = new Button();
     readonly CheckBox option = new CheckBox();
-    bool working, reviewing;
+    bool working;
     readonly Button back = new Button { AutoSize=true };
-    readonly Label step = new Label { AutoSize=true };
 
     static string Explain(string code)
     {
@@ -38,9 +37,10 @@ internal class Setup : Form
         case "space": return T("Setup requires 320 MiB free on each working drive.", "安装涉及的各个驱动器均需至少 320 MiB 可用空间。", "使用する各ドライブに 320 MiB の空き容量が必要です。");
         case "schema": case "journal": return T("Desktop data is incompatible or needs recovery. Open it with the compatible version first.", "桌面数据版本不兼容或需要恢复。请先使用兼容版本打开。", "データの互換性確認または復旧が必要です。対応するバージョンで開いてください。");
         case "shared": return T("Choose an empty folder on a local drive that other users cannot modify or replace.", "请选择本地磁盘上其他用户无法修改或替换的空文件夹。", "ほかのユーザーが変更・置換できないローカルディスクの空フォルダーを選んでください。");
-        case "location": return T("Choose a new, empty local folder. Existing installations use their registered folder.", "请选择空的本地文件夹。已有安装使用原位置。", "空のローカルフォルダーを選択してください。更新には登録済みの場所を使用します。");
+        case "location": return T("Choose a new, empty local folder. Choose a separate empty folder when moving an installation.", "请选择空的本地文件夹。迁移时选择与旧目录分开的空文件夹。", "空のローカルフォルダーを選択してください。移動する場合は元の場所と別の空フォルダーを指定してください。");
         case "version": return T("A newer version is installed.", "已安装较新版本。", "新しいバージョンがインストールされています。");
-        case "removal": return T("Program files or registration remain. Keep your data and run setup to repair before trying again.", "程序文件或卸载注册项仍然存在。请保留数据，运行安装程序修复后再试。", "プログラムまたは登録情報が残っています。データを保持し、セットアップで修復して再試行してください。");
+        case "permissions": return T("Choose a writable folder. This per-user installer does not install in Windows or Program Files.","请选择可写目录。当前用户安装不支持 Windows 或 Program Files 目录。","書き込み可能なフォルダーを選択してください。ユーザー別のため Windows や Program Files にはインストールできません。");
+        case "removal": return T("Windows still has a registered installation. Keep your data and check the Windows Installer event log.","Windows 中仍有安装注册信息。请保留数据并查看 Windows Installer 事件日志。","インストール登録が残っています。データを保持し、Windows Installer のイベントログを確認してください。");
         case "archive": return T("Check backup format, remaining history capacity and pending AI records. For a new profile, open and close the app once.", "请检查备份格式、历史剩余容量及未决 AI 记录。新用户目录请先打开并关闭一次应用。", "バックアップ形式、履歴の空き枠、未確定の AI 記録を確認してください。新規環境ではアプリを一度開いて閉じてください。");
         case "private": return T("Private storage could not be verified. Data was retained.", "无法验证私有目录，数据已保留。", "専用フォルダーを検証できないため、データを保持しました。");
         default: return T("Operation stopped. Check free space, file access and Windows Installer.", "操作已停止。请检查磁盘空间、文件占用和 Windows Installer。", "処理を停止しました。空き容量、ファイル使用状況、Windows Installer を確認してください。");
@@ -56,6 +56,7 @@ internal class Setup : Form
         using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("product-icon.ico"))
         using(var artwork=new Icon(resource)) Icon=(Icon)artwork.Clone();
         StartPosition = FormStartPosition.CenterScreen;
+        if(Bundle){BuildWizard();return;}
         var panel = new TableLayoutPanel {Dock=DockStyle.Fill, Padding=new Padding(20), ColumnCount=2, RowCount=7};
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         Controls.Add(panel);
@@ -66,8 +67,6 @@ internal class Setup : Form
         var brand=new FlowLayoutPanel {AutoSize=true,WrapContents=false,Margin=new Padding(0,0,0,8)};
         brand.Controls.Add(new PictureBox {Image=Icon.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Size=new Size(34,34),Margin=new Padding(0,0,9,0)});
         brand.Controls.Add(title); panel.Controls.Add(brand,0,0); panel.Controls.Add(languages,1,0);
-        panel.Controls.Add(step,0,6);panel.SetColumnSpan(step,2);
-        step.Margin=new Padding(0,12,0,0);
         note.Dock=DockStyle.Fill; note.AutoSize=true; note.MaximumSize=new Size(520,0);
         panel.Controls.Add(note,0,1); panel.SetColumnSpan(note,2);
         folder.Dock=DockStyle.Fill; folder.Text=(Guard.Registered("InstallLocation") ?? DefaultPath).TrimEnd('\\');
@@ -88,9 +87,7 @@ internal class Setup : Form
         panel.Controls.Add(actions,0,4); panel.SetColumnSpan(actions,2);
         result.AutoSize=true; result.MaximumSize=new Size(510,0); panel.Controls.Add(result,0,5); panel.SetColumnSpan(result,2);
         backup.Visible=restore.Visible=!Bundle;
-        actions.Controls.Add(back); back.Click+=(s,e)=>{reviewing=false;Translate();};
         execute.Click+=async(s,e)=>{
-            if(Bundle && !reviewing){reviewing=true;Translate();execute.Focus();return;}
             if(!Bundle && MessageBox.Show(this, option.Checked ?
                 T("Permanently delete this app's history, settings, cost records, key, WebView data and MCP grants?",
                   "永久删除此应用的历史、设置、费用记录、密钥、WebView 数据和 MCP 授权？","履歴、設定、費用記録、キー、WebView データ、MCP 許可を完全に削除しますか？"):
@@ -110,24 +107,11 @@ internal class Setup : Form
 
     void Translate()
     {
-        title.Text=(Bundle?T("Install or repair","安装或修复","インストール・修復"):T("Maintenance","应用维护","メンテナンス"))+"  "+BuildText;
-        note.Text=Bundle?T("Install for this Windows account. Start menu shortcuts are included. Setup runs offline.",
-            "仅为当前 Windows 用户安装。包含开始菜单快捷方式，全程离线。","現在のユーザー向けにオフラインでインストールします。スタートメニューに追加します。"):
-            T("Back up history, language and read-only AI cost records. Keys stay on this PC. Restoring clears report sharing.",
-              "备份检测历史、语言和只读 AI 费用记录。密钥留在本机。恢复会清除报告共享授权。",
-              "履歴、言語、読み取り専用の AI 費用記録を保存します。キーはこの PC に残り、復元時に共有を解除します。");
-        step.Visible=Bundle;
-        step.Text=reviewing?T("2 / 2   Confirm location and install","2 / 2   确认位置并安装","2 / 2   保存先を確認してインストール"):
-            T("1 / 2   Choose location and shortcuts","1 / 2   选择安装位置和快捷方式","1 / 2   保存先とショートカットを選択");
-        folder.ReadOnly=!Bundle || reviewing || Guard.Registered("InstallLocation")!=null;
-        browse.Enabled=!folder.ReadOnly;option.Enabled=!reviewing;
-        back.Visible=reviewing;back.Text=T("Back","上一步","戻る");
-        if(reviewing)note.Text=T("Review the folder below, then select Install / repair.","请确认下方目录，然后选择安装或修复。","保存先を確認し、インストール・修復を選んでください。");
-        browse.Text=T("Browse…","浏览…","参照…");
-        option.Text=Bundle?T("Add a desktop shortcut","添加桌面快捷方式","デスクトップにショートカットを追加"):
-            T("Also delete private desktop data","同时删除桌面应用的私有数据","アプリの専用データも削除");
-        execute.Text=Bundle?T("Install / repair","安装 / 修复","インストール / 修復"):T("Uninstall…","卸载…","アンインストール…");
-        if (Bundle && !reviewing) execute.Text=T("Next","下一步","次へ");
+        title.Text=T("Maintenance","应用维护","メンテナンス")+"  "+BuildText;
+        note.Text=T("Back up history, language and read-only cost records. Restoring clears report sharing.","备份历史、语言设置和只读费用记录。恢复后会清除报告共享授权。","履歴、言語、読み取り専用の費用記録を保存します。復元時に共有設定は解除されます。");
+        folder.ReadOnly=true;browse.Visible=false;
+        option.Text=T("Also delete private desktop data","同时删除桌面应用的私有数据","アプリの専用データも削除");
+        execute.Text=T("Uninstall…","卸载…","アンインストール…");
         backup.Text=T("New backup…","新建备份…","バックアップ…");restore.Text=T("Restore…","恢复…","復元…");
     }
 
@@ -200,7 +184,11 @@ internal class Setup : Form
             Guard.SystemReady();Guard.DataVersion();Guard.Location(dir,320L*1024*1024);
             Version old;
             if(code!=null && (!Version.TryParse(Guard.Registered("DisplayVersion"),out old) || old>new Version(BuildText)))throw new IOException("version");
-            if(code!=null)Unlocked(dir);
+            if(code!=null){
+                string installed=Guard.Registered("InstallLocation");
+                Guard.ProgramAccess(installed);Unlocked(installed);
+                if(op=="wizard-install" && Guard.Registered("DisplayVersion")==BuildText)throw new IOException("version");
+            }
             using(var payload=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.msi")) {
                 if(payload==null)throw new IOException("location");
                 // Windows Installer registers the source package name. Recreate that same
@@ -224,7 +212,7 @@ internal class Setup : Form
                     using (var sha=SHA256.Create()) {
                         if (!sha.ComputeHash(source).SequenceEqual(hash)) throw new IOException("location");
                         verified = true;
-                        string args="REBOOT=ReallySuppress INSTALLFOLDER="+Quote(Path.GetFullPath(dir));
+                        string args="REBOOT=ReallySuppress INSTALLFOLDER="+Quote(Path.GetFullPath(dir))+" SMREQUESTEDFOLDER="+Quote(Path.GetFullPath(dir));
                         if (Guard.Registered("DisplayVersion")==BuildText)
                             args+=" REINSTALL=Application REINSTALLMODE=vamus"+(flag?" ADDLOCAL=DesktopLink":" REMOVE=DesktopLink");
                         else args+=" ADDLOCAL="+(flag?"Application,DesktopLink":"Application");

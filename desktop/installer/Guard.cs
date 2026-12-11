@@ -198,8 +198,16 @@ internal sealed class Guard : IDisposable
         var info = new DirectoryInfo(path);
         if (info.Parent == null || Within(path, Data) || Within(Data, path)) throw new IOException("location");
         string existing = Registered("InstallLocation");
-        if (existing != null && !(Within(path, existing) && Within(existing, path))) throw new IOException("location");
-        if (info.Exists && info.EnumerateFileSystemInfos().Any() && existing == null) throw new IOException("location");
+        bool same = existing != null && Within(path,existing) && Within(existing,path);
+        if (bytes == 0 && !same) throw new IOException("location");
+        if (!same && existing != null && (Within(path,existing) || Within(existing,path))) throw new IOException("location");
+        if (info.Exists && info.EnumerateFileSystemInfos().Any() && !same) throw new IOException("location");
+        if (bytes > 0) {
+            foreach (var special in new[]{Environment.SpecialFolder.Windows,Environment.SpecialFolder.ProgramFiles,Environment.SpecialFolder.ProgramFilesX86}) {
+                string machine=Environment.GetFolderPath(special);
+                if (machine.Length>0 && Within(path,machine)) throw new IOException("permissions");
+            }
+        }
         foreach (var dir in new[]{path, Path.GetTempPath(), Local}) {
             var drive = new DriveInfo(Path.GetPathRoot(dir));
             if (drive.DriveType != DriveType.Fixed || drive.AvailableFreeSpace < bytes) throw new IOException("space");

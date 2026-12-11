@@ -63,7 +63,7 @@ def compile_ui(output, app, version, msi=None, failure_fixture=False):
         if msi:
             flags.append("/resource:" + str(msi) + ",payload.msi")
             flags.append("/resource:" + str(app / "SHA256SUMS.txt") + ",program-files.txt")
-        subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "Theme.cs", DESKTOP / "installer/Setup.cs",
+        subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "Theme.cs", DESKTOP / "installer/Setup.cs", DESKTOP / "installer/Wizard.cs",
                         DESKTOP / "installer/Guard.cs"], check=True)
 
 
@@ -81,6 +81,10 @@ def wix_source(app, work, version, fail):
     location = child(product, "Property", Id="INSTALLFOLDER", Secure="yes")
     child(location, "RegistrySearch", Id="RegisteredFolder", Root="HKCU", Key=ARP,
           Name="InstallLocation", Type="raw", Win64="yes")
+    child(product, "Property", Id="SMREQUESTEDFOLDER", Secure="yes")
+    child(product, "CustomAction", Id="SelectRequestedFolder", Property="INSTALLFOLDER", Value="[SMREQUESTEDFOLDER]")
+    sequence = child(product, "InstallExecuteSequence")
+    child(sequence, "Custom", Action="SelectRequestedFolder", After="AppSearch").text = "NOT Installed AND SMREQUESTEDFOLDER"
     child(product, "Condition", Message="Windows x64 and transaction rollback are required.").text = "Installed OR (VersionNT64 AND NOT RollbackDisabled)"
     target = child(product, "Directory", Id="TARGETDIR", Name="SourceDir")
     programs = child(target, "Directory", Id="LocalAppDataFolder")
@@ -128,7 +132,7 @@ def wix_source(app, work, version, fail):
         child(product, "CustomAction", Id="TestInterrupt", Directory="SystemFolder",
               ExeCommand='"[SystemFolder]cmd.exe" /d /c exit 39', Execute="deferred", Return="check", Impersonate="yes")
         child(target, "Directory", Id="SystemFolder")
-        child(child(product, "InstallExecuteSequence"), "Custom", Action="TestInterrupt", After="InstallFiles").text = "NOT Installed"
+        child(sequence, "Custom", Action="TestInterrupt", After="InstallFiles").text = "NOT Installed"
     path = work / "product.wxs"
     ET.ElementTree(doc).write(path, encoding="utf-8", xml_declaration=True)
     return path
