@@ -41,6 +41,9 @@ internal partial class Setup : Form
         case "version": return T("A newer version is installed.", "已安装较新版本。", "新しいバージョンがインストールされています。");
         case "permissions": return T("Choose a writable folder. This per-user installer does not install in Windows or Program Files.","请选择可写目录。当前用户安装不支持 Windows 或 Program Files 目录。","書き込み可能なフォルダーを選択してください。ユーザー別のため Windows や Program Files にはインストールできません。");
         case "removal": return T("Windows still has a registered installation. Keep your data and check the Windows Installer event log.","Windows 中仍有安装注册信息。请保留数据并查看 Windows Installer 事件日志。","インストール登録が残っています。データを保持し、Windows Installer のイベントログを確認してください。");
+        case "MSI 1625": return T("Windows policy blocked this installation. Ask your administrator whether per-user MSI installation is allowed. If your organization permits it, use the portable edition.",
+            "Windows 策略阻止了安装。请向管理员确认是否允许当前用户安装 MSI。如果组织允许，可以使用便携版。",
+            "Windows のポリシーによりインストールできません。ユーザー別 MSI の利用可否を管理者に確認してください。組織で許可されていればポータブル版も使えます。");
         case "archive": return T("Check backup format, remaining history capacity and pending AI records. For a new profile, open and close the app once.", "请检查备份格式、历史剩余容量及未决 AI 记录。新用户目录请先打开并关闭一次应用。", "バックアップ形式、履歴の空き枠、未確定の AI 記録を確認してください。新規環境ではアプリを一度開いて閉じてください。");
         case "private": return T("Private storage could not be verified. Data was retained.", "无法验证私有目录，数据已保留。", "専用フォルダーを検証できないため、データを保持しました。");
         default: return T("Operation stopped. Check free space, file access and Windows Installer.", "操作已停止。请检查磁盘空间、文件占用和 Windows Installer。", "処理を停止しました。空き容量、ファイル使用状況、Windows Installer を確認してください。");

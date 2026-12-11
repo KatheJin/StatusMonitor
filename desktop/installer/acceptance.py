@@ -300,11 +300,8 @@ def run():
             ui(child, "capture", evidence / ("desktop-installed-" + name + ".png"))
         ui(child, "narrow", "")
         ui(child, "capture", evidence / "desktop-installed-compact.png")
-        dpi = int(subprocess.check_output(["powershell.exe", "-NoProfile", "-STA", "-File",
-                  "desktop/acceptance-window.ps1", str(child.pid), "dpi", ""], text=True).strip())
-        (evidence / "installed-display.json").write_text(json.dumps({"dpi":dpi,"awareness":"PerMonitorV2"}))
-        if dpi > 96:
-            ui(child, "capture", evidence / "desktop-installed-high-dpi.png")
+        subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File", "desktop/hosted-display.ps1",
+                        str(child.pid)], check=True, timeout=100)
 
     finally:
         close(child)

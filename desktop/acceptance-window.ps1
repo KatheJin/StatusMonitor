@@ -15,6 +15,7 @@ using System;
 using System.Text;
 using System.Runtime.InteropServices;
 public static class ProductWindow {
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     delegate bool Each(IntPtr h, IntPtr state);
     [DllImport("user32.dll")] static extern bool EnumWindows(Each f,IntPtr state);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
@@ -145,6 +146,7 @@ public static class ProductWindow {
     }
 }
 '@
+[void][ProductWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $deadline = [datetime]::UtcNow.AddSeconds(100)
 do {
     if ($setupWindow) {
