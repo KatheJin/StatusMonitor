@@ -1,0 +1,67 @@
+name: Inspect per-user upgrade placement
+on:
+  push:
+    branches: [qa/022a-native-evidence]
+    paths: [.github/workflows/relocation-evidence.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  placement:
+    runs-on: windows-11-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 89b31bce7ee8c6ab4bf968e931ab589fafaa703a
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          run-id: 48806989272
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: StatusMonitor-Windows-distribution
+          run-id: 48653421777
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous-release
+      - name: Observe only the two synthetic installation directories
+        shell: pwsh
+        run: |
+          python desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" a142aec708cfe47cc85d72fa64b542f45dc7abb2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          @'
+          import hashlib, os, subprocess, winreg
+          from pathlib import Path
+          base = Path(os.environ["RUNNER_TEMP"])
+          old = base / "previous-release/StatusMonitor-Setup-x64.exe"
+          new = base / "distribution/StatusMonitor-Setup-x64.exe"
+          broken = base / "msi-fixtures/interrupted.exe"
+          assert hashlib.sha256(old.read_bytes()).hexdigest() == "b611fc42c3e6bd2baae2ec5d9b77bb37c8c70329e34371128a761b1779b55168"
+          first = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Placement A"
+          second = first.with_name("Placement B")
+          assert not first.exists() and not second.exists()
+          def check(phase, image, operation, *args):
+              p = subprocess.run([image, "--batch", operation, *args],timeout=180)
+              try:
+                  with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Uninstall\StatusMonitorDesktop") as key:
+                      loc = Path(winreg.QueryValueEx(key,"InstallLocation")[0])
+                      version = winreg.QueryValueEx(key,"DisplayVersion")[0]
+              except FileNotFoundError:
+                  loc,version=None,None
+              print(phase, p.returncode, version, "registry",loc==first,loc==second,"exes",*( (path/"StatusMonitor.exe").exists() for path in [first,second]), "counts",*(sum(f.is_file() for f in path.rglob("*")) for path in [first,second]),flush=True)
+              return p.returncode
+          assert check("old",old,"install",first,"desktop")==0
+          check("rollback",broken,"install",second,"desktop")
+          check("upgrade",new,"install",second,"desktop")
+          check("uninstall-keep",new,"uninstall","keep")
+          '@ | Set-Content "$env:RUNNER_TEMP/placement.py" -Encoding utf8
+          $launcher = Get-Content scripts/desktop_standard_user.py -Raw
+          $launcher.Replace('"desktop/installer/acceptance.py"', 'str(Path(os.environ["RUNNER_TEMP"])/"placement.py")') | Set-Content "$env:RUNNER_TEMP/token.py" -Encoding utf8
+          python "$env:RUNNER_TEMP/token.py" setup
