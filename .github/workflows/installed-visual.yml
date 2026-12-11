@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 08f68692d1cef5305c39a9bca90a418260ac9868
+          ref: ac326428aa8c61a8976c2a18629c125ef6e98c3f
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: desktop-transaction-inputs
-          run-id: 48814123187
+          run-id: 48817309841
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}
       - name: Open the actual installed application on a clean user profile
@@ -30,7 +30,7 @@ jobs:
           if($line.Count -ne 1 -or (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $line[0].Substring(0,64)){throw 'Portable digest mismatch'}
           Expand-Archive -LiteralPath $zipPath -DestinationPath "$env:RUNNER_TEMP/inspect"
           $py="$env:RUNNER_TEMP/inspect/StatusMonitor/runtime/python.exe"
-          & $py -I -B desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" dbc9d4023be84a0b229f02ced8d6c6a5ecf73b8a
+          & $py -I -B desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" 86a68ead06ff0edddbd25953bc3f13d31d9277fa
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           @'
           import os, subprocess, sys, sqlite3, ctypes
@@ -43,7 +43,6 @@ jobs:
           db=Path(os.environ["LOCALAPPDATA"])/"StatusMonitor Desktop Alpha/History/network.db"
           assert not dest.exists() and not db.exists() and not ctypes.windll.shell32.IsUserAnAdmin()
           def ctl(app,action,value):
-              print("installed UI",action, str(value) if action in ("wait","invoke","focus") else "", "exit",app.poll(),flush=True)
               subprocess.run(["powershell.exe","-NoProfile","-STA","-File","desktop/acceptance-window.ps1",str(app.pid),action,str(value)],check=True,timeout=120)
           def shot(app,name):
               ctl(app,"capture",out/("desktop-"+name+".png"))
