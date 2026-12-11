@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  windows-desktop:
+  windows-x64-build:
     runs-on: windows-2025
     timeout-minutes: 36
     steps:
@@ -73,6 +73,59 @@ jobs:
           python scripts/desktop_standard_user.py portable "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
       - name: Build offline installer, portable distribution and isolated upgrade fixtures
         run: python desktop/installer/build.py "$env:RUNNER_TEMP/portable" "$env:RUNNER_TEMP/distribution" --fixtures "$env:RUNNER_TEMP/msi-fixtures"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          path: |
+            ${{ runner.temp }}/distribution/
+            ${{ runner.temp }}/msi-fixtures/
+            ${{ runner.temp }}/portable/SHA256SUMS.txt
+            ${{ runner.temp }}/portable/build.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.native.outcome != 'skipped' }}
+        with:
+          name: desktop-x64-runtime-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 30
+  windows-desktop:
+    needs: windows-x64-build
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          architecture: x64
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          path: ${{ runner.temp }}
+      - name: Verify exact x64 distribution and prepare the Windows 11 client
+        shell: pwsh
+        run: |
+          python desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" (git rev-parse HEAD)
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $portable = "$env:RUNNER_TEMP/portable"
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/distribution/StatusMonitor-Portable-x64.zip" -Destination "$portable/StatusMonitor-win-x64.zip"
+          Expand-Archive -LiteralPath "$portable/StatusMonitor-win-x64.zip" -DestinationPath $portable
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix web
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Check the Windows 11 client with the extracted x64 executable
+        id: native
+        run: python scripts/desktop_standard_user.py portable "$env:RUNNER_TEMP/portable/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
       - name: Select the archived 0.3.2 installer when available
         id: previous
         if: github.repository == 'KatheJin/StatusMonitor'
