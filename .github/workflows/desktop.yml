@@ -123,6 +123,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm ci --prefix web
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm --prefix web run build:network
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Check the Windows 11 client with the extracted x64 executable
         id: native
         run: python scripts/desktop_standard_user.py portable "$env:RUNNER_TEMP/portable/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
