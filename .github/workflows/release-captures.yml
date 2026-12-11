@@ -1,0 +1,38 @@
+name: Verify release captures
+on:
+  push:
+    branches: [qa/022a-native-evidence]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      matrix:
+        image: [desktop-installer, desktop-installer-location, desktop-installer-progress]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: KatheJin/StatusMonitor
+          run-id: 48740095495
+          name: desktop-screenshots-and-measurements
+          path: captures
+      - name: Verify and transfer the requested native PNG
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import base64, hashlib, os, struct
+          name=os.environ['IMAGE']
+          assert name in ('desktop-installer','desktop-installer-location','desktop-installer-progress')
+          data=(Path('captures')/(name+'.png')).read_bytes()
+          assert data.startswith(b'\x89PNG\r\n\x1a\n') and len(data) <= 1500000
+          width,height=struct.unpack('>II',data[16:24])
+          print('SCREEN_METADATA',name,width,height,len(data),hashlib.sha256(data).hexdigest(),hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest())
+          text=base64.b64encode(data).decode()
+          for pos in range(0,len(text),1536): print('SCREEN_BYTES',pos,text[pos:pos+1536])
+          PY
