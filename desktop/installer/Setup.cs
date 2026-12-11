@@ -248,6 +248,12 @@ internal partial class Setup : Form
     [STAThread] public static int Main(string[] args)
     {
         try {
+            if (Guard.Elevated()) {
+                if (args.Length == 0 || args.SequenceEqual(new[]{"--uninstall"}))
+                    MessageBox.Show(T("Open Setup or Maintenance from your standard Windows session.",
+                        "请在普通用户会话中打开安装或维护程序。", "通常のユーザーセッションでセットアップまたはメンテナンスを開いてください。"), "Status Monitor");
+                return 31;
+            }
 #if ROLLBACK_REHEARSAL
             if(args.Length==2 && args[0]=="--check-space" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
                 Guard.Location(args[1],Int64.MaxValue);

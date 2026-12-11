@@ -18,6 +18,24 @@ internal sealed class Guard : IDisposable
     internal static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     internal static readonly string Data = Path.Combine(Local, "StatusMonitor Desktop Alpha");
     internal const string Arp = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\StatusMonitorDesktop";
+    internal static bool Elevated()
+    {
+        using (var identity = WindowsIdentity.GetCurrent()) {
+            if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator)) return true;
+            int bytes;
+            if (!GetTokenInformation(identity.Token, 25, IntPtr.Zero, 0, out bytes) && bytes <= 0) return true;
+            IntPtr label = Marshal.AllocHGlobal(bytes);
+            try {
+                if (!GetTokenInformation(identity.Token, 25, label, bytes, out bytes)) return true;
+                var integrity = new SecurityIdentifier(Marshal.ReadIntPtr(label));
+                return !integrity.Equals(new SecurityIdentifier("S-1-16-8192")) && !integrity.Equals(new SecurityIdentifier("S-1-16-8448"))
+                    && !integrity.Equals(new SecurityIdentifier("S-1-16-4096")) && !integrity.Equals(new SecurityIdentifier("S-1-16-0"));
+            } finally { Marshal.FreeHGlobal(label); }
+        }
+    }
+    [DllImport("advapi32.dll", SetLastError=true)]
+    static extern bool GetTokenInformation(IntPtr token, int field, IntPtr data, int length, out int required);
+
     internal static readonly SecurityIdentifier Sid = WindowsIdentity.GetCurrent().User;
     Mutex gate, single;
     bool gateHeld, singleHeld;

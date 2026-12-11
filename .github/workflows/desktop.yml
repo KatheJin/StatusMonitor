@@ -70,7 +70,7 @@ jobs:
         run: |
           $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -DestinationPath $dir
-          node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
+          python scripts/desktop_standard_user.py portable "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
       - name: Build offline installer, portable distribution and isolated upgrade fixtures
         run: python desktop/installer/build.py "$env:RUNNER_TEMP/portable" "$env:RUNNER_TEMP/distribution" --fixtures "$env:RUNNER_TEMP/msi-fixtures"
       - name: Select the archived 0.3.2 installer when available
@@ -101,7 +101,7 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/previous-release
       - name: Exercise Windows Installer transactions and recovery on the disposable runner
-        run: python desktop/installer/acceptance.py
+        run: python scripts/desktop_standard_user.py setup
       - uses: actions/upload-artifact@v4
         with:
           name: StatusMonitor-Windows-distribution
