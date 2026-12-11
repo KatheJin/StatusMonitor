@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 89b31bce7ee8c6ab4bf968e931ab589fafaa703a
+          ref: 70455ea8258e69d9525746c7bd136246b78dc855
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: desktop-transaction-inputs
-          run-id: 48806989272
+          run-id: 48811132996
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@v4
@@ -34,7 +34,7 @@ jobs:
       - name: Observe only the two synthetic installation directories
         shell: pwsh
         run: |
-          python desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" a142aec708cfe47cc85d72fa64b542f45dc7abb2
+          python desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" 667d47b7e19753b3eb9c0e4dde508f6e7980f3a8
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           @'
           import hashlib, os, subprocess, winreg
@@ -49,7 +49,7 @@ jobs:
           assert not first.exists() and not second.exists()
           def check(phase, image, operation, *args):
               p = subprocess.run([image, "--batch", operation, *args],timeout=180,capture_output=True,text=True)
-              print("wrapper detail",p.stderr.strip()[-120:],flush=True)
+              print("setup result",p.stderr.strip()[-120:],flush=True)
               try:
                   with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Uninstall\StatusMonitorDesktop") as key:
                       loc = Path(winreg.QueryValueEx(key,"InstallLocation")[0])
@@ -59,25 +59,10 @@ jobs:
               print(phase, p.returncode, version, "registry",loc==first,loc==second,"exes",*( (path/"StatusMonitor.exe").exists() for path in [first,second]), "counts",*(sum(f.is_file() for f in path.rglob("*")) for path in [first,second]),flush=True)
               return p.returncode
           assert check("old",old,"install",first,"desktop")==0
-          code=check("uninstall-old-with-candidate",new,"uninstall","keep")
-          if (first/"StatusMonitor.exe").is_file():
-              import ctypes
-              with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Uninstall\StatusMonitorDesktop") as key:
-                  product=winreg.QueryValueEx(key,"ProductCode")[0]
-              msi=ctypes.windll.msi
-              print("registered-state",msi.MsiQueryProductStateW(product),flush=True)
-              msi.MsiSetInternalUI(2,None)
-              log=base/"placement-msi.log"
-              assert msi.MsiEnableLogW(8191,str(log),0)==0
-              rc=msi.MsiConfigureProductExW(product,0,2,'REMOVE=ALL REBOOT=ReallySuppress MSIRESTARTMANAGERCONTROL=Disable INSTALLFOLDER="'+str(first)+'"')
-              print("MSI explicit removal",rc,"old-exe",(first/"StatusMonitor.exe").is_file(),flush=True)
-              if log.exists():
-                  raw=log.read_bytes()
-                  rows=raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs",errors="replace").splitlines()
-                  for row in rows:
-                      if "Action ended" in row and ("RemoveFiles" in row or "AppSearch" in row or "InstallFinalize" in row) or "MainEngineThread is returning" in row:
-                          print(row,flush=True)
-                  print("source/destination",sum(str(first).lower() in r.lower() for r in rows),sum(str(second).lower() in r.lower() for r in rows),flush=True)
+          assert 40==check("rollback",broken,"install",second,"desktop")
+          assert 0==check("upgrade",new,"install",second,"desktop")
+          assert (second/"StatusMonitor.exe").is_file() and not (first/"StatusMonitor.exe").is_file()
+          assert 0==check("uninstall-keep",new,"uninstall","keep")
           '@ | Set-Content "$env:RUNNER_TEMP/placement.py" -Encoding utf8
           $launcher = Get-Content scripts/desktop_standard_user.py -Raw
           $launcher.Replace('"desktop/installer/acceptance.py"', 'str(Path(os.environ["RUNNER_TEMP"])/"placement.py")') | Set-Content "$env:RUNNER_TEMP/token.py" -Encoding utf8
