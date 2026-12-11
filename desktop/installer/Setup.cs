@@ -40,6 +40,9 @@ internal partial class Setup : Form
         case "location": return T("Choose a new, empty local folder. Choose a separate empty folder when moving an installation.", "请选择空的本地文件夹。迁移时选择与旧目录分开的空文件夹。", "空のローカルフォルダーを選択してください。移動する場合は元の場所と別の空フォルダーを指定してください。");
         case "version": return T("A newer version is installed.", "已安装较新版本。", "新しいバージョンがインストールされています。");
         case "permissions": return T("Choose a writable folder. This per-user installer does not install in Windows or Program Files.","请选择可写目录。当前用户安装不支持 Windows 或 Program Files 目录。","書き込み可能なフォルダーを選択してください。ユーザー別のため Windows や Program Files にはインストールできません。");
+        case "migration": return T("Windows could not verify the move. Check the installed version and its folder in Settings. To move manually, back up your history, uninstall keeping data, then choose the new folder in Setup.",
+            "Windows 未能验证迁移结果。请先在设置中检查已安装版本和目录。手动迁移时，先备份历史，卸载时保留数据，再运行安装程序选择新目录。",
+            "移動結果を確認できませんでした。設定でインストール済みのバージョンと場所を確認してください。手動で移動する場合は履歴をバックアップし、データを残してアンインストールしてから、新しい場所にインストールしてください。");
         case "removal": return T("Windows still has a registered installation. Keep your data and check the Windows Installer event log.","Windows 中仍有安装注册信息。请保留数据并查看 Windows Installer 事件日志。","インストール登録が残っています。データを保持し、Windows Installer のイベントログを確認してください。");
         case "MSI 1625": return T("Windows policy blocked this installation. Ask your administrator whether per-user MSI installation is allowed. If your organization permits it, use the portable edition.",
             "Windows 策略阻止了安装。请向管理员确认是否允许当前用户安装 MSI。如果组织允许，可以使用便携版。",
@@ -143,6 +146,65 @@ internal partial class Setup : Form
         return "\""+text.TrimEnd('\\')+"\"";
     }
 
+    [DllImport("msi.dll",CharSet=CharSet.Unicode)] static extern uint MsiBeginTransaction(string name,uint attributes,out uint handle,out IntPtr ownerEvent);
+    [DllImport("msi.dll")] static extern uint MsiEndTransaction(uint state);
+    [DllImport("msi.dll")] static extern uint MsiCloseHandle(uint handle);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("msi.dll",CharSet=CharSet.Unicode)] static extern uint MsiEnumRelatedProducts(string upgrade,uint reserved,uint index,StringBuilder product);
+
+    static void CheckMsi(uint result)
+    {
+        if(result!=0)throw new IOException("MSI "+result);
+    }
+
+    static bool SameFolder(string a,string b)
+    {
+        return a!=null && b!=null && Guard.Within(a,b) && Guard.Within(b,a);
+    }
+
+    static void RemoveInstalledProduct(string code,string installed)
+    {
+        var product=new StringBuilder(39);
+        for(uint index=0;;index++){
+            uint result=MsiEnumRelatedProducts("{CCF47268-C393-4CD4-BE55-85D194778B83}",0,index,product);
+            if(result==259)throw new IOException("removal"); // ERROR_NO_MORE_ITEMS
+            CheckMsi(result);
+            if(String.Equals(product.ToString(),code,StringComparison.OrdinalIgnoreCase))break;
+        }
+        CheckMsi(MsiConfigureProductEx(code,0,2,"REMOVE=ALL REBOOT=ReallySuppress MSIRESTARTMANAGERCONTROL=Disable INSTALLFOLDER="+Quote(installed)));
+        if(Guard.Registered("ProductCode")!=null || File.Exists(Path.Combine(installed,"StatusMonitor.exe")))
+            throw new IOException("removal");
+    }
+
+    static void MoveInstallation(string code,string installed,string directory,string package,string arguments)
+    {
+        const uint Rollback=0, Commit=1;
+        uint handle;
+        IntPtr ownerEvent;
+        CheckMsi(MsiBeginTransaction("Status Monitor Desktop migration",0,out handle,out ownerEvent));
+        try {
+            // Give the cached predecessor MSI its own destination. Its nested major-upgrade
+            // removal otherwise has no reliable old directory to use on every client.
+            try {
+                RemoveInstalledProduct(code,installed);
+                CheckMsi(MsiInstallProduct(package,arguments));
+                if(!SameFolder(Guard.Registered("InstallLocation"),directory) ||
+                   Guard.Registered("DisplayVersion")!=BuildText ||
+                   !File.Exists(Path.Combine(directory,"StatusMonitor.exe")) ||
+                   !File.Exists(Path.Combine(directory,"StatusMonitorMaintenance.exe")) ||
+                   File.Exists(Path.Combine(installed,"StatusMonitor.exe")))
+                    throw new IOException("migration");
+            } catch {
+                CheckMsi(MsiEndTransaction(Rollback));
+                throw;
+            }
+            CheckMsi(MsiEndTransaction(Commit));
+        } finally {
+            MsiCloseHandle(handle);
+            if(ownerEvent!=IntPtr.Zero)CloseHandle(ownerEvent);
+        }
+    }
+
     static void Recovery(string op,string file)
     {
         string dir=Guard.Registered("InstallLocation");
@@ -177,18 +239,16 @@ internal partial class Setup : Form
                 string installed = Guard.Registered("InstallLocation");
                 Guard.Location(installed,0);
                 if(flag){Guard.DataVersion();Guard.PurgeTree(false);Recovery("check-delete",null);}
-                uint rc=MsiConfigureProductEx(code,0,2,"REMOVE=ALL REBOOT=ReallySuppress MSIRESTARTMANAGERCONTROL=Disable INSTALLFOLDER="+Quote(installed));
-                if(rc!=0)throw new IOException("MSI "+rc);
-                if (Guard.Registered("ProductCode") != null || File.Exists(Path.Combine(installed,"StatusMonitor.exe")))
-                    throw new IOException("removal");
+                RemoveInstalledProduct(code,installed);
                 if(flag)Guard.PurgeTree(true);
                 return;
             }
             Guard.SystemReady();Guard.DataVersion();Guard.Location(dir,320L*1024*1024);
             Version old;
             if(code!=null && (!Version.TryParse(Guard.Registered("DisplayVersion"),out old) || old>new Version(BuildText)))throw new IOException("version");
+            string previousFolder=Guard.Registered("InstallLocation");
             if(code!=null){
-                string installed=Guard.Registered("InstallLocation");
+                string installed=previousFolder;
                 Guard.ProgramAccess(installed);Unlocked(installed);
                 if(op=="wizard-install" && Guard.Registered("DisplayVersion")==BuildText)throw new IOException("version");
             }
@@ -224,8 +284,10 @@ internal partial class Setup : Form
                     if(MsiEnableLog(0x1fff,Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"),"rollback.log"),0)!=0)
                         throw new IOException("fixture");
 #endif
-                        uint rc=MsiInstallProduct(temp,args);
-                        if(rc!=0)throw new IOException("MSI "+rc);
+                        if(code!=null && !SameFolder(previousFolder,dir)){
+                            if(Guard.Registered("DisplayVersion")==BuildText)throw new IOException("location");
+                            MoveInstallation(code,previousFolder,dir,temp,args);
+                        } else CheckMsi(MsiInstallProduct(temp,args));
                     }
                 } finally {
                     File.Delete(writing);

@@ -178,9 +178,11 @@ def run():
     batch(exe, "install", relocated, "desktop")
     dest = relocated
     app = dest / "StatusMonitor.exe"
-    assert not (original / "StatusMonitor.exe").exists() and app.is_file()
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, arp) as key:
-        assert Path(winreg.QueryValueEx(key,"InstallLocation")[0]) == dest
+        registered_folder = Path(winreg.QueryValueEx(key, "InstallLocation")[0])
+    placement = {"old_exe": (original / "StatusMonitor.exe").is_file(), "new_exe": app.is_file(),
+                 "registered_new": registered_folder == dest, "registered_old": registered_folder == original}
+    assert placement == {"old_exe": False, "new_exe": True, "registered_new": True, "registered_old": False}, placement
     record("Transactional upgrade relocation, old files removed and new location registered")
     assert registered() == version and digest(dest / "StatusMonitorMaintenance.exe") != prior
     record("Upgrade committed and the installed maintenance executable changed version")
