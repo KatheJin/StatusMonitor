@@ -55,6 +55,7 @@ internal sealed partial class DesktopWindow : Form
         status.Text = Words("Opening local diagnostics…", "正在打开本地诊断…", "ローカル診断を開いています…");
         Controls.Add(browser); Controls.Add(status);
         Theme.Apply(this);
+        InitCaption();
         Shown += async delegate { await Open(); };
         FormClosing += async (sender, e) => {
             if (closeReady || browserStopped == null) { closing = true; return; }

@@ -253,7 +253,8 @@ do {
         exit 0
     }
     $app.Refresh()
-    if ($app.HasExited -or $app.MainWindowTitle -ne 'Status Monitor') { throw "Application unavailable: $($app.MainWindowTitle)" }
+    $expectedTitle = if ($setupWindow) { 'Status Monitor Setup' } else { 'Status Monitor' }
+    if ($app.HasExited -or $app.MainWindowTitle -ne $expectedTitle) { throw "Application unavailable: $($app.MainWindowTitle)" }
     Start-Sleep -Milliseconds 300
 } while ([datetime]::UtcNow -lt $deadline)
 $controls = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)

@@ -323,10 +323,6 @@ export function DesktopApp() {
   return (
     <div className="shell">
       <aside>
-        <div className="brand">
-          <img src="/mark.png" alt="" />
-          <b>Status Monitor</b>
-        </div>
         <nav aria-label="Status Monitor">
           {nav.map(([key, Icon]) => (
             <button
