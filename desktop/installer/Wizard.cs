@@ -64,10 +64,23 @@ internal partial class Setup
         execute.Click+=async(s,e)=>await Advance();
         back.Click+=(s,e)=>{page=Page.Welcome;RenderWizard();};
         leave.Click+=(s,e)=>Close();
-        details.Click+=(s,e)=>MessageBox.Show(this,Explain(errorCode)+Environment.NewLine+SafeCode(errorCode)+Environment.NewLine+
+        details.Click+=(s,e)=>{
+            if(errorCode=="move_required"){
+                try {
+                    string dir=Guard.Registered("InstallLocation");
+                    Guard.ProgramAccess(dir);
+                    string maintenance=Path.Combine(dir,"StatusMonitorMaintenance.exe");
+                    Guard.NoRedirect(maintenance);
+                    Process.Start(new ProcessStartInfo(maintenance,"--uninstall"){UseShellExecute=false,WorkingDirectory=dir}).Dispose();
+                    Close();
+                } catch { MessageBox.Show(this,T("Open Status Monitor Maintenance from Start.","请从开始菜单打开 Status Monitor Maintenance。","スタートから Status Monitor Maintenance を開いてください。"),Text); }
+                return;
+            }
+            MessageBox.Show(this,Explain(errorCode)+Environment.NewLine+SafeCode(errorCode)+Environment.NewLine+
             T("Windows Installer events: Event Viewer → Windows Logs → Application → MsiInstaller.",
               "Windows Installer 日志：事件查看器 → Windows 日志 → 应用程序 → MsiInstaller。",
               "Windows Installer の記録：イベント ビューアー → Windows ログ → Application → MsiInstaller。"),Text);
+        };
         FormClosing+=(s,e)=>{if(working)e.Cancel=true;};
         pages.SizeChanged+=(s,e)=>{var width=Math.Max(180,pages.ClientSize.Width-content.Padding.Horizontal-24);
             title.MaximumSize=note.MaximumSize=summary.MaximumSize=new Size(width,0);
@@ -100,7 +113,7 @@ internal partial class Setup
         bool elevated=new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
         launch.Visible=page==Page.Complete&&!elevated;
         summary.Visible=done;summary.Text=done?(Guard.Registered("InstallLocation")??""):"";
-        details.Visible=page==Page.Failed;details.Text=T("Error and log location","错误信息与日志位置","エラーとログの場所");
+        details.Visible=page==Page.Failed;details.Text=errorCode=="move_required"?T("Open uninstall options…","打开卸载选项…","アンインストールの設定を開く…"):T("Error and log location","错误信息与日志位置","エラーとログの場所");
         languages.Enabled=!working;execute.Visible=!working;execute.Text=T("Next","下一步","次へ");
         if(page==Page.Welcome){
             title.Text=T("Welcome to Status Monitor","欢迎使用 Status Monitor","Status Monitor へようこそ");
@@ -108,9 +121,9 @@ internal partial class Setup
                 "检测连接在哪个阶段中断，对照不同位置的结果，并在本机保存历史。",
                 "接続がどの段階で止まるかを調べ、観測地点ごとの結果を比較できます。履歴はこの PC に保存されます。");
         }else if(choose){
-            title.Text=names[1];note.Text=T("Choose an empty folder on a local fixed drive. An upgrade can keep or move the existing installation.",
-                "选择本地固定磁盘上的空文件夹。升级可以沿用原位置，也可以迁移到新目录。",
-                "固定ドライブの空フォルダーを選択してください。更新時は現在の場所を引き継ぐことも、変更することもできます。");
+            title.Text=names[1];note.Text=T("Choose a folder on a local fixed drive. To upgrade, keep the current folder. Choosing a new folder opens the steps to move your installation.",
+                "选择本地固定磁盘上的目录。沿用原目录可直接升级，选择新目录可查看保留数据的迁移步骤。",
+                "固定ドライブのフォルダーを選んでください。現在の場所ではそのまま更新できます。別の場所を選ぶと、データを残して移動する手順が表示されます。");
             execute.Text=previous==null?T("Install","安装","インストール"):T("Upgrade","升级","更新");
         }else if(working){
             title.Text=T("Installing Status Monitor","正在安装 Status Monitor","インストール中");
@@ -122,7 +135,7 @@ internal partial class Setup
             note.Text=T("Status Monitor is available from Start.","可以从开始菜单打开 Status Monitor。","スタートから Status Monitor を起動できます。");
             execute.Text=page==Page.Installed&&!elevated?launch.Text:names[3];
         }else if(page==Page.Failed){
-            title.Text=T("Installation stopped","安装已停止","インストールが停止しました");note.Text=Explain(errorCode);
+            title.Text=errorCode=="move_required"?T("Move to another folder","迁移到其他目录","別のフォルダーに移動"):T("Installation stopped","安装已停止","インストールが停止しました");note.Text=Explain(errorCode);
             execute.Text=T("Return to location","重新选择位置","保存先に戻る");
         }else{
             title.Text=T("A newer version is installed","已安装更新的版本","新しいバージョンがインストールされています");
@@ -135,9 +148,15 @@ internal partial class Setup
     async Task Advance()
     {
         if(working)return;
-        if(page==Page.Welcome||page==Page.Failed){page=Page.Destination;RenderWizard();folder.Focus();return;}
+        if(page==Page.Welcome||page==Page.Failed){if(page==Page.Failed && errorCode=="move_required")folder.Text=(Guard.Registered("InstallLocation")??DefaultPath).TrimEnd('\\');page=Page.Destination;RenderWizard();folder.Focus();return;}
         if(page==Page.Destination){
             string dir=folder.Text;bool shortcut=option.Checked;
+            try {
+                Guard.NoRedirect(dir);
+                if(MoveRequested(dir,Guard.Registered("InstallLocation"))){
+                    errorCode="move_required";page=Page.Failed;RenderWizard();details.Focus();return;
+                }
+            } catch {errorCode="location";page=Page.Failed;RenderWizard();return;}
             working=true;page=Page.Installing;RenderWizard();
             try {await Task.Run(()=>Operate("wizard-install",dir,shortcut,null));page=Page.Complete;}
             catch(Exception e){errorCode=e is UnauthorizedAccessException?"permissions":SafeCode(e.Message);page=Page.Failed;}

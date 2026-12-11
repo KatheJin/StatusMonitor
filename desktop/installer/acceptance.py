@@ -167,32 +167,46 @@ def run():
     original = dest
     relocated = dest.with_name("Relocated Status Monitor")
     assert not relocated.exists()
-    batch(broken, "install", relocated, "desktop", expected=40)
+    change = subprocess.Popen([exe])
+    try:
+        ui(change, "invoke", "Next")
+        ui(change, "setup-folder", r"C:\Apps\StatusMonitor")
+        ui(change, "invoke", "Upgrade")
+        ui(change, "wait", "Move to another folder")
+        ui(change, "wait", "Open uninstall options…")
+        ui(change, "invoke", "Return to location")
+        ui(change, "wait", "Upgrade")
+    finally:
+        close(change)
+    batch(exe, "install", relocated, "desktop", expected=32)
+    assert not relocated.exists() and registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior
+    record("Selecting another folder preserves the existing installation before showing move instructions")
+    batch(broken, "install", original, "desktop", expected=40)
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
     assert registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     record("Deferred MSI failure rolled back the old product, files and registration")
-    assert not (relocated / "StatusMonitor.exe").exists()
+    batch(exe, "uninstall", "keep")
+    assert registered() is None and not (original / "StatusMonitor.exe").exists()
+    assert not start.exists() and not shortcut.exists() and sql(ai, "SELECT * FROM runs") == before_ai
     batch(exe, "install", relocated, "desktop")
     dest = relocated
     app = dest / "StatusMonitor.exe"
+    assert not (original / "StatusMonitor.exe").exists() and app.is_file()
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, arp) as key:
-        registered_folder = Path(winreg.QueryValueEx(key, "InstallLocation")[0])
-    placement = {"old_exe": (original / "StatusMonitor.exe").is_file(), "new_exe": app.is_file(),
-                 "registered_new": registered_folder == dest, "registered_old": registered_folder == original}
-    assert placement == {"old_exe": False, "new_exe": True, "registered_new": True, "registered_old": False}, placement
-    record("Transactional upgrade relocation, old files removed and new location registered")
+        assert Path(winreg.QueryValueEx(key,"InstallLocation")[0]) == dest
+    record("Keep-data move from genuine predecessor to a clean destination with new registration")
     assert registered() == version and digest(dest / "StatusMonitorMaintenance.exe") != prior
-    record("Upgrade committed and the installed maintenance executable changed version")
+    record("New installation has the candidate maintenance executable")
     batch(old, "install", dest, "desktop", expected=25)
     expected = digest(dest / "README.md")
     (dest / "README.md").write_text("disposable damaged file")
     batch(exe, "install", dest, "desktop")
     assert digest(dest / "README.md") == expected
     assert shortcut.is_file() and sql(ai, "SELECT * FROM runs") == before_ai
-    record("Major upgrade, downgrade rejection and same-version file repair")
+    record("Downgrade rejection and internal same-version file repair")
     child = subprocess.Popen([app])
     try:
         ui(child, "wait", "Open report")
@@ -221,8 +235,11 @@ def run():
     assert not any(remnants.values()), f"Keep-data uninstall remnants: {remnants}"
     record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
+    batch(old, "install", dest, "start")
+    assert registered() == "0.3.2"
     batch(exe, "install", dest, "start")
-    assert start.exists() and not shortcut.exists()
+    assert registered() == version and start.exists() and not shortcut.exists()
+    record("In-place major upgrade retained its selected directory and shortcut choice")
     # Only this synthetic unresolved row can be cleared in the disposable fixture.
     assert sql(ai, "SELECT ticket,status FROM runs") == [(sentinel,"uncertain")]
     sql(ai, "DELETE FROM runs WHERE ticket=? AND status='uncertain'", (sentinel,))
