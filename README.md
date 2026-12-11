@@ -8,9 +8,9 @@ Find out what your PC could reach during a connection problem, see the evidence 
 
 Public Beta is paused after a Windows 11 field test. Follow the [0.3.3 investigation and field checkpoint](docs/desktop-033.md). When available, choose **StatusMonitor-Setup-x64.exe** for installation, or **StatusMonitor-Portable-x64.zip** to unpack once and run without installing. Keep Windows reputation and organization policies enabled.
 
-![Status Monitor showing the actual empty Windows workspace, unmeasured stages and the Choose a test button](docs/images/desktop/032-installed.png)
+![Installed Status Monitor overview showing results from a test on this computer and its saved history](docs/images/desktop/033-installed-overview.png)
 
-*First launch of the installed 0.3.2 candidate on an isolated Windows runner. Dashes indicate measurements that have not been taken.*
+*Installed 0.3.3 on a hosted Windows 11 client after an offline test. The two endpoints are on the runner. [Installer and desktop screenshots](https://github.com/KatheJin/StatusMonitor/tree/ce8aec9e8112be35e4fe0b58873205ec8930fe7d/evidence/desktop-033).*
 
 ### Try it
 

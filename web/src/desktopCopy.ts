@@ -15,10 +15,25 @@ export const desktopCopy: Record<string, [string, string, string]> = {
   choice_lab: ["离线试用","オフラインで試す","Try offline"],
   "choice_lab-proxy": ["离线试用代理检测","プロキシ検査をオフラインで試す","Try the proxy check offline"],
   imports:["导入历史报告","過去のレポートを読み込む","Import historical reports"],
+  labScope: [
+    "读取本机运行状态，在这台电脑上检查两个测试服务。整个过程都在本机完成。",
+    "この PC の動作状況を読み取り、PC 内の 2 つのテスト用サービスに接続します。通信はこの PC の中で完結します。",
+    "Read this PC’s connection settings and check two test services on this computer. All test traffic stays on this PC.",
+  ],
+  gatewayScope: [
+    "确认本地路由器后，向它发送最多 3 次请求，测量响应时间。还会检查本机的两个测试服务。",
+    "ローカルルーターを特定できた場合に最大 3 回応答を確認し、応答時間を測ります。この PC 内の 2 つのテスト用サービスも確認します。",
+    "Check the response time of the identified local router with up to three requests. Also check two test services on this PC.",
+  ],
+  both_local: [
+    "本机的两个测试服务都已响应。要检查公网连接，请选择“检查互联网连接”。",
+    "この PC 内の 2 つのサービスが応答しました。外部への接続は「インターネット接続を確認」で調べられます。",
+    "Both services on this PC responded. Choose “Check the internet connection” to test outside this computer.",
+  ],
   publicScope: [
-    "向已识别的私网网关发送最多 3 次回显请求，使用系统 DNS 解析 one.one.one.one 和 dns.google，再向两者各发送一次 HTTPS HEAD 请求。再次检测前需等待 60 秒并重新授权。",
-    "確認したプライベートゲートウェイに最大 3 回の Echo を送ります。OS で one.one.one.one と dns.google を名前解決し、各サイトに HTTPS HEAD を 1 回送ります。再検査は 60 秒後に改めて許可してください。",
-    "Send up to three echoes to the identified private gateway. Resolve one.one.one.one and dns.google through the OS and send one HTTPS HEAD to each. Wait 60 seconds and approve again before repeating.",
+    "向已识别的本地网关发送最多 3 次请求。使用本机的域名服务查找 one.one.one.one 和 dns.google，再分别通过加密连接读取一次响应头。60 秒后可再次授权检测。",
+    "特定したローカルゲートウェイの応答を最大 3 回確認します。この PC で one.one.one.one と dns.google のアドレスを調べ、暗号化された接続で応答ヘッダーを 1 回ずつ取得します。60 秒後に再度許可して検査できます。",
+    "Check the local gateway up to three times. Look up one.one.one.one and dns.google using this PC’s name service and request headers once from each over an encrypted connection. You can approve another check after 60 seconds.",
   ],
   customWebsite:["检测指定网站","サイトを指定して検査","Test a specific website"],
   website:["网站检测","サイト検査","Website test"], paired:["双端检测","両地点の検査","Two-location test"],
