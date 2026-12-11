@@ -1,0 +1,43 @@
+name: Compare verified predecessor and candidate payload inventories
+on:
+  push:
+    branches: [qa/022a-native-evidence]
+    paths: [.github/workflows/compare-inventories.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: StatusMonitor-Windows-distribution
+          run-id: 48653421777
+          github-token: ${{ github.token }}
+          path: old
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          run-id: 48814123187
+          github-token: ${{ github.token }}
+          path: candidate
+      - run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import hashlib
+          def files(folder):
+              folder=Path(folder)
+              name='StatusMonitor-Portable-x64.zip'
+              checks=dict((n,h) for h,n in (row.split('  ',1) for row in (folder/'SHA256SUMS.txt').read_text().splitlines()))
+              archive=folder/name
+              assert hashlib.sha256(archive.read_bytes()).hexdigest()==checks[name]
+              with ZipFile(archive) as z:
+                  return set(z.namelist())
+          old=files('old')
+          new=files('candidate/distribution')
+          print('PREDECESSOR_ONLY', sorted(old-new))
+          print('CANDIDATE_ONLY', sorted(new-old))
+          PY
