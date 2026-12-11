@@ -96,13 +96,13 @@ def run():
         close(popup)
     previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"
     if previous_setup.exists():
-        assert digest(previous_setup) == "6638322fe01d640d89292f5de1f2c4cf6a694ac6b1109e66b00ef5580422c08a"
+        assert digest(previous_setup) == "b611fc42c3e6bd2baae2ec5d9b77bb37c8c70329e34371128a761b1779b55168"
         old = previous_setup
-        record("Verified original 0.3.1 setup from PR #56")
+        record("Verified original 0.3.2 setup from PR #57")
     else:
-        record("Using the generated 0.3.1 upgrade fixture")
+        record("Using the generated 0.3.2 upgrade fixture")
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.1" and start.is_file() and shortcut.is_file()
+    assert registered() == "0.3.2" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
     record("Per-user first install, start/desktop shortcuts and portable history continuity")
 
@@ -130,7 +130,7 @@ def run():
     sql(hist, "PRAGMA user_version=99")
     try:
         batch(exe, "install", dest, "desktop", expected=21)
-        assert registered() == "0.3.1"
+        assert registered() == "0.3.2"
     finally:
         sql(hist, "PRAGMA user_version=1")
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -165,7 +165,7 @@ def run():
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
-    assert registered() == "0.3.1" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     record("Deferred MSI failure rolled back the old product, files and registration")
     batch(exe, "install", dest, "desktop")

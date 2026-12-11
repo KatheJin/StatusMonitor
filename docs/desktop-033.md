@@ -1,0 +1,42 @@
+# Desktop 0.3.3 runtime and experience qualification
+
+Public Beta promotion is paused. The operator verified the 0.3.2 installer digest, upgraded a real Windows 11 installation from 0.3.1 and retained its history. The internet and website checks on that same machine did not obtain the required measurements. Task 022B requires a successful field trial and installed-product design acceptance.
+
+## Field incident and investigation
+
+| Observation | Interpretation |
+| --- | --- |
+| 0.3.1, two default checks. Three gateway replies, median 1 ms, zero loss. Two four-second resolver boundaries, about 25.4 seconds overall. | The gateway answered. The deadline included interpreter startup. The subsequent layers were never measured. |
+| 0.3.2, 16:11 JST, December 11. CPU 80%, 935,284,736 bytes available, invalid disk sampling interval. Route and VPN scripts timed out. Neither resolver emitted the startup marker within 12,035.4 / 12,034.6 ms. Total 51.42 seconds. | The marker is flushed before getaddrinfo. Missing stdout at the outer deadline cannot establish a DNS response or a cause such as antivirus, resource pressure or a broken resolver. |
+| 16:23 JST, website test from this PC. About 12 seconds, no valid DNS or higher-layer evidence. Subsequent command-line DNS and HTTPS HEAD succeeded, with HTTP 200. | The command executions occurred later. Their success does not identify the condition during the app runs. |
+
+The 0.3.2 shell launches the absolute app-local runtime/python.exe with an isolated import path, install directory as cwd, redirected engine pipes and System32 PATH. The engine starts only after the shell assigns it to its kill-on-close job and supplies the private launch handshake. Each lookup then used sys.executable with -I -S and an absolute script, a reduced environment, inherited cwd and captured stdout/stderr. The child emitted lookup-started, ran getaddrinfo and wrote JSON. An eight-second inner timer and twelve-second parent budget constrained it. The implementation discarded stderr and did not retain child exit codes on failure. The field report cannot reconstruct either value. The default test also started independent PowerShell sessions for counters, route, VPN, echo and destination selection. The website path shared the resolver and pinned curl transport. The offline demo used literal loopback and did not expose the resolver startup problem.
+
+## Engineering choice
+
+A warm Python subprocess would still require an extra interpreter, framing, readiness and replacement after cancellation. Unbounded DNS threads cannot safely release an OS lookup. On Windows the engine now submits an IPv4 stream lookup directly through GetAddrInfoExW, waits on a private completion event and cancels on deadline. Inputs, the result pointer and event outlive asynchronous cancellation. Two slots bound outstanding calls, including late completions. The engine records the backend, outcome, measured duration and available numeric error. Linux observers retain their isolated resolver. The public-address check, pinned address and TLS hostname, no-redirect behavior, proxy peer verification and strict VPN source binding still guard transport.
+
+Ordinary IPv4 default and destination routing now read the IP Helper tables in process. Tied minimum routes remain ambiguous. ICMP uses a bounded native call for each of three approved loopback/private-gateway requests. The tunnel-specific route, source ownership and weak-host checks retain their guarded collector. The resource and VPN context collectors can still report partial or missing evidence. Their errors cannot establish a website failure.
+
+## Operator field checkpoint
+
+Use the **StatusMonitor-0.3.3-Field-x64.zip** from the named Windows workflow. The FIELD_BUILD line identifies the exact checkout and SHA-256. Extract it to a new local folder. Close 0.3.2 normally before opening the portable EXE. Both editions use the same account's desktop history and its usual 20-report retention. A backup from Settings is available before testing.
+
+1. Record the time and build hash. In PowerShell, `Get-FileHash .\StatusMonitor-0.3.3-Field-x64.zip -Algorithm SHA256` reads the archive.
+2. Run the offline demo. Authorize the default internet check, wait for its cooldown, and repeat it in the same window. Record DNS outcome/backend, TCP/TLS/first-byte times and HTTP status separately for each target.
+3. Run the local-only website check on the same site as the failed field trial. Record the start/end time, reached stages and result. Keep reports locally.
+4. If comparing with the command line, record `Get-Date -Format o` before and after each separate check. With your approval of the same destination, use `Resolve-DnsName <host> -Type A` and `curl.exe --noproxy "*" -I --max-time 10 https://<host>/`. Share only rounded durations, status, stage categories, Windows version and whether the runs overlapped. Omit addresses, headers, keys, paths and raw JSON. A different DNS answer or a later success can be valid counterevidence.
+5. If a check fails, note whether it failed before a measurement, during DNS, on TCP/TLS, or after receiving HTTP. A completed task may have missing evidence or an observed fault. Report unknown stages as unknown. No Defender, firewall, proxy, DNS configuration or system policy change is required.
+
+## Experience specification
+
+Use the existing indigo S, cool-gray navigation, white surfaces and shared tokens. At 800 × 500 logical pixels the wizard has a persistent brand/step rail, one current page and a fixed footer. Its four states are welcome, destination/shortcuts, actual installation and completion. Installation uses a marquee while Windows Installer owns the transaction. Completion offers launch and exit. The installed version is a launch/exit state. A failed transaction shows the specific actionable reason. Maintenance retains backup, restore and confirmed removal.
+
+The desktop title area shares the navigation and content surfaces with the client. Resize edges, system menu, caption buttons, maximize hover, double-click, keyboard and high-contrast behavior belong to Windows. Keep a stable navigation rail, a single actionable test form, visible consent scope, stage progress and separate task and measurement states. Troubleshooting presents evidence and a next step before optional paid advice. Settings groups General, Remote nodes, AI, Data and Advanced sharing. Compact and high-DPI captures must exercise populated, installed views.
+
+## Checkpoints
+
+1. P0 investigation, native engine paths, isolated packaged regression and a traceable portable field build.
+2. Installation state machine, guarded upgrade paths and rollback, installed wizard captures.
+3. Integrated desktop chrome, diagnostic modes, report navigation, guidance and settings.
+4. Protected merge qualification, final distribution and screenshots. Record the operator's field outcome separately. Public release and Task 022B remain held.

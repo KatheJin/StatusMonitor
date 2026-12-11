@@ -33,6 +33,13 @@ def now():
 
 
 def windows(mode, *args):
+    if sys.platform == "win32" and mode in {"route", "echo", "destination"}:
+        from reporting import windows_network
+        if mode == "route":
+            return windows_network.route()
+        if mode == "echo":
+            return windows_network.echo(*args)
+        return windows_network.destination(*args)
     params = {"Mode": mode}
     if args:
         params["Address"], = args
@@ -142,7 +149,18 @@ def connection_details():
 
 
 def resolve_a(name):
-    """Bound libc/Windows resolver latency without leaving work in an unkillable thread."""
+    if sys.platform == "win32":
+        try:
+            from reporting.windows_resolver import lookup
+            return lookup(name)
+        except (OSError, ValueError, ImportError):
+            return dict(outcome="unavailable", address=None, elapsed_ms=None,
+                        backend="winsock_async", reason="resolver_execution_error")
+    return process_lookup(name)
+
+
+def process_lookup(name):
+    """Bound libc lookup latency for the separately deployed Linux observer."""
     began = monotonic()
     try:
         child = Path(__file__).with_name("network_resolver.py")
@@ -308,7 +326,7 @@ def perform(profile, publish, *, vpn_index=None):
         dns_rows = {}
         for name, answer in resolved.items():
             dns_rows[name] = {field: answer[field] for field in ("outcome", "elapsed_ms", "observed_utc")}
-            for field in ("reason", "worker_elapsed_ms"):
+            for field in ("reason", "worker_elapsed_ms", "backend", "native_code"):
                 if field in answer:
                     dns_rows[name][field] = answer[field]
             if not local_targets and answer["outcome"] == "resolved" and usable_public(answer["address"]):

@@ -6,7 +6,7 @@ Find out what your PC could reach during a connection problem, see the evidence 
 
 [Windows downloads on GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases) · [Install, repair, back up or uninstall](docs/windows-desktop.md) · [Release status and known limits](docs/desktop-032.md)
 
-The first public Beta awaits publication. When available, choose **StatusMonitor-Setup-x64.exe** for installation, or **StatusMonitor-Portable-x64.zip** to unpack once and run without installing. Keep Windows reputation and organization policies enabled.
+Public Beta is paused after a Windows 11 field test. Follow the [0.3.3 investigation and field checkpoint](docs/desktop-033.md). When available, choose **StatusMonitor-Setup-x64.exe** for installation, or **StatusMonitor-Portable-x64.zip** to unpack once and run without installing. Keep Windows reputation and organization policies enabled.
 
 ![Status Monitor showing the actual empty Windows workspace, unmeasured stages and the Choose a test button](docs/images/desktop/032-installed.png)
 
