@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','frame')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -112,6 +112,29 @@ public static class ProductWindow {
         },IntPtr.Zero);
         return state;
     }
+    [StructLayout(LayoutKind.Sequential)] struct Pt { public int x, y; }
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Rect r);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h,ref Pt p);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    static IntPtr ScreenPoint(IntPtr h,int x,int y) {
+        var p=new Pt{x=x,y=y}; if(!ClientToScreen(h,ref p)) throw new InvalidOperationException("Client bounds unavailable");
+        return new IntPtr((p.y<<16)|(p.x&0xffff));
+    }
+    public static bool CheckFrame(IntPtr h) {
+        Rect r; if(!GetClientRect(h,out r) || IsZoomed(h)) return false;
+        int unit=(int)GetDpiForWindow(h);
+        var drag=ScreenPoint(h,r.right/2,20*unit/96);
+        var snap=ScreenPoint(h,r.right-69*unit/96,20*unit/96);
+        var close=ScreenPoint(h,r.right-23*unit/96,20*unit/96);
+        if(EditMessage(h,0x84,IntPtr.Zero,drag).ToInt32()!=2 || EditMessage(h,0x84,IntPtr.Zero,snap).ToInt32()!=9 ||
+           EditMessage(h,0x84,IntPtr.Zero,close).ToInt32()!=20) return false;
+        EditMessage(h,0xa3,(IntPtr)2,drag);
+        if(!IsZoomed(h)) return false;
+        GetClientRect(h,out r);
+        EditMessage(h,0xa3,(IntPtr)2,ScreenPoint(h,r.right/2,20*unit/96));
+        return !IsZoomed(h);
+    }
     public static string Dimensions(IntPtr h) {
         Rect r;
         if (!GetWindowRect(h,out r) || !IsWindowVisible(h)) throw new InvalidOperationException("Window bounds unavailable");
@@ -160,6 +183,10 @@ public class WindowDpi {
     $context = [WindowDpi]::GetWindowDpiAwarenessContext($handle)
     if (![WindowDpi]::AreDpiAwarenessContextsEqual($context,[IntPtr](-4))) { throw 'Per-monitor V2 awareness missing' }
     Write-Output ([WindowDpi]::GetDpiForWindow($handle))
+    exit 0
+}
+if ($Action -eq 'frame') {
+    if (![ProductWindow]::CheckFrame($handle)) { throw 'Caption, Snap hit region or native maximize/restore failed' }
     exit 0
 }
 if ($Action -eq 'size') {
@@ -241,7 +268,21 @@ do {
                     throw 'Native setup navigation button unavailable'
                 }
             } else {
-                $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                # WebView exposes aria-expanded disclosures via ExpandCollapse. A text
+                # descendant can share the control's name without supporting Invoke.
+                $handled = $false
+                foreach ($candidate in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$condition)) {
+                    if (!$candidate.Current.IsEnabled) { continue }
+                    $pattern = $null
+                    if ($candidate.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
+                        $pattern.Invoke(); $handled = $true; break
+                    }
+                    if ($Value -eq 'Advanced settings and MCP' -and $candidate.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)) {
+                        if ($pattern.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $pattern.Expand() }
+                        $handled = $true; break
+                    }
+                }
+                if (!$handled) { throw "No invokable control named '$Value' in the owned window" }
             }
         }
         if ($Action -eq 'focus') {

@@ -258,8 +258,8 @@ def run():
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
         ui(child, "wait", "Not measured")
-        ui(child, "invoke", "Maximize")
-        ui(child, "invoke", "Restore")
+        ui(child, "wait", "Maximize")
+        ui(child, "frame", "")
         ui(child, "capture", evidence / "desktop-installed.png")
         ui(child, "invoke", "Settings")
         for control in ("Create backup","Restore backup","Open maintenance tool","Uninstall app"):
