@@ -13,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 08f68692d1cef5305c39a9bca90a418260ac9868
+          ref: c867c278dee36a615a7e7a5bec766110b768e4e3
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: desktop-transaction-inputs
-          run-id: 48814123187
+          run-id: 48816482727
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}
       - uses: actions/download-artifact@v4
@@ -36,7 +36,7 @@ jobs:
           if($line.Count -ne 1 -or (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $line[0].Substring(0,64)){throw 'Portable digest mismatch'}
           Expand-Archive -LiteralPath $zipPath -DestinationPath "$env:RUNNER_TEMP/inspect"
           $py="$env:RUNNER_TEMP/inspect/StatusMonitor/runtime/python.exe"
-          & $py -I -B desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" dbc9d4023be84a0b229f02ced8d6c6a5ecf73b8a
+          & $py -I -B desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" dcd962f722f62ec3179a716fcea5c631a74a80cd
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           @'
           import hashlib, os, subprocess, winreg
@@ -68,6 +68,13 @@ jobs:
           assert check("keep-after-move",new,"uninstall","keep")==0 and not second.exists()
           assert check("predecessor-again",old,"install",second,"start")==0
           assert check("in-place-upgrade",new,"install",second,"start")==0
+          from zipfile import ZipFile
+          with ZipFile(base/"distribution/StatusMonitor-Portable-x64.zip") as archive:
+              listed={p.removeprefix("StatusMonitor/") for p in archive.namelist()}
+              actual={p.relative_to(second).as_posix() for p in second.rglob("*") if p.is_file()}
+              wrong=[p for p in sorted(listed & actual) if hashlib.sha256(archive.read("StatusMonitor/"+p)).digest()!=hashlib.sha256((second/p).read_bytes()).digest()]
+              print("inventory extra",sorted(actual-listed-{"StatusMonitorMaintenance.exe"}),"missing",sorted(listed-actual),"changed",wrong,flush=True)
+              assert actual==listed|{"StatusMonitorMaintenance.exe"} and not wrong
           assert check("keep-after-upgrade",new,"uninstall","keep")==0 and not second.exists()
           '@ | Set-Content "$env:RUNNER_TEMP/placement.py" -Encoding utf8
           $launcher = Get-Content scripts/desktop_standard_user.py -Raw
