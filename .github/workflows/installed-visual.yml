@@ -36,7 +36,8 @@ jobs:
           out=Path(os.environ["RUNNER_TEMP"])/"evidence"
           out.mkdir(exist_ok=False)
           installer=out.parent/"distribution/StatusMonitor-Setup-x64.exe"
-          dest=Path(os.environ["LOCALAPPDATA"])/"Programs/StatusMonitor"
+          from uuid import uuid4
+          dest=Path(os.environ["SystemDrive"]+"/")/("StatusMonitor-"+uuid4().hex)
           db=Path(os.environ["LOCALAPPDATA"])/"StatusMonitor Desktop Alpha/History/network.db"
           assert not dest.exists() and not db.exists() and not ctypes.windll.shell32.IsUserAnAdmin()
           def ctl(app,action,value):
