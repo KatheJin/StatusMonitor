@@ -1,5 +1,6 @@
 // Windows CI only. Drive the WebView2 rendered by the actual unpacked executable.
 import assert from "node:assert/strict";
+import { processTree } from "./desktop-process-tree.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
@@ -22,9 +23,10 @@ const shell = script => {
   if (p.status !== 0) throw Error("Process inventory or window action failed: " + p.status);
   return p.stdout.trim();
 };
-const inventory = pid => JSON.parse(shell(
-  "$all=@(Get-CimInstance Win32_Process); $ids=@("+pid+"); do { $more=@($all | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | ForEach-Object ProcessId); $ids+=$more } while($more.Count); ConvertTo-Json -Compress -InputObject @($all | Where-Object ProcessId -in $ids | Select-Object ProcessId,Name,@{n='Born';e={$_.CreationDate.ToUniversalTime().Ticks.ToString()}},WorkingSetSize,UserModeTime,KernelModeTime)"
-));
+const inventory = pid => processTree(pid, JSON.parse(shell(
+  "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name," +
+  "@{n='Born';e={if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks.ToString()}}},WorkingSetSize,UserModeTime,KernelModeTime)"
+)));
 const bytes = rows => rows.reduce((sum,r)=>sum+Number(r.WorkingSetSize),0);
 const clock = () => performance.now();
 const sentinel = net.createServer(sock=>sock.end("operator-port-fixture"));
