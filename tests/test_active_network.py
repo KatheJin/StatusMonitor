@@ -60,11 +60,11 @@ def test_resolver_distinguishes_negative_answer_timeout_and_absent_tool(monkeypa
     def timeout(*a, **kw):
         raise TimeoutExpired("fixture", 4)
     monkeypatch.setattr(net.subprocess, "run", timeout)
-    assert net.resolve_a("fixture.test.")["reason"] == "resolver_start_deadline"
+    assert net.process_lookup("fixture.test.")["reason"] == "resolver_start_deadline"
     def reply(*args, **kw):
         return CompletedProcess(args, 0, b'lookup-started\n{"outcome":"resolver_timeout","address":null,"elapsed_ms":8000}\n')
     monkeypatch.setattr(net.subprocess, "run", reply)
-    assert net.resolve_a("fixture.test.")["elapsed_ms"] == 8000
+    assert net.process_lookup("fixture.test.")["elapsed_ms"] == 8000
 
 
 @pytest.mark.parametrize("body", [
@@ -75,7 +75,7 @@ def test_resolver_distinguishes_negative_answer_timeout_and_absent_tool(monkeypa
 def test_malformed_resolver_reply_is_an_execution_error(monkeypatch, body):
     monkeypatch.setattr(net.subprocess, "run", lambda *a, **kw:
                         CompletedProcess(a, 0, b"lookup-started\n" + body + b"\n"))
-    row = net.resolve_a("fixture.invalid")
+    row = net.process_lookup("fixture.invalid")
     assert (row["outcome"], row["elapsed_ms"], row["reason"]) == ("unavailable", None, "resolver_execution_error")
 
 
@@ -96,6 +96,8 @@ def test_public_protocol_is_pinned_bounded_and_separates_resolver_timing(monkeyp
     monkeypatch.setattr(net,"echo",lambda _: {"quality":"out_of_scope"})
     out = {}
     net.perform("internet-once",out.__setitem__)
+    assert list(out).index("control") < list(out).index("resources")
+    assert out["route"]["observed_utc"] <= out["route"]["connection_observed_utc"]
     assert out["route"]["connection"]["application_path"] == "unknown"
     assert len(calls) == 2
     for name, args in zip(net.PUBLIC, calls):
@@ -124,7 +126,7 @@ def test_resuming_after_time_budget_cannot_send_an_old_request(monkeypatch):
     output = {}
     with pytest.raises(TimeoutError):
         net.perform("internet-once", output.__setitem__)
-    assert set(output) == {"resources"}
+    assert output == {}  # An expired internet grant stops before any measurements.
 
 
 def test_gateway_mode_only_probes_the_identified_private_next_hop(monkeypatch):
@@ -176,6 +178,16 @@ def test_adapter_failure_preserves_observed_http(monkeypatch):
     sample = network_path.measure({"zone":"lan", "url":"http://10.0.0.3/"}, map_route=True)
     assert sample["status"] == 200 and sample["outcome"] == "http_ok"
     assert sample["adapter"] is None and sample["adapter_reason"] == "script_execution_denied"
+
+
+def test_journal_accepts_complete_measurements_with_deferred_context(tmp_path):
+    def deferred(profile, save):
+        for stage in ("route", "icmp", "dns", "target", "control", "resources", "summary"):
+            save(stage, {"quality": "missing"})
+    with sessions(tmp_path / "private", "internet-once", execute=deferred) as runs:
+        key = runs.start()
+    with sessions(tmp_path / "private", "lab") as runs:
+        assert runs.report(key)["state"] == "completed"
 
 
 def test_journal_limits_restart_and_partial_results(tmp_path):

@@ -88,7 +88,7 @@ class Runs:
             else:
                 self.execute(plan, save, **({"vpn_index": vpn_index} if plan == "vpn-once" else {}))
                 expected = STAGES
-            state = "completed" if tuple(results) == expected else "incomplete"
+            state = "completed" if results.keys() == set(expected) else "incomplete"
         except Exception:
             # No automatic replay. Earlier completed stages remain available.
             state = "incomplete"

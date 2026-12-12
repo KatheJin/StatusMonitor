@@ -1,13 +1,13 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
 $setupWindow = $app.ProcessName -eq 'StatusMonitor-Setup-x64'
 if ($setupWindow) {
-    $allowed = $Action -eq 'capture' -or ($Action -eq 'invoke' -and $Value -in @('Next','Back')) -or
-        ($Action -eq 'wait' -and $Value -in @('Next','Install / repair'))
+    $allowed = $Action -in @('capture','setup-folder','setup-language') -or ($Action -eq 'invoke' -and $Value -in @('Next','Back','Install','Upgrade','Return to location','Finish','Open Status Monitor','Exit')) -or
+        ($Action -eq 'wait' -and $Value -in @('Next','Install','Upgrade','Finish','Installation complete','Already installed','Move to another folder',('Open uninstall options'+[char]0x2026)))
     if (!$allowed) { throw 'Unexpected setup action' }
 } elseif ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
 Add-Type @'
@@ -15,6 +15,7 @@ using System;
 using System.Text;
 using System.Runtime.InteropServices;
 public static class ProductWindow {
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     delegate bool Each(IntPtr h, IntPtr state);
     [DllImport("user32.dll")] static extern bool EnumWindows(Each f,IntPtr state);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
@@ -48,8 +49,23 @@ public static class ProductWindow {
         if (owner!=pid || !IsChild(parent,button) || !IsWindowEnabled(button) || !IsWindowVisible(button)) return false;
         var caption=new StringBuilder(40);
         ReadText(button,0x000d,(IntPtr)caption.Capacity,caption);
-        if ((label!="Next" && label!="Back") || caption.ToString()!=label) return false;
+        if ((label!="Next" && label!="Back" && label!="Install" && label!="Upgrade" && label!="Return to location" && label!="Finish" && label!="Open Status Monitor" && label!="Exit") || caption.ToString()!=label) return false;
         return PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero);
+    }
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+    public static bool SelectLanguage(IntPtr parent,int pid,int index) {
+        bool changed=false;
+        EnumChildWindows(parent,(h,p)=>{
+            int owner; GetWindowThreadProcessId(h,out owner);
+            if (owner!=pid || !IsWindowVisible(h) || !IsWindowEnabled(h) ||
+                !WindowClass(h).StartsWith("WindowsForms10.COMBOBOX.",StringComparison.OrdinalIgnoreCase)) return true;
+            if (EditMessage(h,0x14e,(IntPtr)index,IntPtr.Zero).ToInt32()!=index) return false; // CB_SETCURSEL
+            // Notify the WinForms parent of CBN_SELCHANGE just as a user selection does.
+            EditMessage(GetParent(h),0x111,(IntPtr)(0x10000|(GetDlgCtrlID(h)&0xffff)),h);
+            changed=true;
+            return false;
+        },IntPtr.Zero);
+        return changed;
     }
     public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
         bool ready=false;
@@ -112,6 +128,43 @@ public static class ProductWindow {
         },IntPtr.Zero);
         return state;
     }
+    [StructLayout(LayoutKind.Sequential)] struct Pt { public int x, y; }
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Rect r);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h,ref Pt p);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetSystemMenu(IntPtr h,bool revert);
+    [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu,uint item,uint flags);
+    public static bool ClickCaption(IntPtr h,IntPtr button,int pid) {
+        int owner;
+        GetWindowThreadProcessId(button,out owner);
+        return owner==pid && IsChild(h,button) && IsWindowVisible(button) && IsWindowEnabled(button)
+            && WindowClass(button).StartsWith("WindowsForms10.BUTTON.",StringComparison.OrdinalIgnoreCase)
+            && PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero); // BM_CLICK
+    }
+    static IntPtr ScreenPoint(IntPtr h,int x,int y) {
+        var p=new Pt{x=x,y=y}; if(!ClientToScreen(h,ref p)) throw new InvalidOperationException("Client bounds unavailable");
+        return new IntPtr((p.y<<16)|(p.x&0xffff));
+    }
+    public static bool CheckFrame(IntPtr h) {
+        Rect r; if(!GetClientRect(h,out r) || IsZoomed(h)) return false;
+        int unit=(int)GetDpiForWindow(h);
+        var drag=ScreenPoint(h,r.right/2,20*unit/96);
+        var snap=ScreenPoint(h,r.right-69*unit/96,20*unit/96);
+        var close=ScreenPoint(h,r.right-23*unit/96,20*unit/96);
+        if(EditMessage(h,0x84,IntPtr.Zero,drag).ToInt32()!=2 || EditMessage(h,0x84,IntPtr.Zero,snap).ToInt32()!=9 ||
+           EditMessage(h,0x84,IntPtr.Zero,close).ToInt32()!=20) return false;
+        if(EditMessage(h,0x84,IntPtr.Zero,ScreenPoint(h,r.right-115*unit/96,20*unit/96)).ToInt32()!=8 ||
+           EditMessage(h,0x84,IntPtr.Zero,ScreenPoint(h,20*unit/96,20*unit/96)).ToInt32()!=3 ||
+           EditMessage(h,0x84,IntPtr.Zero,ScreenPoint(h,r.right/2,2)).ToInt32()!=12) return false;
+        var menu=GetSystemMenu(h,false);
+        if(menu==IntPtr.Zero || GetMenuState(menu,0xf010,0)==uint.MaxValue || GetMenuState(menu,0xf000,0)==uint.MaxValue) return false;
+        EditMessage(h,0xa3,(IntPtr)2,drag);
+        if(!IsZoomed(h)) return false;
+        GetClientRect(h,out r);
+        EditMessage(h,0xa3,(IntPtr)2,ScreenPoint(h,r.right/2,20*unit/96));
+        return !IsZoomed(h);
+    }
     public static string Dimensions(IntPtr h) {
         Rect r;
         if (!GetWindowRect(h,out r) || !IsWindowVisible(h)) throw new InvalidOperationException("Window bounds unavailable");
@@ -122,6 +175,7 @@ public static class ProductWindow {
     }
 }
 '@
+[void][ProductWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $deadline = [datetime]::UtcNow.AddSeconds(100)
 do {
     if ($setupWindow) {
@@ -162,6 +216,31 @@ public class WindowDpi {
     Write-Output ([WindowDpi]::GetDpiForWindow($handle))
     exit 0
 }
+if ($Action -eq 'frame') {
+    if (![ProductWindow]::CheckFrame($handle)) { throw 'Caption, Snap hit region or native maximize/restore failed' }
+    # Match the owned WinForms button, not a synthetic system title bar or WebView text.
+    function Get-CaptionButton([string]$label, [bool]$zoomed) {
+        $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$label)
+        $until = [datetime]::UtcNow.AddSeconds(10)
+        do {
+            foreach ($item in $root.FindAll([Windows.Automation.TreeScope]::Children,$condition)) {
+                $info = $item.Current
+                if ($info.ClassName -like 'WindowsForms10.BUTTON.*' -and $info.IsEnabled -and
+                    $info.NativeWindowHandle -ne 0 -and [ProductWindow]::IsZoomed($handle) -eq $zoomed) {
+                    return [IntPtr]$info.NativeWindowHandle
+                }
+            }
+            Start-Sleep -Milliseconds 100
+        } while ([datetime]::UtcNow -lt $until)
+        throw "Expected caption '$label' and IsZoomed=$zoomed"
+    }
+    $button = Get-CaptionButton 'Maximize' $false
+    foreach ($label in 'Restore','Maximize') {
+        if (![ProductWindow]::ClickCaption($handle,$button,$WindowPid)) { throw 'Owned caption button unavailable' }
+        if ((Get-CaptionButton $label ($label -eq 'Restore')) -ne $button) { throw 'Caption handle changed' }
+    }
+    exit 0
+}
 if ($Action -eq 'size') {
     Write-Output ([ProductWindow]::Dimensions($handle))
     exit 0
@@ -189,13 +268,23 @@ if ($Action -eq 'share-first') {
     $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     exit 0
 }
+if ($Action -eq 'setup-language') {
+    if (!$setupWindow -or $Value -notin 'zh-CN','ja-JP','en-US') {throw 'Invalid setup language'}
+    $index = @('en-US','zh-CN','ja-JP').IndexOf($Value)
+    if (![ProductWindow]::SelectLanguage($handle,$WindowPid,$index)) {throw 'Setup language unavailable'}
+    # Windows PowerShell 5 reads this script as ANSI on some runners.
+    $Value = @('Next',(-join [char[]](0x4e0b,0x4e00,0x6b65)),(-join [char[]](0x6b21,0x3078)))[$index]
+    $Action = 'wait'
+}
+if ($Action -eq 'setup-folder') {
+    if (!$setupWindow -or ($Value -ne 'C:\Apps\StatusMonitor' -and $Value -notmatch '^[A-Za-z]:\\StatusMonitor-[a-f0-9]{32}$')) {throw 'Invalid fixture destination'}
+    if (![ProductWindow]::SetSetupFolder($handle,$WindowPid,$Value)) {throw 'Setup destination unavailable'}
+    exit 0
+}
 if ($Action -eq 'capture') {
-    if ($setupWindow) {
-        # Wait for the native edit control and verify its displayed value before capturing.
-        while (![ProductWindow]::SetSetupFolder($handle,$WindowPid,'C:\Apps\StatusMonitor')) {
-            if ([datetime]::UtcNow -ge $deadline) { throw 'Setup folder control did not become ready' }
-            Start-Sleep -Milliseconds 200
-        }
+    if ($setupWindow -and [IO.Path]::GetFileName($Value) -eq 'desktop-installer-progress.png') {
+        $stage = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'Installing Status Monitor')
+        if (!$root.FindFirst([Windows.Automation.TreeScope]::Descendants,$stage)) {throw 'Expected live installation progress'}
     }
     Add-Type @'
 using System;
@@ -239,7 +328,21 @@ do {
                     throw 'Native setup navigation button unavailable'
                 }
             } else {
-                $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                # WebView exposes aria-expanded disclosures via ExpandCollapse. A text
+                # descendant can share the control's name without supporting Invoke.
+                $handled = $false
+                foreach ($candidate in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$condition)) {
+                    if (!$candidate.Current.IsEnabled) { continue }
+                    $pattern = $null
+                    if ($candidate.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
+                        $pattern.Invoke(); $handled = $true; break
+                    }
+                    if ($Value -eq 'Advanced settings and MCP' -and $candidate.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)) {
+                        if ($pattern.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $pattern.Expand() }
+                        $handled = $true; break
+                    }
+                }
+                if (!$handled) { throw "No invokable control named '$Value' in the owned window" }
             }
         }
         if ($Action -eq 'focus') {
@@ -251,7 +354,8 @@ do {
         exit 0
     }
     $app.Refresh()
-    if ($app.HasExited -or $app.MainWindowTitle -ne 'Status Monitor') { throw "Application unavailable: $($app.MainWindowTitle)" }
+    $expectedTitle = if ($setupWindow) { 'Status Monitor Setup' } else { 'Status Monitor' }
+    if ($app.HasExited -or $app.MainWindowTitle -ne $expectedTitle) { throw "Application unavailable: $($app.MainWindowTitle)" }
     Start-Sleep -Milliseconds 300
 } while ([datetime]::UtcNow -lt $deadline)
 $controls = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)

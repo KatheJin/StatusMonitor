@@ -477,7 +477,11 @@ pre {
 .phase-list div {display:grid;grid-template-columns:3.2em 1fr;border-bottom:1px solid var(--edge);padding:5px 0}
 .phase-list dd,.site-title {overflow-wrap:anywhere}
 .phase-list dd {text-align:end;font-variant-numeric:tabular-nums}
-.state[data-kind=completed] {color:var(--good);background:#eaf5ef}
+.state[data-kind=completed] {color:var(--ink);background:var(--nav)}
+.record-table td {overflow-wrap:anywhere}
+.guidance-summary {border-inline-start:3px solid var(--accent);padding-inline-start:14px}
+main,nav {scrollbar-color:var(--edge) transparent;scrollbar-width:thin}
+details > summary {cursor:pointer}
 .state[data-kind=incomplete],.state[data-kind=interrupted] {color:var(--warning);background:#fff2dc}
 .notice[role=alert] {color:var(--bad)}
 @media (forced-colors:active){button:focus-visible,summary:focus-visible{outline:2px solid Highlight}.shell nav button[aria-current]{border:2px solid Highlight}}

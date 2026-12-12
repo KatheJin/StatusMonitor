@@ -4,21 +4,21 @@ Find out what your PC could reach during a connection problem, see the evidence 
 
 **Windows 11 x64 · Beta release candidate · unsigned**
 
-[Windows downloads on GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases) · [Install, repair, back up or uninstall](docs/windows-desktop.md) · [Release status and known limits](docs/desktop-032.md)
+[Windows downloads on GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases) · [Install, move, back up or uninstall](docs/windows-desktop.md) · [Release status and known limits](docs/desktop-033.md)
 
-The first public Beta awaits publication. When available, choose **StatusMonitor-Setup-x64.exe** for installation, or **StatusMonitor-Portable-x64.zip** to unpack once and run without installing. Keep Windows reputation and organization policies enabled.
+Public Beta is paused after a Windows 11 field test. Follow the [0.3.3 investigation and field checkpoint](docs/desktop-033.md). When available, choose **StatusMonitor-Setup-x64.exe** for installation, or **StatusMonitor-Portable-x64.zip** to unpack once and run without installing. Keep Windows reputation and organization policies enabled.
 
-![Status Monitor showing the actual empty Windows workspace, unmeasured stages and the Choose a test button](docs/images/desktop/032-installed.png)
+![Installed Status Monitor overview showing results from a test on this computer and its saved history](docs/images/desktop/033-installed-overview.png)
 
-*First launch of the installed 0.3.2 candidate on an isolated Windows runner. Dashes indicate measurements that have not been taken.*
+*Installed 0.3.3 on a hosted Windows 11 client after an offline test. The two endpoints are on the runner. [Installer and desktop screenshots](https://github.com/KatheJin/StatusMonitor/tree/ce8aec9e8112be35e4fe0b58873205ec8930fe7d/evidence/desktop-033).*
 
 ### Try it
 
 1. On Windows 11 x64 with WebView2 Evergreen available, run Setup for your account and open **Status Monitor** from Start. The portable edition opens from **StatusMonitor.exe** in the extracted folder. Python, Docker and a model key are unnecessary.
-2. Click **Choose a test → Loopback demo → Start test**. This checks two endpoints on your PC. An internet, VPN or local proxy test has its own destinations and consent step.
+2. Click **Choose a test → Try offline → Start test**. This checks two endpoints on your PC. An internet, VPN or local proxy test has its own destinations and consent step.
 3. Open the report to see responses, missing measurements and the next check. **Troubleshooting** provides local guidance. **History** retains the last 20 runs. Use **Settings → Data management** for backup, recovery or removal.
 
-Use **Remote tests** for a specific HTTPS website, from this PC alone or alongside an [owner-managed node](docs/self-hosted-node.md).
+Use **Network tests → Check a website** for a local HTTPS measurement. **Remote tests** compares this computer with an [owner-managed node](docs/self-hosted-node.md).
 
 Reports stay in your Windows account. Exporting or backing up can copy local addresses and interface details to a file you choose. Optional OpenAI advice requires a separate preview and approval for each request. Optional MCP clients can read only reports you explicitly share.
 

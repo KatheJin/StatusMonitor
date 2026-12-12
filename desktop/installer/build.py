@@ -63,7 +63,7 @@ def compile_ui(output, app, version, msi=None, failure_fixture=False):
         if msi:
             flags.append("/resource:" + str(msi) + ",payload.msi")
             flags.append("/resource:" + str(app / "SHA256SUMS.txt") + ",program-files.txt")
-        subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "Theme.cs", DESKTOP / "installer/Setup.cs",
+        subprocess.run([csc, *flags, "/out:" + str(output), meta, DESKTOP / "Theme.cs", DESKTOP / "installer/Setup.cs", DESKTOP / "installer/Wizard.cs",
                         DESKTOP / "installer/Guard.cs"], check=True)
 
 
@@ -72,7 +72,9 @@ def wix_source(app, work, version, fail):
     product = child(doc, "Product", Id=guid("product/" + version), Name="Status Monitor Desktop",
                     Language="1033", Version=version, Manufacturer="Status Monitor", UpgradeCode=str(UPGRADE))
     child(product, "Package", InstallerVersion="500", Compressed="yes", InstallScope="perUser", InstallPrivileges="limited")
-    child(product, "MajorUpgrade", Schedule="afterInstallInitialize", DowngradeErrorMessage="A newer version is installed.")
+    # Keep the predecessor registered while the new payload executes. An early
+    # nested removal can orphan its cached MSI on rollback for a standard user.
+    child(product, "MajorUpgrade", Schedule="afterInstallExecute", DowngradeErrorMessage="A newer version is installed.")
     child(product, "MediaTemplate", EmbedCab="yes")
     for prop, value in (("ARPSYSTEMCOMPONENT", "1"), ("MSIRESTARTMANAGERCONTROL", "Disable"), ("REBOOT", "ReallySuppress")):
         child(product, "Property", Id=prop, Value=value)
@@ -81,6 +83,10 @@ def wix_source(app, work, version, fail):
     location = child(product, "Property", Id="INSTALLFOLDER", Secure="yes")
     child(location, "RegistrySearch", Id="RegisteredFolder", Root="HKCU", Key=ARP,
           Name="InstallLocation", Type="raw", Win64="yes")
+    child(product, "Property", Id="SMREQUESTEDFOLDER", Secure="yes")
+    child(product, "CustomAction", Id="SelectRequestedFolder", Property="INSTALLFOLDER", Value="[SMREQUESTEDFOLDER]")
+    sequence = child(product, "InstallExecuteSequence")
+    child(sequence, "Custom", Action="SelectRequestedFolder", After="AppSearch").text = "NOT Installed AND SMREQUESTEDFOLDER"
     child(product, "Condition", Message="Windows x64 and transaction rollback are required.").text = "Installed OR (VersionNT64 AND NOT RollbackDisabled)"
     target = child(product, "Directory", Id="TARGETDIR", Name="SourceDir")
     programs = child(target, "Directory", Id="LocalAppDataFolder")
@@ -101,6 +107,12 @@ def wix_source(app, work, version, fail):
         key = folder.relative_to(app).as_posix()
         comp = component(directory, "dir/" + key)
         child(comp, "RemoveFolder", Id=ident("R", key), On="uninstall")
+        # The 0.3.2 MSI groups these two content-hashed assets under the same
+        # directory component. Retire only the known predecessor names in 0.3.3.
+        if version == "0.3.3" and key == "application/ui/assets":
+            for name in ("desktop-BefuJ10Q.js", "desktop-ByphtLju.css"):
+                if not (folder / name).exists():
+                    child(comp, "RemoveFile", Id=ident("Old", name), Name=name, On="install")
         for file in sorted(folder.iterdir()):
             rel = file.relative_to(app).as_posix()
             if file.is_dir():
@@ -128,7 +140,7 @@ def wix_source(app, work, version, fail):
         child(product, "CustomAction", Id="TestInterrupt", Directory="SystemFolder",
               ExeCommand='"[SystemFolder]cmd.exe" /d /c exit 39', Execute="deferred", Return="check", Impersonate="yes")
         child(target, "Directory", Id="SystemFolder")
-        child(child(product, "InstallExecuteSequence"), "Custom", Action="TestInterrupt", After="InstallFiles").text = "NOT Installed"
+        child(sequence, "Custom", Action="TestInterrupt", After="InstallFiles").text = "NOT Installed"
     path = work / "product.wxs"
     ET.ElementTree(doc).write(path, encoding="utf-8", xml_declaration=True)
     return path
@@ -146,7 +158,7 @@ def build(portable, output, fixtures):
             if os.environ.get("GITHUB_ACTIONS") != "true":
                 raise ValueError("Disposable Actions runner required")
             fixtures.mkdir(exist_ok=False)
-            versions += [("0.3.1", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
+            versions += [("0.3.2", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
         for i, (version, fail, exe) in enumerate(versions):
             stage = work / str(i)
             stage.mkdir()

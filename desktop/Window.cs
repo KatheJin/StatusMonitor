@@ -55,6 +55,7 @@ internal sealed partial class DesktopWindow : Form
         status.Text = Words("Opening local diagnostics…", "正在打开本地诊断…", "ローカル診断を開いています…");
         Controls.Add(browser); Controls.Add(status);
         Theme.Apply(this);
+        InitCaption();
         Shown += async delegate { await Open(); };
         FormClosing += async (sender, e) => {
             if (closeReady || browserStopped == null) { closing = true; return; }
@@ -265,6 +266,11 @@ internal sealed partial class DesktopWindow : Form
 
     [STAThread] static int Main(string[] args)
     {
+        if (Guard.Elevated()) {
+            MessageBox.Show(Words("Open Status Monitor from Start in your standard Windows session.",
+                "请在普通用户会话中从开始菜单打开 Status Monitor。", "通常のユーザーセッションでスタートから Status Monitor を開いてください。"), Title);
+            return 31;
+        }
         string[] reference = new string[0];
         bool simulate = args.Length == 1 && args[0] == "--simulate-ai";
         if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();

@@ -33,6 +33,13 @@ def now():
 
 
 def windows(mode, *args):
+    if sys.platform == "win32" and mode in {"route", "echo", "destination"}:
+        from reporting import windows_network
+        if mode == "route":
+            return windows_network.route()
+        if mode == "echo":
+            return windows_network.echo(*args)
+        return windows_network.destination(*args)
     params = {"Mode": mode}
     if args:
         params["Address"], = args
@@ -142,7 +149,18 @@ def connection_details():
 
 
 def resolve_a(name):
-    """Bound libc/Windows resolver latency without leaving work in an unkillable thread."""
+    if sys.platform == "win32":
+        try:
+            from reporting.windows_resolver import lookup
+            return lookup(name)
+        except (OSError, ValueError, ImportError):
+            return dict(outcome="unavailable", address=None, elapsed_ms=None,
+                        backend="winsock_async", reason="resolver_execution_error")
+    return process_lookup(name)
+
+
+def process_lookup(name):
+    """Bound libc lookup latency for the separately deployed Linux observer."""
     began = monotonic()
     try:
         child = Path(__file__).with_name("network_resolver.py")
@@ -277,11 +295,16 @@ def perform(profile, publish, *, vpn_index=None):
     def emit(stage, data):
         publish(stage, {**data, "observed_utc": now()})
 
-    emit("resources", resources())
+    # Ordinary internet probes do not depend on optional PowerShell counters
+    # or a VPN inventory. Collect that context afterwards so cold CIM startup
+    # cannot prevent the user from seeing DNS and transport evidence.
+    defer_context = profile == "internet-once"
+    if not defer_context:
+        emit("resources", resources())
     budget()
-    active_route = route()
-    connection = connection_details()
-    emit("route", {**active_route, "connection": connection, **({"expected_vpn_index": vpn_index} if vpn else {})})
+    active_route = {**route(), "observed_utc": now()}
+    connection = {} if defer_context else connection_details()
+    publish("route", {**active_route, "connection": connection, **({"expected_vpn_index": vpn_index} if vpn else {})})
     local_targets = profile in {"lab", "gateway"}
     address = "127.0.0.1" if profile == "lab" else active_route.get("gateway")
     # An on-link, loopback or public default next hop cannot authorize gateway traffic.
@@ -308,7 +331,7 @@ def perform(profile, publish, *, vpn_index=None):
         dns_rows = {}
         for name, answer in resolved.items():
             dns_rows[name] = {field: answer[field] for field in ("outcome", "elapsed_ms", "observed_utc")}
-            for field in ("reason", "worker_elapsed_ms"):
+            for field in ("reason", "worker_elapsed_ms", "backend", "native_code"):
                 if field in answer:
                     dns_rows[name][field] = answer[field]
             if not local_targets and answer["outcome"] == "resolved" and usable_public(answer["address"]):
@@ -322,5 +345,10 @@ def perform(profile, publish, *, vpn_index=None):
             paths.append(outcome)
             emit(role, outcome)
     budget()
+    if defer_context:
+        connection = connection_details()
+        publish("route", {**active_route, "connection": connection, "connection_observed_utc": now()})
+        emit("resources", resources())
+        budget()
     withheld = vpn and any(r["quality"] == "skipped" for r in paths)
     emit("summary", dict(code="vpn_withheld" if withheld else conclusion(paths), elapsed_ms=round((monotonic()-begin)*1000, 1)))

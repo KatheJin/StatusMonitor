@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import winreg
+from zipfile import ZipFile
 
 
 def run():
@@ -85,9 +86,15 @@ def run():
     record("Setup rejects writable-by-others program folders before registration")
     popup = subprocess.Popen([exe])
     try:
+        ui(popup, "wait", "Next")
+        for locale in ("zh-CN", "ja-JP", "en-US"):
+            ui(popup, "setup-language", locale)
+        record("Setup language selector changed the next action in Chinese, Japanese and English")
         ui(popup, "capture", evidence / "desktop-installer.png")
         ui(popup, "invoke", "Next")
-        ui(popup, "wait", "Install / repair")
+        ui(popup, "wait", "Install")
+        ui(popup, "setup-folder", r"C:\Apps\StatusMonitor")
+        ui(popup, "capture", evidence / "desktop-installer-location.png")
         ui(popup, "invoke", "Back")
         ui(popup, "wait", "Next")
         assert registered() is None
@@ -96,13 +103,13 @@ def run():
         close(popup)
     previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"
     if previous_setup.exists():
-        assert digest(previous_setup) == "6638322fe01d640d89292f5de1f2c4cf6a694ac6b1109e66b00ef5580422c08a"
+        assert digest(previous_setup) == "b611fc42c3e6bd2baae2ec5d9b77bb37c8c70329e34371128a761b1779b55168"
         old = previous_setup
-        record("Verified original 0.3.1 setup from PR #56")
+        record("Verified original 0.3.2 setup from PR #57")
     else:
-        record("Using the generated 0.3.1 upgrade fixture")
+        record("Using the generated 0.3.2 upgrade fixture")
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.1" and start.is_file() and shortcut.is_file()
+    assert registered() == "0.3.2" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
     record("Per-user first install, start/desktop shortcuts and portable history continuity")
 
@@ -130,7 +137,7 @@ def run():
     sql(hist, "PRAGMA user_version=99")
     try:
         batch(exe, "install", dest, "desktop", expected=21)
-        assert registered() == "0.3.1"
+        assert registered() == "0.3.2"
     finally:
         sql(hist, "PRAGMA user_version=1")
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -161,23 +168,49 @@ def run():
     record("Connected read-only MCP session blocks changes and releases guard on disconnect")
 
     prior = digest(dest / "StatusMonitorMaintenance.exe")
-    batch(broken, "install", dest, "desktop", expected=40)
+    original = dest
+    relocated = dest.with_name("Relocated Status Monitor")
+    assert not relocated.exists()
+    change = subprocess.Popen([exe])
+    try:
+        ui(change, "invoke", "Next")
+        ui(change, "setup-folder", r"C:\Apps\StatusMonitor")
+        ui(change, "invoke", "Upgrade")
+        ui(change, "wait", "Move to another folder")
+        ui(change, "wait", "Open uninstall options…")
+        ui(change, "invoke", "Return to location")
+        ui(change, "wait", "Upgrade")
+    finally:
+        close(change)
+    batch(exe, "install", relocated, "desktop", expected=32)
+    assert not relocated.exists() and registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior
+    record("Selecting another folder preserves the existing installation before showing move instructions")
+    batch(broken, "install", original, "desktop", expected=40)
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
-    assert registered() == "0.3.1" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     record("Deferred MSI failure rolled back the old product, files and registration")
-    batch(exe, "install", dest, "desktop")
+    batch(exe, "uninstall", "keep")
+    assert registered() is None and not (original / "StatusMonitor.exe").exists()
+    assert not start.exists() and not shortcut.exists() and sql(ai, "SELECT * FROM runs") == before_ai
+    batch(exe, "install", relocated, "desktop")
+    dest = relocated
+    app = dest / "StatusMonitor.exe"
+    assert not (original / "StatusMonitor.exe").exists() and app.is_file()
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, arp) as key:
+        assert Path(winreg.QueryValueEx(key,"InstallLocation")[0]) == dest
+    record("Keep-data move from genuine predecessor to a clean destination with new registration")
     assert registered() == version and digest(dest / "StatusMonitorMaintenance.exe") != prior
-    record("Upgrade committed and the installed maintenance executable changed version")
+    record("New installation has the candidate maintenance executable")
     batch(old, "install", dest, "desktop", expected=25)
     expected = digest(dest / "README.md")
     (dest / "README.md").write_text("disposable damaged file")
     batch(exe, "install", dest, "desktop")
     assert digest(dest / "README.md") == expected
     assert shortcut.is_file() and sql(ai, "SELECT * FROM runs") == before_ai
-    record("Major upgrade, downgrade rejection and same-version file repair")
+    record("Downgrade rejection and internal same-version file repair")
     child = subprocess.Popen([app])
     try:
         ui(child, "wait", "Open report")
@@ -206,8 +239,20 @@ def run():
     assert not any(remnants.values()), f"Keep-data uninstall remnants: {remnants}"
     record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
+    batch(old, "install", dest, "desktop")
+    assert registered() == "0.3.2" and shortcut.is_file()
     batch(exe, "install", dest, "start")
-    assert start.exists() and not shortcut.exists()
+    assert registered() == version and start.exists() and not shortcut.exists()
+    with ZipFile(temp / "distribution/StatusMonitor-Portable-x64.zip") as portable:
+        manifest = portable.read("StatusMonitor/SHA256SUMS.txt").decode("utf-8")
+        expected_files = {"SHA256SUMS.txt", "StatusMonitorMaintenance.exe"}
+        for line in manifest.splitlines():
+            value, filename = line.split("  ", 1)
+            assert digest(dest / filename) == value, f"Upgraded payload differs: {filename}"
+            expected_files.add(filename)
+        actual_files = {item.relative_to(dest).as_posix() for item in dest.rglob("*") if item.is_file()}
+        assert actual_files == expected_files, f"Installed inventory difference: {actual_files ^ expected_files}"
+    record("In-place major upgrade retained its directory, shortcut choice and exact new payload")
     # Only this synthetic unresolved row can be cleared in the disposable fixture.
     assert sql(ai, "SELECT ticket,status FROM runs") == [(sentinel,"uncertain")]
     sql(ai, "DELETE FROM runs WHERE ticket=? AND status='uncertain'", (sentinel,))
@@ -219,14 +264,62 @@ def run():
     record("Keep-data uninstall, reinstall, explicit private-data removal and 8770 isolation")
     # Exercise an explicitly selected folder outside the account profile on this disposable runner.
     from uuid import uuid4
-    dest = Path(os.environ["SystemDrive"] + "/") / ("StatusMonitor-" + uuid4().hex)
-    assert not dest.exists()
-    batch(exe, "install", dest, "start")
+
+    def verify_launch(folder, launch):
+        args = [] if launch else ["-ExpectClosed"]
+        subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",
+                        "desktop/installer/verify-launch.ps1", str(folder), *args], check=True, timeout=160)
+
+    def fresh_install(launch):
+        dest = Path(os.environ["SystemDrive"] + "/") / ("StatusMonitor-" + uuid4().hex)
+        assert not dest.exists()
+        wizard = subprocess.Popen([exe])
+        try:
+            ui(wizard, "invoke", "Next")
+            ui(wizard, "wait", "Install")
+            ui(wizard, "setup-folder", str(dest))
+            ui(wizard, "invoke", "Install")
+            if launch:
+                ui(wizard, "capture", evidence / "desktop-installer-progress.png")
+            ui(wizard, "wait", "Installation complete")
+            if launch:
+                ui(wizard, "capture", evidence / "desktop-installer-complete.png")
+                ui(wizard, "invoke", "Open Status Monitor")
+            ui(wizard, "invoke", "Finish")
+            assert wizard.wait(timeout=15) == 0
+        finally:
+            if wizard.poll() is None:
+                close(wizard)
+        verify_launch(dest, launch)
+        assert (dest / "StatusMonitor.exe").is_file() and registered() == version
+        return dest
+
+    first = fresh_install(launch=False)
+    batch(exe, "uninstall", "keep")
+    assert not first.exists() and registered() is None
+    record("Default Finish exited without launching, followed by keep-data removal")
+
+    dest = fresh_install(launch=True)
+    assert sql(hist, "SELECT count(*) FROM runs") == [(0,)]
+    record("Finish launched the selected installation without starting a measurement")
+    same = subprocess.Popen([exe])
+    try:
+        ui(same, "wait", "Already installed")
+        ui(same, "invoke", "Exit")
+        assert same.wait(timeout=15) == 0
+    finally:
+        if same.poll() is None:
+            close(same)
+    verify_launch(dest, False)
+    record("Same-version Exit closed Setup without launching a desktop process")
     assert (dest / "StatusMonitor.exe").is_file()
     record("User-selected new folder on a fixed drive outside the profile")
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
         ui(child, "wait", "Not measured")
+        ui(child, "wait", "Maximize")
+        ui(child, "frame", "")
+        record("Caption names, double-click, maximize and restore buttons, system menu and resize hit tests")
         ui(child, "capture", evidence / "desktop-installed.png")
         ui(child, "invoke", "Settings")
         for control in ("Create backup","Restore backup","Open maintenance tool","Uninstall app"):
@@ -255,6 +348,20 @@ def run():
         assert data["profile"] == "lab" and data["assessment"]["root_cause"] == "unknown"
         assert sql(hist, "SELECT id FROM runs") == [(data["id"],)]
         record("Native Save dialog exported the selected offline report")
+        ui(child, "focus", "Test result")
+        ui(child, "capture", evidence / "desktop-installed-result.png")
+        ui(child, "invoke", "Review guidance")
+        ui(child, "wait", "Review local checks")
+        ui(child, "capture", evidence / "desktop-installed-guidance.png")
+        for page, marker, name in (("History", "Browse the last 20 tests saved on this device.", "history"),
+                                   ("Overview", "Latest observation", "overview")):
+            ui(child, "invoke", page)
+            ui(child, "wait", marker)
+            ui(child, "capture", evidence / ("desktop-installed-" + name + ".png"))
+        ui(child, "narrow", "")
+        ui(child, "capture", evidence / "desktop-installed-compact.png")
+        subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File", "desktop/hosted-display.ps1",
+                        str(child.pid)], check=True, timeout=100)
 
     finally:
         close(child)

@@ -3,6 +3,8 @@ import {languages, type Lang} from "./i18n";
 
 const models = ["gpt-5.4-mini-2026-03-17", "gpt-5.4-2026-03-05"];
 const strings:Record<string,[string,string,string]> = {
+  insufficient:["这份报告缺少可用于进一步分析的测量。请先按上方建议补测。","追加分析に必要な測定結果が足りません。上の手順で測定してください。","This report lacks measurements for further analysis. Follow the local checks above first."],
+  savedOnly:["查看已有调用记录","保存された呼び出し記録を見る","Review saved request records"],
   restored:["此报告来自备份。可以查看预览和已有记录；发送新请求需要重新检测。","復元したレポートです。プレビューと記録を確認できます。新しい送信には再検査が必要です。","Restored from backup. You can review previews and saved receipts. Run a new test to authorize a new request."],
   title:["用自己的 OpenAI 密钥分析","自分の OpenAI キーで分析","Analyze with your OpenAI key"],
   desktopTitle:["AI 请求预览","AI リクエストのプレビュー","AI request preview"],
@@ -57,7 +59,7 @@ type Data = {enabled:boolean;configured:boolean;wire:string|null;body_sha256:str
 const base = "/api/dashboard/v1/network-ai-";
 const headers = {"X-Dashboard-Client":"dashboard-v1"};
 
-export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=false}:{id:string;lang:Lang;desktop?:boolean;readOnly?:boolean;translate:(key:string)=>string}){
+export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=false,insufficient=false}:{insufficient?:boolean;id:string;lang:Lang;desktop?:boolean;readOnly?:boolean;translate:(key:string)=>string}){
   const [model,setModel]=useState(models[0]), [data,setData]=useState<Data>(), [agree,setAgree]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const generation=useRef(0);
@@ -95,16 +97,22 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=f
     finally{if(seq===generation.current)setBusy(false);}
   }
   const p=data?.preview, s=data?.saved, r=s?.result;
+  if(insufficient && !data) return <section className="net-product"><p>{t("insufficient")}</p>
+    <details><summary>{t("savedOnly")}</summary><label>{t("model")} <select value={model} onChange={e=>setModel(e.target.value)}>
+      {models.map(m=><option key={m}>{m}</option>)}</select></label><button disabled={busy} onClick={()=>read(false)}>{t("savedOnly")}</button>
+      {error && <p role="alert">{t(error)}</p>}</details></section>;
   return <section className="net-product"><h3>{t(desktop?"desktopTitle":"title")}</h3><p>{t(readOnly?"restored":desktop?"desktopIntro":"intro")}</p>
     <label>{t("model")} <select aria-label={t("model")} value={model} disabled={busy} onChange={e=>{generation.current++;setModel(e.target.value);setData(undefined);setAgree(false);setError("");}}>
       {models.map(m=><option key={m}>{m}</option>)}</select></label> <button disabled={busy} onClick={()=>read(false)}>{t("preview")}</button>
     {busy && <p role="status">{t("waiting")}</p>}{error && <p role="alert">{t(error)}</p>}
     {p && data && <>{p.max_requests===0 ? <p>{t(p.status==="input_limit"?"tooLarge":"noPlan")}</p>:<>
-      <dl><dt>{t("target")}</dt><dd>{p.destination}</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd>
-      <dt>{t("limits")}</dt><dd>{p.max_output_tokens} · {p.timeout_seconds} s · {p.retries}</dd></dl>
+      <dl><dt>{t("target")}</dt><dd>OpenAI</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd></dl>
+      <details><summary>{translate("technical")}</summary><dl><dt>{t("target")}</dt><dd>{p.destination}</dd>
+      <dt>{t("limits")}</dt><dd>{p.max_output_tokens} · {p.timeout_seconds} s · {p.retries}</dd></dl></details>
       <details><summary>{t("payload")} · {p.bytes} B</summary><pre>{data.wire}</pre><code>SHA-256 · {data.body_sha256}</code></details>
-      {!data.enabled ? <p>{t(desktop?"desktopUnavailable":"disabled")}</p> : !data.configured && <p>{desktop?t("desktopSetup"): <>{t("setup")} <code>python -m dashboard.network_sender configure</code></>}</p>}
-      {!readOnly && !s && data.configured && <div><label><input type="checkbox" checked={agree} disabled={busy} onChange={e=>setAgree(e.target.checked)}/> {t("consent")}</label>
+      {!data.enabled ? <p>{t(desktop?"desktopUnavailable":"disabled")}</p> : !insufficient && !data.configured && <p>{desktop?t("desktopSetup"): <>{t("setup")} <code>python -m dashboard.network_sender configure</code></>}</p>}
+      {insufficient && <p>{t("noPlan")}</p>}
+      {!insufficient && !readOnly && !s && data.configured && <div><label><input type="checkbox" checked={agree} disabled={busy} onChange={e=>setAgree(e.target.checked)}/> {t("consent")}</label>
         <button disabled={!agree||busy} onClick={()=>read(true)}>{t("send")}</button></div>}</>}
       {s && <article aria-live="polite"><h4>{t("outcome")} · {t(s.status)}</h4>
         {r && <><p>{r.mode && t(r.mode)} · {p.model}</p>{r.mode==="mock" && <p>{t("mockUsage")}</p>}<p>{t("use")} {r.input_tokens??t("unknown")} / {r.output_tokens??t("unknown")} · {t("latency")} {r.latency_ms==null?t("unknown"):r.latency_ms+" ms"} · {t("cost")} {r.estimated_usd==null?t("unknown"):"USD "+r.estimated_usd}</p>

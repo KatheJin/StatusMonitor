@@ -7,7 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  windows-desktop:
+  windows-x64-build:
     runs-on: windows-2025
     timeout-minutes: 36
     steps:
@@ -31,6 +31,20 @@ jobs:
           npx --no-install vite build --config vite.desktop.mjs
       - name: Package isolated Windows runtime
         run: python desktop/build.py "$env:RUNNER_TEMP/portable"
+      - name: Qualify the embedded runtime, local DNS, cancellation and controlled transfer
+        run: python scripts/qualify_desktop_runtime.py "$env:RUNNER_TEMP/portable/StatusMonitor/runtime/python.exe"
+      - name: Identify the field-test portable build
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'StatusMonitor-0.3.3-Field-x64.zip'
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -Destination $archive
+          Write-Output ("FIELD_BUILD " + (git rev-parse HEAD) + " " + (Get-FileHash -LiteralPath $archive).Hash)
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          path: ${{ runner.temp }}/StatusMonitor-0.3.3-Field-x64.zip
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
       - name: Prepare development Dashboard for coexistence rehearsal
         run: python -m pip install -r requirements.txt
       - name: Verify the Windows WebView2 prerequisite on the disposable Server image
@@ -56,21 +70,76 @@ jobs:
         run: |
           $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -DestinationPath $dir
-          node web/desktop-acceptance.mjs "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
+          python scripts/desktop_standard_user.py portable "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
       - name: Build offline installer, portable distribution and isolated upgrade fixtures
         run: python desktop/installer/build.py "$env:RUNNER_TEMP/portable" "$env:RUNNER_TEMP/distribution" --fixtures "$env:RUNNER_TEMP/msi-fixtures"
-      - name: Select the archived 0.3.1 installer when available
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          path: |
+            ${{ runner.temp }}/distribution/
+            ${{ runner.temp }}/msi-fixtures/
+            ${{ runner.temp }}/portable/SHA256SUMS.txt
+            ${{ runner.temp }}/portable/build.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.native.outcome != 'skipped' }}
+        with:
+          name: desktop-x64-runtime-evidence
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 30
+  windows-desktop:
+    needs: windows-x64-build
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+          architecture: x64
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          path: ${{ runner.temp }}
+      - name: Verify exact x64 distribution and prepare the Windows 11 client
+        shell: pwsh
+        run: |
+          python desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" (git rev-parse HEAD)
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $portable = "$env:RUNNER_TEMP/portable"
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/distribution/StatusMonitor-Portable-x64.zip" -Destination "$portable/StatusMonitor-win-x64.zip"
+          Expand-Archive -LiteralPath "$portable/StatusMonitor-win-x64.zip" -DestinationPath $portable
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix web
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm --prefix web run build:network
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Check the Windows 11 client with the extracted x64 executable
+        id: native
+        run: python scripts/desktop_standard_user.py portable "$env:RUNNER_TEMP/portable/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
+      - name: Select the archived 0.3.2 installer when available
         id: previous
         if: github.repository == 'KatheJin/StatusMonitor'
         uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
         with:
           script: |
             const fs = require('fs');
-            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.3.2') return false;
+            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.3.3') return false;
             try {
-              const {data} = await github.rest.actions.getArtifact({...context.repo, artifact_id: 16444782369});
+              const {data} = await github.rest.actions.getArtifact({...context.repo, artifact_id: 16459234422});
               if (data.expired) return false;
-              if (data.workflow_run.head_sha !== '655f819c0ec37e0d7a0ce48148805a7af4d083de') {
+              if (data.workflow_run.head_sha !== 'b801adb5da23ba660e67e3a475e934db0a518039') {
                 throw new Error('Unexpected predecessor source');
               }
               return true;
@@ -78,16 +147,16 @@ jobs:
               if (error.status === 404 || error.status === 410) return false;
               throw error;
             }
-      - name: Retrieve the verified 0.3.1 upgrade input
+      - name: Retrieve the verified 0.3.2 upgrade input
         if: steps.previous.outputs.result == 'true'
         uses: actions/download-artifact@v4
         with:
           name: StatusMonitor-Windows-distribution
-          run-id: 48622463572
+          run-id: 48653421777
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/previous-release
       - name: Exercise Windows Installer transactions and recovery on the disposable runner
-        run: python desktop/installer/acceptance.py
+        run: python scripts/desktop_standard_user.py setup
       - uses: actions/upload-artifact@v4
         with:
           name: StatusMonitor-Windows-distribution

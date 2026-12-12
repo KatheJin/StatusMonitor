@@ -86,7 +86,10 @@ def run(selection, publish):
         pending = pool.submit(transport.dispatch,node,ticket) if status == "ready" else None
         try:
             host = urlsplit(url).hostname
-            sample = probe(host,url,"external","system",None)
+            def local_progress(stage, partial):
+                publish(dict(result, progress=stage, **partial))
+
+            sample = probe(host, url, "external", "system", None, on_stage=local_progress)
             sample["target"] = alias
             if sample["outcome"] not in contract.HTTP:
                 sample["status"] = None

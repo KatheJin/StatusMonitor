@@ -14,7 +14,7 @@ internal static class Theme
         using(var input=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("desktop-theme.json")))
             return new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(input.ReadToEnd());
     }
-    static Color Ink(string name) {return ColorTranslator.FromHtml(palette[name]);}
+    internal static Color Ink(string name) {return ColorTranslator.FromHtml(palette[name]);}
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr handle,int attribute,ref int value,int size);
     static void Caption(Form form) {
