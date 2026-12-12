@@ -1,26 +1,85 @@
-"""Packaged stdio client entry. Fixed desktop archive; grant changes apply on each call."""
+"""Packaged stdio entry. No client-supplied directory, grant list or shell."""
 import asyncio
+import logging
 import sqlite3
 import sys
-from desktop.activity import active
+from time import sleep
 
-from desktop.features import DesktopShare, root
+
+def notice(code):
+    # Never forward exception text, SDK logs, incoming frames, paths or grant IDs.
+    if sys.stderr:
+        print("status-monitor-mcp " + code, file=sys.stderr, flush=True)
+
+
+def ready(reader):
+    # A normal desktop write can temporarily leave a rollback journal.
+    # Retry only startup contention. Never ignore a sidecar or cache grants.
+    from dashboard.network_share import ReadError, SharedHistory
+    for attempt in range(3):
+        try:
+            ids = reader.grants()
+            if ids:
+                SharedHistory(reader.file.parent, ids)  # check format, duplicates and cap
+            return bool(ids)
+        except ReadError as exc:
+            if str(exc) != "archive_busy":
+                raise
+        except sqlite3.OperationalError as exc:
+            if getattr(exc, "sqlite_errorcode", None) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise
+        if attempt < 2:
+            sleep(0.1)
+    raise TimeoutError
 
 
 def main():
-    if len(sys.argv) != 1:
+    args = sys.argv[1:]
+    if args not in ([], ["--check"], ["--diagnose"]):
+        notice("invalid_arguments")
         return 2
-    reader = DesktopShare(root()/"History")
+    verbose = bool(args)
+    stage = "runtime"
     try:
-        if not reader.grants():
-            return 2
-    except (ValueError, OSError, sqlite3.Error):
-        return 2
-    from dashboard.network_mcp import serve
-    asyncio.run(serve(reader))
-    return 0
+        from desktop.activity import active
+        from desktop.features import DesktopShare, root
+        stage = "profile"
+        reader = DesktopShare(root() / "History")
+        stage = "activity_guard"
+        with active():
+            if verbose:
+                notice("guard_acquired")
+            stage = "archive"
+            if not ready(reader):
+                notice("sharing_disabled")
+                return 2
+            stage = "sdk"
+            from dashboard.network_mcp import serve
+            if verbose:
+                notice("preflight_ok")
+            if args == ["--check"]:
+                return 0
+            stage = "stdio"
+            if not sys.stdin or not sys.stdout:
+                raise OSError
+            failure = []
+
+            def event(code):
+                if code.startswith("frame_"):
+                    failure.append(code)
+                if verbose or failure:
+                    notice(code)
+
+            asyncio.run(serve(reader, event=event))
+            return 7 if failure else 0
+    except Exception as exc:
+        if stage == "archive" and isinstance(exc, TimeoutError):
+            notice("archive_busy")
+            return 5
+        notice(stage + "_unavailable")
+        return {"runtime": 3, "profile": 3, "activity_guard": 4, "archive": 5, "sdk": 6, "stdio": 7}[stage]
 
 
 if __name__ == "__main__":
-    with active():
-        sys.exit(main())
+    logging.disable(logging.CRITICAL)
+    sys.exit(main())

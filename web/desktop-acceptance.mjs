@@ -308,7 +308,7 @@ try {
   await credential("forget","Remove key");
   await assert.rejects(fs.access(stagedKey), {code:"ENOENT"});
   nativeAction("invoke","Advanced settings and MCP");
-  nativeAction("share-first","");
+  nativeAction("share-first","two");
   nativeAction("invoke","Save sharing scope");
   nativeAction("wait","Stop sharing");
   const interpreter=path.join(path.dirname(exe),"runtime","python.exe");
@@ -333,6 +333,8 @@ try {
   assert.equal((await exited)[0],0);mcpClient=undefined;
   const off=spawnSync(interpreter,["-I","-B","-m","desktop.mcp"],{env:clean,windowsHide:true,timeout:10000});
   assert.equal(off.status,2);
+  assert.equal(off.stdout.length,0);
+  assert.equal(off.stderr.toString().trim(),"status-monitor-mcp sharing_disabled");
   nativeAction("invoke","Overview");
   nativeAction("wait","Open report");
   await close();

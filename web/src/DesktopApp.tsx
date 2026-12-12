@@ -19,6 +19,7 @@ import {
 import { languages, tr, type Lang } from "./i18n";
 import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
+import { McpConfig } from "./McpConfig";
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { PairResults, RemoteTests } from "./RemoteTests";
@@ -765,7 +766,7 @@ export function DesktopApp() {
               {info.client && (
                 <details>
                   <summary>{t("config")}</summary>
-                  <pre>{JSON.stringify({ mcpServers: { "status-monitor": info.client } }, null, 2)}</pre>
+                  <McpConfig client={info.client} t={t} />
                 </details>
               )}
               </>}

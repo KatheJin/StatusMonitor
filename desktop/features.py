@@ -85,7 +85,8 @@ class DesktopShare(SharedHistory):
             if kinds != {"desktop_shares": "table", "runs": "table"} or db.execute("PRAGMA user_version").fetchone()[0] != 1:
                 raise ReadError("archive_unavailable")
             # Evicted reports cease to authorize an SDK client even while the window is open.
-            return tuple(row[0] for row in db.execute("SELECT id FROM desktop_shares INNER JOIN runs USING(id) ORDER BY id LIMIT 9"))
+            return tuple(row[0] for row in db.execute("SELECT id FROM desktop_shares INNER JOIN runs USING(id) "
+                                                       "WHERE state IN ('completed','incomplete','interrupted') ORDER BY id LIMIT 9"))
 
     def read(self, name, args, stop, deadline):
         ids = self.grants(stop, deadline)

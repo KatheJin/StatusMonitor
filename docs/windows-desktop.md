@@ -33,6 +33,26 @@ The normal UI's offline simulation never reads the key. For isolated acceptance 
 
 **Independent node.** Choose Import historical observation to pick the retained pilot directory. Import paired receipts asks for its trial directory and matching policy JSON. Both pickers are native, and imported paths pass through a private parent pipe. Existing Ticket, raw receipt, expiry and time-alignment checks are reused. Historical observations are kept separate from the current Windows run. The historical import action reads existing files. The separate 0.3.2 live workflow requires per-run approval. The 021A command-line selections remain available.
 
+### Connecting a local MCP client in 0.3.4
+
+Save one or two completed reports in **Settings → Advanced settings and MCP**. Expand **Client stdio configuration**. Copy the generated Codex TOML into the active local configuration (replace the existing server entry once), or copy the JSON for a compatible stdio host. For a graphical editor use the absolute bundled Python executable, the runtime directory as working directory and four separate arguments `-I`, `-B`, `-m`, `desktop.mcp`. Do not wrap these in a shell or pass a key, report ID or directory. Recopy the path after moving. Keep the configuration private.
+
+On the same Windows account run the generated PowerShell check. Inspect `$LASTEXITCODE`. Code 0 with `preflight_ok` verifies startup through the SDK import only. Connect the client and request `list_network_runs`. For each of two listed IDs call `read_network_run` with `view` set to `assessment` and then `evidence`. Match aliases within each report only. Compare observer, time, mode, response and missing data before comparing outcomes. An offline test cannot establish public reachability. Revoke one grant and try the previous ID again. Expect `run_unavailable` while a different grant remains, and `sharing_disabled` after full revocation. A remote model client may transmit results externally. Use synthetic reports unless you explicitly authorize disclosure.
+
+If initialization closes early, temporarily add a fifth argument `--diagnose` in the affected client. Collect **only** the prefixed status names and exit code. Never paste paths, environment values, logs, frames or reports. Remove the flag afterward.
+
+| Stage or exit | What to check |
+| --- | --- |
+| No marker | Check which configuration and local environment actually started the process. Verify the absolute executable, four separate arguments, working directory, client policy, startup timeout and stderr capture. Missing logs alone do not identify a cause. |
+| 2 | Check arguments or save a valid sharing scope. Expired and removed reports cannot authorize startup. |
+| 3 | Check the packaged runtime and Windows profile. The shell resolves Local AppData for the process token. Setting an environment variable cannot grant another account access. |
+| 4 | Activity Guard could not open its objects or maintenance holds the gate. Finish maintenance before reconnecting. |
+| 5 | Check for an active write, unavailable history or denied profile access. The server retries transient contention twice and fails closed. Keep file permissions, sandbox and guard intact. |
+| 6 | Verify the packaged SDK and runtime files against the distribution. |
+| 7 or premature EOF | Use newline-delimited UTF-8 JSON-RPC over pipes, at most 8,192 bytes including the newline. No BOM, headers or prompts. Check for `first_line_received` and `tools_requested`. EOF before input, oversized, incomplete and non-UTF-8 frames have distinct markers. |
+
+The [Codex MCP configuration](https://developers.openai.com/codex/mcp/) and [stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) describe these settings. An SDK session or a raw initialize exchange cannot verify the actual Codex desktop launcher. The packaged SDK client is an alternative. The hosted test harness uses only disposable data and must not run against the installed profile.
+
 **Read-only MCP.** Sharing starts disabled. In Settings select up to eight saved reports, save the sharing scope, and copy the displayed stdio configuration into your MCP client. The shipped interpreter starts the SDK, with a fixed desktop archive. Clients can call `list_network_runs` and `read_network_run` for minimized assessments, evidence or local advice. Each call rechecks the grant. Stop sharing blocks further reads, including from connected clients. Already disclosed results may be retained or forwarded to model services by the client. MCP supplies no command, path input, active test, paid operation or write tool. The main window can be closed while a separately launched stdio client reads an existing grant.
 
 ## Website checks and data management in 0.3.2
