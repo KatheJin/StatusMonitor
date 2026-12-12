@@ -44,13 +44,13 @@ class SavedHistory(Runs):
             yield db
 
 
-def prepare(history, run, model):
+def prepare(history, run, model, language=None):
     if not re.fullmatch("[0-9a-f]{32}",run):
         raise ValueError("Invalid run identity")
     record = history.report(run)
     if record["state"] != "completed" or "assessment" not in record:
         raise Changed("Completed history required")
-    return build(run,record["assessment"],model)
+    return build(run,record["assessment"],model,language)
 
 
 def launch(ticket):

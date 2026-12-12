@@ -286,6 +286,11 @@ try {
   await product.getByRole("button",{name:"Authorize and send once"}).click();
   await expect(product).toContainText("Simulated transport",{timeout:60000});
   await expect(product).toContainText("Validated selections");
+  await expect(product.getByRole("heading",{name:"Simulated report"})).toBeVisible();
+  await expect(product.locator(".report-sources")).toContainText("the recorded response was HTTP 503");
+  await expect(product.locator(".report-sources")).toContainText("Included in the request · K-HTTP@1#origin");
+  await expect(product.locator(".report-sources")).toContainText("K-NETLOCAL@1#history");
+  await expect(product.getByRole("button",{name:"Authorize and send once"})).toHaveCount(0);
   await browser.close(); browser=undefined;
   const ended=once(testEngine,"exit",{signal:AbortSignal.timeout(10000)});
   testEngine.stdin.end();
@@ -308,7 +313,7 @@ try {
   await credential("forget","Remove key");
   await assert.rejects(fs.access(stagedKey), {code:"ENOENT"});
   nativeAction("invoke","Advanced settings and MCP");
-  nativeAction("share-first","");
+  nativeAction("share-first","two");
   nativeAction("invoke","Save sharing scope");
   nativeAction("wait","Stop sharing");
   const interpreter=path.join(path.dirname(exe),"runtime","python.exe");
@@ -333,6 +338,8 @@ try {
   assert.equal((await exited)[0],0);mcpClient=undefined;
   const off=spawnSync(interpreter,["-I","-B","-m","desktop.mcp"],{env:clean,windowsHide:true,timeout:10000});
   assert.equal(off.status,2);
+  assert.equal(off.stdout.length,0);
+  assert.equal(off.stderr.toString().trim(),"status-monitor-mcp sharing_disabled");
   nativeAction("invoke","Overview");
   nativeAction("wait","Open report");
   await close();

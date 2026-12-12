@@ -64,8 +64,8 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
     selection_keys = {"monitor","revision","start","end","as_of","event"}
     if network is not None:
         allowed.update({"network-start": {"path"}, "network-history": set(), "network-run": {"id"},
-                        "network-reference": set(), "network-ai-preview":{"id","model"},
-                        "network-ai-approve":{"id","model","ticket"}, "network-ai-result":{"ticket"},
+                        "network-reference": set(), "network-ai-preview":{"id","model","language"},
+                        "network-ai-approve":{"id","model","ticket","language"}, "network-ai-result":{"ticket"},
                         "network-advice":{"id","provider","model"},
                         "network-simulate":{"id","provider","model","digest","scenario"}})
     if live:
@@ -181,19 +181,27 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         from reporting.network_plan import MODELS
 
         @app.get(BASE+"/network-ai-preview")
-        def product_preview(id:str,model:str=MODELS[0]):
-            preview, _, _ = product_plan(network,id,model)
+        def product_preview(id:str,model:str=MODELS[0],language:str|None=None):
+            preview, local, _ = product_plan(network,id,model,language)
             wire = encoded(preview["body"]) if preview["body"] is not None else None
-            return dict(preview=preview, wire=wire.decode() if wire else None,
+            previous = None
+            if language and network_product:
+                legacy, _, _ = product_plan(network,id,model)
+                previous = network_product.saved(legacy["ticket"])
+            return dict(preview=preview, wire=wire.decode() if wire else None, previous=previous,
+                        sources=dict(facts=local["bundle"]["facts"], references=local["local_refs"],
+                                     times=local.get("times", {}),
+                                     missing=local["bundle"]["missing"], cards=local["cards"],
+                                     included=list(local["bundle"]["knowledge"]) if wire else []),
                         body_sha256=sha256(wire).hexdigest() if wire else None,
                         enabled=network_product is not None, configured=bool(network_product and network_product.configured()),
                         saved=network_product.saved(preview["ticket"]) if network_product else None)
 
         @app.post(BASE+"/network-ai-approve")
-        def product_approve(id:str,model:str,ticket:str):
+        def product_approve(id:str,model:str,ticket:str,language:str|None=None):
             if not network_product:
                 raise HTTPException(403,"disabled")
-            preview, _, _ = product_plan(network,id,model)
+            preview, _, _ = product_plan(network,id,model,language)
             return network_product.approve(preview,ticket)
 
         @app.get(BASE+"/network-ai-result")

@@ -107,10 +107,10 @@ def wix_source(app, work, version, fail):
         key = folder.relative_to(app).as_posix()
         comp = component(directory, "dir/" + key)
         child(comp, "RemoveFolder", Id=ident("R", key), On="uninstall")
-        # The 0.3.2 MSI groups these two content-hashed assets under the same
-        # directory component. Retire only the known predecessor names in 0.3.3.
-        if version == "0.3.3" and key == "application/ui/assets":
-            for name in ("desktop-BefuJ10Q.js", "desktop-ByphtLju.css"):
+        # Retire only shipped content hashes in the shared directory component.
+        if version in ("0.3.3", "0.3.4") and key == "application/ui/assets":
+            for name in ("desktop-BefuJ10Q.js", "desktop-ByphtLju.css",  # 0.3.2
+                         "desktop-aisVzoV6.js", "desktop-DRpEhVCf.css"):  # 0.3.3
                 if not (folder / name).exists():
                     child(comp, "RemoveFile", Id=ident("Old", name), Name=name, On="install")
         for file in sorted(folder.iterdir()):
@@ -158,7 +158,7 @@ def build(portable, output, fixtures):
             if os.environ.get("GITHUB_ACTIONS") != "true":
                 raise ValueError("Disposable Actions runner required")
             fixtures.mkdir(exist_ok=False)
-            versions += [("0.3.2", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
+            versions += [("0.3.3", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
         for i, (version, fail, exe) in enumerate(versions):
             stage = work / str(i)
             stage.mkdir()

@@ -263,9 +263,12 @@ if ($Action -in 'narrow','restore') {
 if ($Action -eq 'share-first') {
     $type = New-Object System.Windows.Automation.PropertyCondition (
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::CheckBox)
-    $box = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$type)
-    if (!$box) { throw 'No shareable report' }
-    $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    $boxes = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$type)
+    $count = if ($Value -eq 'two') { 2 } else { 1 }
+    if ($boxes.Count -lt $count) { throw 'Missing shareable report' }
+    for ($index = 0; $index -lt $count; $index++) {
+        $boxes[$index].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+    }
     exit 0
 }
 if ($Action -eq 'setup-language') {

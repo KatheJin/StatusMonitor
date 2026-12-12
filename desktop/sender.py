@@ -12,11 +12,24 @@ from desktop.features import root
 
 
 def fixture(request):
-    model = json.loads(request.content)["model"]
+    body = json.loads(request.content)
+    model = body["model"]
+    wire = json.loads(body["input"])
+    answer = {"plan": ["P1"]}
+    if "language" in wire:
+        # Only a canned response for the hosted 503/200 offline fixture.
+        finding = wire["findings"]["H1"]
+        answer["report"] = dict(finding="H1", supporting=finding["supporting"], contrary=finding["contrary"],
+            knowledge=finding["knowledge"], text=(
+                "In this simulated test, the recorded response was HTTP 503. "
+                "Another request returned HTTP 200, so a complete outage is unproven. "
+                "One area to examine is the service or an intermediary. "
+                "Compare HTTP status codes for the same service around that time. "
+                "For now, internet access was not tested and the cause remains unknown."))
     return httpx.Response(200, json={"status":"completed", "model":model, "service_tier":"default",
         "usage":{"input_tokens":150,"output_tokens":18,"input_tokens_details":{"cached_tokens":0}},
         "output":[{"type":"message","role":"assistant","status":"completed",
-                   "content":[{"type":"output_text","text":json.dumps({"plan":["P1"]})}]}]})
+                   "content":[{"type":"output_text","text":json.dumps(answer)}]}]})
 
 
 class DispatchHistory(SavedHistory):

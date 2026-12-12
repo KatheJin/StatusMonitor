@@ -103,13 +103,13 @@ def run():
         close(popup)
     previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"
     if previous_setup.exists():
-        assert digest(previous_setup) == "b611fc42c3e6bd2baae2ec5d9b77bb37c8c70329e34371128a761b1779b55168"
+        assert digest(previous_setup) == "dded347d898afd0886580051d79041e79d4b4affbd389f1c54b191899dbaf6b1"
         old = previous_setup
-        record("Verified original 0.3.2 setup from PR #57")
+        record("Verified original 0.3.3 setup from PR #58")
     else:
-        record("Using the generated 0.3.2 upgrade fixture")
+        record("Using the generated 0.3.3 upgrade fixture")
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.2" and start.is_file() and shortcut.is_file()
+    assert registered() == "0.3.3" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
     record("Per-user first install, start/desktop shortcuts and portable history continuity")
 
@@ -137,7 +137,7 @@ def run():
     sql(hist, "PRAGMA user_version=99")
     try:
         batch(exe, "install", dest, "desktop", expected=21)
-        assert registered() == "0.3.2"
+        assert registered() == "0.3.3"
     finally:
         sql(hist, "PRAGMA user_version=1")
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -151,9 +151,12 @@ def run():
     finally:
         api.CloseHandle(lock)
     record("Insufficient space, incompatible schema and in-use file rejected before upgrade")
-    shared = saved["runs"][0][0]
-    sql(hist, "INSERT INTO desktop_shares VALUES(?)", (shared,))
-    client = subprocess.Popen([dest / "runtime/python.exe", "-I", "-B", str(Path("desktop/acceptance-mcp.py").resolve())],
+    pair = sql(hist, "SELECT id FROM runs WHERE state='completed' ORDER BY epoch LIMIT 2")
+    assert len(pair) == 2
+    for row in pair:
+        sql(hist, "INSERT INTO desktop_shares VALUES(?)", row)
+    client = subprocess.Popen([dest / "runtime/python.exe", "-I", "-B",
+                               str(Path("desktop/acceptance-mcp.py").resolve()), "--predecessor"],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         assert client.stdout.readline().strip() == "SHARED"
@@ -183,13 +186,13 @@ def run():
     finally:
         close(change)
     batch(exe, "install", relocated, "desktop", expected=32)
-    assert not relocated.exists() and registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior
+    assert not relocated.exists() and registered() == "0.3.3" and digest(dest / "StatusMonitorMaintenance.exe") == prior
     record("Selecting another folder preserves the existing installation before showing move instructions")
     batch(broken, "install", original, "desktop", expected=40)
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
-    assert registered() == "0.3.2" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert registered() == "0.3.3" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     record("Deferred MSI failure rolled back the old product, files and registration")
     batch(exe, "uninstall", "keep")
@@ -204,6 +207,29 @@ def run():
     record("Keep-data move from genuine predecessor to a clean destination with new registration")
     assert registered() == version and digest(dest / "StatusMonitorMaintenance.exe") != prior
     record("New installation has the candidate maintenance executable")
+    # The first activity-guard check used the predecessor. Now exercise the installed RC.
+    sql(hist, "DELETE FROM desktop_shares")
+    pair = sql(hist, "SELECT id FROM runs WHERE state='completed' ORDER BY epoch LIMIT 2")
+    assert len(pair) == 2
+    for row in pair:
+        sql(hist, "INSERT INTO desktop_shares VALUES(?)", row)
+    interpreter = dest / "runtime/python.exe"
+    checked = subprocess.run([interpreter, "-I", "-B", "-m", "desktop.mcp", "--check"],
+                             capture_output=True, timeout=30)
+    assert checked.returncode == 0 and not checked.stdout and b"preflight_ok" in checked.stderr
+    client = subprocess.Popen([interpreter, "-I", "-B", str(Path("desktop/acceptance-mcp.py").resolve())],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert client.stdout.readline().strip() == "SHARED"
+        batch(exe, "uninstall", "keep", expected=23)
+        sql(hist, "DELETE FROM desktop_shares")
+        reply, _ = client.communicate("revoked\n", timeout=30)
+        assert reply.strip() == "REVOKED" and client.returncode == 0
+    finally:
+        if client.poll() is None:
+            client.kill()
+            client.wait(timeout=10)
+    record("Installed RC MCP preflight, raw initialize, frame limit, SDK comparison, denial and live revocation")
     batch(old, "install", dest, "desktop", expected=25)
     expected = digest(dest / "README.md")
     (dest / "README.md").write_text("disposable damaged file")
@@ -240,7 +266,7 @@ def run():
     record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.2" and shortcut.is_file()
+    assert registered() == "0.3.3" and shortcut.is_file()
     batch(exe, "install", dest, "start")
     assert registered() == version and start.exists() and not shortcut.exists()
     with ZipFile(temp / "distribution/StatusMonitor-Portable-x64.zip") as portable:

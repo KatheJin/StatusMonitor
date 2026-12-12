@@ -67,9 +67,8 @@ export function NetworkAdvice({id,lang,translate,desktop=false}:{desktop?:boolea
   }
   const detailTitle = translate("technical");
   const clinical = study && <>
-    {Object.entries(study.findings).map(([key, f])=><article key={key}><b>{translate(f.rule)}</b>
-      <ul>{Object.keys(f.tests).map(test=><li key={test}>{study.procedures[test][lang]}</li>)}</ul></article>)}
-    {Object.entries(study.cards).map(([key, c])=><article key={key}><p>{c.guidance[lang]}</p><small>{c.limitations[lang]}</small></article>)}
+    {Object.entries(study.cards).map(([key, c])=><article key={key}><b>{key}</b>
+      <p>{c.guidance[lang]}</p><small>{c.limitations[lang]}</small></article>)}
     {!Object.keys(study.cards).length && <p>{t(study.retrieval==="unavailable"?"libraryError":"noLibrary")}</p>}
   </>;
   if (desktop) return <section className="net-advice"><h3>{t("library")}</h3>
@@ -78,7 +77,9 @@ export function NetworkAdvice({id,lang,translate,desktop=false}:{desktop?:boolea
     {clinical}
     {study && <details><summary>{detailTitle}</summary>
       <p>{t("localRefs")}</p>{Object.entries(study.references).map(([a,ref])=><p key={a}><code>{a} → {ref}</code></p>)}
-      {Object.keys(study.cards).map(id=><code key={id}>{id} </code>)}
+      {Object.entries(study.findings).map(([key, f])=><article key={key}><b>{translate(f.rule)}</b>
+        <ul>{Object.keys(f.tests).map(test=><li key={test}>{study.procedures[test][lang]}</li>)}</ul></article>)}
+      {Object.entries(study.cards).map(([id,c])=><p key={id}><code>{id}</code> · {c.sources.join(" · ")}</p>)}
       {study.preview.potential_calls>0 && <><label>{t("scenario")} <select value={scenario} disabled={busy} onChange={e=>{setScenario(e.target.value);setResult(undefined);}}>
         {["standard","mixed","unavailable"].map(k=><option key={k} value={k}>{t(k)}</option>)}</select></label>
         <button disabled={busy} onClick={()=>read(true)}>{t("mock")}</button></>}
