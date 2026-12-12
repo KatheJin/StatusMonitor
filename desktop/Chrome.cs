@@ -10,16 +10,28 @@ internal sealed partial class DesktopWindow
     const int NcCalc = 0x83, NcHit = 0x84;
     bool clientCaption;
     int frameDpi = 96;
-    Button minimize, maximize, dismiss;
+    CaptionButton minimize, maximize, dismiss;
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern int GetSystemMetricsForDpi(int index, uint dpi);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
     // Mouse input goes to the host's non-client hit test. The actual buttons
-    // retain their keyboard focus, accessible names and UI Automation Invoke.
+    // retain keyboard focus and their native button actions.
     sealed class CaptionButton : Button
     {
+        // Out-of-process UI Automation can use WM_GETTEXT even when WinForms
+        // exposes AccessibleName in-process. Keep the icon out of both names.
+        public string Glyph;
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor);
+            TextRenderer.DrawText(e.Graphics, Glyph, Font, ClientRectangle, ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            if (Focused && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -3, -3), ForeColor, BackColor);
+        }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == NcHit) { m.Result = new IntPtr(-1); return; }
@@ -51,9 +63,9 @@ internal sealed partial class DesktopWindow
         LayoutCaption();
     }
 
-    Button AddCaption(string glyph, string label, EventHandler click)
+    CaptionButton AddCaption(string glyph, string label, EventHandler click)
     {
-        var b = new CaptionButton { Text = glyph, AccessibleName = label,
+        var b = new CaptionButton { Glyph = glyph, Text = label, AccessibleName = label,
             Font = new Font("Segoe MDL2 Assets", 10), FlatStyle = FlatStyle.Flat,
             Padding = Padding.Empty, Margin = Padding.Empty, BackColor = Theme.Ink("canvas"), ForeColor = Theme.Ink("ink") };
         b.FlatAppearance.BorderSize = 0;
@@ -74,8 +86,8 @@ internal sealed partial class DesktopWindow
             b.SetBounds(right, 0, width, height);
         }
         bool zoom = WindowState == FormWindowState.Maximized;
-        maximize.Text = zoom ? "\ue923" : "\ue922";
-        maximize.AccessibleName = zoom ? Words("Restore", "还原", "元に戻す") : Words("Maximize", "最大化", "最大化");
+        maximize.Glyph = zoom ? "\ue923" : "\ue922";
+        maximize.Text = maximize.AccessibleName = zoom ? Words("Restore", "还原", "元に戻す") : Words("Maximize", "最大化", "最大化");
         Invalidate(new Rectangle(0, 0, ClientSize.Width, height));
     }
 
