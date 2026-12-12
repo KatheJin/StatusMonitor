@@ -24,7 +24,7 @@ MODULES = {
     "desktop": "engine features sender mcp activity recovery comparison node_transport",
     "reporting": ("active_network connection_environment correlation evidence grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
-                  "network_fixture network_path network_plan network_resolver windows_resolver windows_network openai_provider paired_preflight path_history provider "
+                  "network_fixture network_path network_plan network_report network_resolver windows_resolver windows_network openai_provider paired_preflight path_history provider "
                   "observer_gateway proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
 }
 SCRIPTS = ("network-route.ps1", "path-adapter.ps1", "windows-samples.ps1")

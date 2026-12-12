@@ -286,6 +286,11 @@ try {
   await product.getByRole("button",{name:"Authorize and send once"}).click();
   await expect(product).toContainText("Simulated transport",{timeout:60000});
   await expect(product).toContainText("Validated selections");
+  await expect(product.getByRole("heading",{name:"Simulated report"})).toBeVisible();
+  await expect(product.locator(".report-sources")).toContainText("the recorded response was HTTP 503");
+  await expect(product.locator(".report-sources")).toContainText("Included in the request · K-HTTP@1#origin");
+  await expect(product.locator(".report-sources")).toContainText("K-NETLOCAL@1#history");
+  await expect(product.getByRole("button",{name:"Authorize and send once"})).toHaveCount(0);
   await browser.close(); browser=undefined;
   const ended=once(testEngine,"exit",{signal:AbortSignal.timeout(10000)});
   testEngine.stdin.end();

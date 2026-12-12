@@ -1,6 +1,8 @@
 """Packaged stdio entry. No client-supplied directory, grant list or shell."""
 import asyncio
 import logging
+import os
+from pathlib import Path
 import sqlite3
 import sys
 from time import sleep
@@ -45,6 +47,12 @@ def main():
         from desktop.features import DesktopShare, root
         stage = "profile"
         reader = DesktopShare(root() / "History")
+        if verbose:
+            try:
+                notice("cwd_runtime" if Path.cwd() == Path(sys.executable).parent else "cwd_other")
+            except OSError:
+                notice("cwd_unavailable")
+            notice("env_profile_present" if "LOCALAPPDATA" in os.environ else "env_profile_absent")
         stage = "activity_guard"
         with active():
             if verbose:

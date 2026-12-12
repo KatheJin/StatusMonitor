@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import { ReportSources, type ReportText, type Sources } from "./ReportSources";
 import {languages, type Lang} from "./i18n";
 
 const models = ["gpt-5.4-mini-2026-03-17", "gpt-5.4-2026-03-05"];
@@ -7,8 +8,11 @@ const strings:Record<string,[string,string,string]> = {
   savedOnly:["查看已有调用记录","保存された呼び出し記録を見る","Review saved request records"],
   restored:["此报告来自备份。可以查看预览和已有记录；发送新请求需要重新检测。","復元したレポートです。プレビューと記録を確認できます。新しい送信には再検査が必要です。","Restored from backup. You can review previews and saved receipts. Run a new test to authorize a new request."],
   title:["用自己的 OpenAI 密钥分析","自分の OpenAI キーで分析","Analyze with your OpenAI key"],
+  checkDetails:["查看结构化排查步骤","確認手順の詳細","Review structured checks"],
+  rejectedReport:["报告未通过事实校验，请参考上方本地诊断。","内容を検証できませんでした。上のローカル診断をご参照ください。","The report could not be verified. Use the local findings above."],
+  older:["原版本的调用记录","旧バージョンの利用記録","Earlier request record"],
   desktopTitle:["AI 请求预览","AI リクエストのプレビュー","AI request preview"],
-  desktopIntro:["先查看发送内容与费用估算，再决定是否授权一次。","送信内容と概算費用を確認してから、1回の送信を許可できます。","Review the exact payload and estimated cost before approving one request."],
+  desktopIntro:["一次请求可生成当前语言的报告和排查步骤。请先核对发送内容与费用估算。","現在の言語でレポートと確認手順を1回の要求で作成します。送信内容と概算料金を確認してください。","One request can produce a report in your current language and a plan. Review the payload and estimate before sending."],
   desktopUnavailable:["此设备的 AI 调用台账暂不可用。仍可查看请求预览和本地排障建议。","この端末の AI 呼び出し記録を利用できません。プレビューとローカルの確認手順は引き続き利用できます。","The desktop AI journal is unavailable. Request previews and local guidance are still available."],
   desktopSetup:["请在设置中配置 OpenAI 密钥。","設定で OpenAI キーを登録してください。","Configure your OpenAI key in Settings."],
   intro:["可选。模型只为本次检测选择排查步骤，测量结果和本地诊断始终可用。","任意です。モデルは今回の確認手順を選びます。測定結果とローカル診断はいつでも利用できます。","Optional. The model selects checks for this run. Measurements and local guidance remain available."],
@@ -54,8 +58,8 @@ const strings:Record<string,[string,string,string]> = {
 type Local = Record<Lang,string>;
 type Choice = {candidate:string;description:Local;supporting:string[];contrary:string[];knowledge:string;followup:Local|null;followup_knowledge:string|null};
 type Saved = {status:string;result:null|{mode?:string;reason?:string;input_tokens:number|null;output_tokens:number|null;estimated_usd:number|null;latency_ms:number|null;
-  references?:Record<string,string>;plan?:{accepted:Choice[];rejected:{position:number;reason:string}[]}}};
-type Data = {enabled:boolean;configured:boolean;wire:string|null;body_sha256:string|null;preview:{ticket:string;bytes:number;model:string;destination:string;estimated_max_usd:number;max_requests:number;max_output_tokens:number;timeout_seconds:number;retries:number;status:string};saved:Saved|null};
+  references?:Record<string,string>;plan?:{report?:ReportText;accepted:Choice[];rejected:{position:number;reason:string}[]}}};
+type Data = {sources?:Sources;previous?:Saved|null;enabled:boolean;configured:boolean;wire:string|null;body_sha256:string|null;preview:{ticket:string;bytes:number;model:string;destination:string;estimated_max_usd:number;max_requests:number;max_output_tokens:number;timeout_seconds:number;retries:number;status:string};saved:Saved|null};
 const base = "/api/dashboard/v1/network-ai-";
 const headers = {"X-Dashboard-Client":"dashboard-v1"};
 
@@ -87,6 +91,7 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=f
     setBusy(true);setError("");setAgree(false);
     try{
       const q=new URLSearchParams({id,model});
+      if(desktop)q.set("language",lang);
       if(send){if(!ticket||!agree)return;q.set("ticket",ticket);}
       const r=await fetch(base+(send?"approve":"preview")+"?"+q,{method:send?"POST":"GET",cache:"no-store",
         headers:send?{...headers,"X-Network-Action":"approve-one"}:headers});
@@ -105,6 +110,13 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=f
     <label>{t("model")} <select aria-label={t("model")} value={model} disabled={busy} onChange={e=>{generation.current++;setModel(e.target.value);setData(undefined);setAgree(false);setError("");}}>
       {models.map(m=><option key={m}>{m}</option>)}</select></label> <button disabled={busy} onClick={()=>read(false)}>{t("preview")}</button>
     {busy && <p role="status">{t("waiting")}</p>}{error && <p role="alert">{t(error)}</p>}
+    {desktop && data?.previous && <details>
+      <summary>{t("older")} · {t(data.previous.status)}</summary>
+      <p>{t("use")} {data.previous.result?.input_tokens??"—"} / {data.previous.result?.output_tokens??"—"} · {t("cost")} {data.previous.result?.estimated_usd==null?"—":"USD "+data.previous.result.estimated_usd}</p>
+      {data.previous.result?.plan?.accepted.map((c,i)=><p key={i}>{c.description[lang]} <code>{c.knowledge}</code></p>)}
+    </details>}
+    {desktop && data?.sources && <ReportSources data={data.sources} lang={lang} report={r?.plan?.report}
+      translate={translate} received={r?.input_tokens!=null} simulated={r?.mode==="mock"} />}
     {p && data && <>{p.max_requests===0 ? <p>{t(p.status==="input_limit"?"tooLarge":"noPlan")}</p>:<>
       <dl><dt>{t("target")}</dt><dd>OpenAI</dd><dt>{t("estimate")}</dt><dd>USD {p.estimated_max_usd}</dd></dl>
       <details><summary>{translate("technical")}</summary><dl><dt>{t("target")}</dt><dd>{p.destination}</dd>
@@ -116,12 +128,15 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=f
         <button disabled={!agree||busy} onClick={()=>read(true)}>{t("send")}</button></div>}</>}
       {s && <article aria-live="polite"><h4>{t("outcome")} · {t(s.status)}</h4>
         {r && <><p>{r.mode && t(r.mode)} · {p.model}</p>{r.mode==="mock" && <p>{t("mockUsage")}</p>}<p>{t("use")} {r.input_tokens??t("unknown")} / {r.output_tokens??t("unknown")} · {t("latency")} {r.latency_ms==null?t("unknown"):r.latency_ms+" ms"} · {t("cost")} {r.estimated_usd==null?t("unknown"):"USD "+r.estimated_usd}</p>
-        {r.reason && <p>{t("reason")} · {t(strings[r.reason]?r.reason:"otherError")} <code>{r.reason}</code></p>}
-        {r.plan && <><p>{t("unresolved")}</p><ol>{r.plan.accepted.map((c,i)=><li key={i}><strong>{translate(c.candidate==="unknown"?"unknownCause":c.candidate)}</strong><p>{c.description[lang]} <code>{c.knowledge}</code></p>
+        {r.reason?.startsWith("report_") && <p>{t("rejectedReport")}</p>}
+        {r.reason && !r.reason.startsWith("report_") && <p>{t("reason")} · {t(strings[r.reason]?r.reason:"otherError")} <code>{r.reason}</code></p>}
+        {r.plan && (!desktop || r.plan.accepted.length>0) && <details open={!desktop}><summary>{t("checkDetails")}</summary>
+          {!desktop && <p>{t("unresolved")}</p>}<ol>{r.plan.accepted.map((c,i)=><li key={i}><strong>{translate(c.candidate==="unknown"?"unknownCause":c.candidate)}</strong><p>{c.description[lang]} <code>{c.knowledge}</code></p>
           <small>{t("for")} {c.supporting.join(", ")} · {t("against")} {c.contrary.join(", ")||t("none")}</small>
           {c.followup && <p>{t("follow")} · {c.followup[lang]} <code>{c.followup_knowledge}</code></p>}</li>)}</ol>
           {r.plan.rejected.length>0 && <p>{t("rejected")} · {r.plan.rejected.map(v=>"#"+v.position+" "+t(v.reason)).join(", ")}</p>}
-          <details><summary>{t("facts")}</summary>{Object.entries(r.references||{}).map(([a,b])=><p key={a}><code>{a} → {b}</code></p>)}</details></>}</>}
+          {!desktop && <details><summary>{t("facts")}</summary>{Object.entries(r.references||{}).map(([a,b])=><p key={a}><code>{a} → {b}</code></p>)}</details>}
+        </details>}</>}
       </article>}
     </>}
   </section>;

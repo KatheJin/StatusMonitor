@@ -646,7 +646,7 @@ export function DesktopApp() {
                 {info.simulation && <p className="notice">{t("mockMode")}</p>}
                 {!info.configured && !info.simulation && !dnsHint && chosenRun.evidence.summary?.code !== "insufficient" && <button onClick={()=>settingsAt("ai-settings")}>{t("keySetupLink")}</button>}
                 <NetworkProductAdvice
-                  key={chosenRun.id + "product"}
+                  key={chosenRun.id + "product" + lang}
                   desktop
                   insufficient={Boolean(dnsHint) || chosenRun.evidence.summary?.code === "insufficient"}
                   readOnly={chosenRun.restored}

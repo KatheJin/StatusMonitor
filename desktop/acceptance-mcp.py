@@ -38,7 +38,7 @@ async def raw_handshake():
             extra, err = await proc.communicate()
             assert proc.returncode == 7 and not extra
             assert err.decode().splitlines() == ["status-monitor-mcp " + s for s in (
-                "guard_acquired", "preflight_ok", "first_line_received", "tools_requested", "frame_too_large")]
+                "cwd_other", "env_profile_absent", "guard_acquired", "preflight_ok", "first_line_received", "tools_requested", "frame_too_large")]
     finally:
         if proc.returncode is None:
             proc.kill()

@@ -2,6 +2,18 @@
 
 Start the usual loopback network dashboard on port 8770. Select a completed run in **Network diagnostics**. Its measurements, deterministic findings, historical baseline and local runbooks work offline. **Investigate further** includes the existing preview profiles and offline simulation. **Analyze with your OpenAI key** opens a separate product workflow for that run.
 
+## Desktop 0.3.4 report contract
+
+The Windows desktop requests `network-grounded-report-v2` in zh-CN, ja-JP or en-US. The original 8770 selection workflow and stored v1 receipts remain compatible. The signed-off request binds the run, evidence digest, language, exact serialized input, output schema, model and limits. Preview and polling never call a provider. One journal claim permits at most one request with no automatic retries. V2 budgets up to 1,280 output tokens and keeps the 16,384-byte input cap and 25-second timeout. Check the new estimate even if an earlier call used the same model.
+
+The response has a ranked plan plus an original paragraph in controlled natural language. The model composes the wording, places the qualification and chooses the focus. The first choice determines which observations, comparisons and knowledge apply. The per-request grammar constrains allowed claims, qualifiers and read-only checks. A second local pass checks the plan, complete paragraph, quantities, polarity, supporting and contrary aliases, source digests and their relationship to the finding. Only validated wording is kept. Normal transfers can support a report with an empty plan. A null report and empty plan signal abstention. Invalid or missing text cannot be published as a successful v2 report. The local assessment, offline guidance and any available usage receipt survive rejection.
+
+A local match does not imply transmission. Only finding-linked material enters the request. Context-only matches such as insufficient history remain local. A citation identifies guidance, never proof of causality. No extra diagnostic accuracy has been demonstrated. This constrained vocabulary limits paraphrasing and the report leads with a single finding. The local evidence and plan cover additional observations.
+
+### Prior operator evidence
+
+On December 12, 2026 the operator reported one real 0.3.3 call with independently configured BYOK. Model `gpt-5.4-mini-2026-03-17` used 536 input and 367 output tokens in 6,374 ms. The preflight estimate was USD 0.00465225 and the receipt estimate was USD 0.0020535. The latter is an estimate based on reported usage. Final billing was not verified. Item validation passed with `K-HOST@1#memory`. Different reports retrieved memory, connection-phase and history guidance. No key, raw report, private receipt or history is included here. This trial exercised v1 only.
+
 ## Configure and authorize one request
 
 1. From the repository root, in an interactive Windows PowerShell, run the command below. Paste your own OpenAI API key at the hidden prompt. Configuration initializes a private product journal and stores current-user DPAPI ciphertext. It makes no model request. Use a credential-free shell for the web server.
@@ -23,7 +35,7 @@ Run the same command to replace the dedicated key, or use `python -m dashboard.n
 
 The model may return up to three option IDs in priority order or abstain. Each represents a finding, a primary check and an optional follow-up if the initial check is inconclusive. Publication verifies membership, applicability and duplication, then attaches the local evidence roles, ordered conditions, translations and applicable citations. An invalid item is rejected individually. An invalid envelope, refusal or unexpected model releases no model plan. Root cause stays unknown. The transport accepts no tools or executable instructions. The ordered checks remain operator decisions.
 
-Both reviewed models use low reasoning, a 512-token output cap and a 25-second network deadline. The preview uses serialized payload bytes plus a 512-token framing allowance, standard uncached input rates and the maximum output. It is a conservative estimate. The receipt estimate uses reported input, cached input and output tokens when the pricing and default service tier are known. Missing usage, latency or fees remain unknown. The provider bills the operator directly. [GPT-5.4 mini pricing](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [GPT-5.4 pricing](https://developers.openai.com/api/docs/models/gpt-5.4)
+For v1 both reviewed models use low reasoning, a 512-token output cap and a 25-second network deadline. The preview uses serialized payload bytes plus a 512-token framing allowance, standard uncached input rates and the maximum output. It is a conservative estimate. The receipt estimate uses reported input, cached input and output tokens when the pricing and default service tier are known. Missing usage, latency or fees remain unknown. The provider bills the operator directly. [GPT-5.4 mini pricing](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [GPT-5.4 pricing](https://developers.openai.com/api/docs/models/gpt-5.4)
 
 ## Trust and recovery
 
