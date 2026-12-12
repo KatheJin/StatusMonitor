@@ -1,0 +1,200 @@
+{
+  "source": "363e1e5dcb3906f7de3f59a674e26634abb72991",
+  "tree": "b51d102a8b6e8f6a4dbd2fdf16dabf57937966f4",
+  "run": 48911114471,
+  "artifact": {
+    "id": 16589686944,
+    "digest": "deb3e85665815449ebb7bdb54ef29a9da715deac3d369204788953d7a4262709",
+    "size": 613179,
+    "expires": "2027-01-11T01:32:11Z"
+  },
+  "verificationRun": 48913601220,
+  "environment": "GitHub-hosted Windows 11 Arm, x64 emulation, filtered standard user, disposable offline desktop fixture",
+  "installedDisplay": "INSTALLED_DISPLAY 96 96 scale_control_unavailable",
+  "portableWindow": {
+    "ready_ms": 16224,
+    "ready_working_set_bytes": 506327040,
+    "window_dpi": 96,
+    "window_bounds": "1024x720",
+    "compact_bounds": "680x590",
+    "processes_after_test": 9,
+    "after_test_working_set_bytes": 420188160,
+    "after_test_cpu_seconds": 10.828125,
+    "idle_sample_seconds": 30,
+    "idle_processes": 9,
+    "idle_working_set_bytes": 367460352,
+    "idle_tree_cpu_seconds": 11.015625,
+    "reopen_ms": 5416,
+    "coexisting_lab_port": 8770
+  },
+  "images": [
+    {
+      "name": "desktop-installer",
+      "width": 816,
+      "height": 539,
+      "size": 17623,
+      "sha256": "306e53fe06777d2d7ce726949c5ecfa4a08e03ff3b166c3704ce7eb9a4fc6c89",
+      "sha": "13334ebb1ce123507ddc1f023cc29eda1c6f73e3"
+    },
+    {
+      "name": "desktop-installer-location",
+      "width": 816,
+      "height": 539,
+      "size": 20343,
+      "sha256": "fb7c16b2ba55aa717726289be4b156a58d79be6ca62ab5fa676fa7910279ef0e",
+      "sha": "4e9e362584c990ed80968052f0af0d322fe1b42d"
+    },
+    {
+      "name": "desktop-installer-progress",
+      "width": 816,
+      "height": 539,
+      "size": 16886,
+      "sha256": "50bf81eff9e5aebc83538f1441208e5b9ffd2e2b48945fe1d8d946c0692f8781",
+      "sha": "f15c163e045fa5a46ce322c41c696bc627703c9f"
+    },
+    {
+      "name": "desktop-installer-complete",
+      "width": 816,
+      "height": 539,
+      "size": 18035,
+      "sha256": "54039da2e723799036c220ce42eb470d15eb89f7e9da49658133e0ddc06b4bf3",
+      "sha": "f5e75873c7a758fe25d26563c1a6373fe8928157"
+    },
+    {
+      "name": "desktop-installed",
+      "width": 1024,
+      "height": 782,
+      "size": 41045,
+      "sha256": "abfca3f4a3f5ee2f9f5178a54f5d5908aad57b705f30b1763f2436ac00a4651a",
+      "sha": "8f100a61c9279f7863eda07088f4188280717423"
+    },
+    {
+      "name": "desktop-installed-result",
+      "width": 1024,
+      "height": 782,
+      "size": 49016,
+      "sha256": "95ed1762accc92d9f34711d353054b529759f677e042a0fe14e6b2f542952176",
+      "sha": "d199742d43ed9731a5d79fb3a9495ed76585c135"
+    },
+    {
+      "name": "desktop-installed-overview",
+      "width": 1024,
+      "height": 782,
+      "size": 49511,
+      "sha256": "c85405a8f2aed70aa12599e797b65aaaa92777826361ed31d79bb485daffae63",
+      "sha": "bd7752a7fd5a3704f0aae078d8280e64e341aae4"
+    },
+    {
+      "name": "desktop-installed-history",
+      "width": 1024,
+      "height": 782,
+      "size": 32183,
+      "sha256": "4ed841b6a8d6e58da3c88579ce2b01b407acbdcde06982cc173d82efe90ef5d3",
+      "sha": "0f1ef8f672b03c3789920ac3e72bb2e542b7d413"
+    },
+    {
+      "name": "desktop-installed-guidance",
+      "width": 1024,
+      "height": 782,
+      "size": 44407,
+      "sha256": "500de456750f2fec380ad8709cf442ebab53d80e4c49fdf5d825afccb691d22d",
+      "sha": "ec6222232b71fe0d9e0cae2cb7d2deb5de1ab432"
+    },
+    {
+      "name": "desktop-installed-remote",
+      "width": 1024,
+      "height": 782,
+      "size": 38808,
+      "sha256": "8c8917a273197f7597a5ff47208b4609a765750c4c1817df183aa059f997e23a",
+      "sha": "29c53a557ad90a2f508a4764372b269028f174da"
+    },
+    {
+      "name": "desktop-installed-settings",
+      "width": 1024,
+      "height": 782,
+      "size": 48430,
+      "sha256": "19338bfdc8471e5b3dc69f7a061c77424ebc258ea6865f1161defa47d99c0058",
+      "sha": "26a45e2dc31981297c5b5e5bd4dfd961cdd3ad6c"
+    },
+    {
+      "name": "desktop-installed-compact",
+      "width": 680,
+      "height": 590,
+      "size": 34950,
+      "sha256": "1da6e7974dc4c7959e857e3658a9d3407a68e4c27bb0276fb793f87aba5a92c0",
+      "sha": "38625f67174fa22a76da5107a3f31438c98e531c"
+    },
+    {
+      "name": "desktop-first-run",
+      "width": 1024,
+      "height": 720,
+      "size": 39933,
+      "sha256": "926b1ccb6ae46698e28aefedaf76e42136edb2b4cfbf48fcea35421b078da9c1",
+      "sha": "c4aa535e9ce18cda3b8829593adbdb5cd86c7e57"
+    },
+    {
+      "name": "desktop-assessment",
+      "width": 1024,
+      "height": 720,
+      "size": 47279,
+      "sha256": "597a33ae9c53b4a69e0fc18f1608dce5fa113d8815ffa172767a88e4741db9b5",
+      "sha": "d7e754b309717cc571f90a8ee698905a4a81e8be"
+    },
+    {
+      "name": "desktop-history",
+      "width": 1024,
+      "height": 720,
+      "size": 31205,
+      "sha256": "2ed074866bc279d8d7d91ffd0a2074a1c0ff6d2d1f954c9730669e94c788fca8",
+      "sha": "caf86fb745d1a04989b8e9a3cb610966004275c4"
+    },
+    {
+      "name": "desktop-overview",
+      "width": 1024,
+      "height": 720,
+      "size": 48187,
+      "sha256": "6db9bda1dd72d399408813a61eac24c34a8c54605144d12c815f66d2bd477ea9",
+      "sha": "e2cd915bed45d1f06728bfcc61cbe038b1ff292b"
+    },
+    {
+      "name": "desktop-reference",
+      "width": 1024,
+      "height": 720,
+      "size": 37713,
+      "sha256": "aced3e80d76decafa8bb4004fbb961b28cd4433a8c24f188af9ecc7a618858d0",
+      "sha": "77b1d811fb86b2188b023d482d2cea693778c656"
+    },
+    {
+      "name": "desktop-settings",
+      "width": 1024,
+      "height": 720,
+      "size": 46200,
+      "sha256": "08d0185a54eeab3f96c2247b7987e579c7fa84b93ca0a2c12ca9c6b0d31f1ad7",
+      "sha": "b01329a04761f43906480186bb34a1561cfbb11e"
+    },
+    {
+      "name": "desktop-compact",
+      "width": 680,
+      "height": 590,
+      "size": 34753,
+      "sha256": "a579467ae8f3d51ce74272b6089163051d1e780f21f2254e98dcde1555238d29",
+      "sha": "bece667c8c0142ccf1159b8b6e8c8fcf8e794178"
+    },
+    {
+      "name": "desktop-ai-analysis",
+      "width": 1024,
+      "height": 720,
+      "size": 49229,
+      "sha256": "4af3d83b0605f29fc61df6fef7e96156d2f6bc3deb7c1044a30f7a045473753b",
+      "sha": "a1bdfd8a658b736269cb6017613ac33f98375d7b"
+    },
+    {
+      "name": "desktop-ai-settings",
+      "width": 1024,
+      "height": 720,
+      "size": 46200,
+      "sha256": "08d0185a54eeab3f96c2247b7987e579c7fa84b93ca0a2c12ca9c6b0d31f1ad7",
+      "sha": "b01329a04761f43906480186bb34a1561cfbb11e"
+    }
+  ]
+}
