@@ -1,12 +1,12 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','frame')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 $app = Get-Process -Id $WindowPid
 $setupWindow = $app.ProcessName -eq 'StatusMonitor-Setup-x64'
 if ($setupWindow) {
-    $allowed = $Action -in @('capture','setup-folder') -or ($Action -eq 'invoke' -and $Value -in @('Next','Back','Install','Upgrade','Return to location','Finish')) -or
+    $allowed = $Action -in @('capture','setup-folder','setup-language') -or ($Action -eq 'invoke' -and $Value -in @('Next','Back','Install','Upgrade','Return to location','Finish','Open Status Monitor','Exit')) -or
         ($Action -eq 'wait' -and $Value -in @('Next','Install','Upgrade','Finish','Installation complete','Already installed','Move to another folder',('Open uninstall options'+[char]0x2026)))
     if (!$allowed) { throw 'Unexpected setup action' }
 } elseif ($app.ProcessName -ne 'StatusMonitor') { throw 'Unexpected window owner' }
@@ -49,8 +49,23 @@ public static class ProductWindow {
         if (owner!=pid || !IsChild(parent,button) || !IsWindowEnabled(button) || !IsWindowVisible(button)) return false;
         var caption=new StringBuilder(40);
         ReadText(button,0x000d,(IntPtr)caption.Capacity,caption);
-        if ((label!="Next" && label!="Back" && label!="Install" && label!="Upgrade" && label!="Return to location" && label!="Finish") || caption.ToString()!=label) return false;
+        if ((label!="Next" && label!="Back" && label!="Install" && label!="Upgrade" && label!="Return to location" && label!="Finish" && label!="Open Status Monitor" && label!="Exit") || caption.ToString()!=label) return false;
         return PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero);
+    }
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+    public static bool SelectLanguage(IntPtr parent,int pid,int index) {
+        bool changed=false;
+        EnumChildWindows(parent,(h,p)=>{
+            int owner; GetWindowThreadProcessId(h,out owner);
+            if (owner!=pid || !IsWindowVisible(h) || !IsWindowEnabled(h) ||
+                !WindowClass(h).StartsWith("WindowsForms10.COMBOBOX.",StringComparison.OrdinalIgnoreCase)) return true;
+            if (EditMessage(h,0x14e,(IntPtr)index,IntPtr.Zero).ToInt32()!=index) return false; // CB_SETCURSEL
+            // Notify the WinForms parent of CBN_SELCHANGE just as a user selection does.
+            EditMessage(GetParent(h),0x111,(IntPtr)(0x10000|(GetDlgCtrlID(h)&0xffff)),h);
+            changed=true;
+            return false;
+        },IntPtr.Zero);
+        return changed;
     }
     public static bool SetSetupFolder(IntPtr parent,int pid,string path) {
         bool ready=false;
@@ -252,6 +267,14 @@ if ($Action -eq 'share-first') {
     if (!$box) { throw 'No shareable report' }
     $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     exit 0
+}
+if ($Action -eq 'setup-language') {
+    if (!$setupWindow -or $Value -notin 'zh-CN','ja-JP','en-US') {throw 'Invalid setup language'}
+    $index = @('en-US','zh-CN','ja-JP').IndexOf($Value)
+    if (![ProductWindow]::SelectLanguage($handle,$WindowPid,$index)) {throw 'Setup language unavailable'}
+    # Windows PowerShell 5 reads this script as ANSI on some runners.
+    $Value = @('Next',(-join [char[]](0x4e0b,0x4e00,0x6b65)),(-join [char[]](0x6b21,0x3078)))[$index]
+    $Action = 'wait'
 }
 if ($Action -eq 'setup-folder') {
     if (!$setupWindow -or ($Value -ne 'C:\Apps\StatusMonitor' -and $Value -notmatch '^[A-Za-z]:\\StatusMonitor-[a-f0-9]{32}$')) {throw 'Invalid fixture destination'}

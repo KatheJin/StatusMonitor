@@ -45,15 +45,15 @@ The desktop title area shares the navigation and content surfaces with the clien
 
 The [P0 portable build](https://github.com/KatheJin/StatusMonitor/actions/runs/48739088264/artifacts/16498626023) was built for PR #58 at topic commit 36ffeb26a666615f5bbe70cadfc00b012de710f2. SHA-256 is 5f0d55a81526a41cb3fcdf33bfacc1e301b63b8cfd3dbf27b1a7aed0711e2a96. Its isolated packaged-runtime step passed. The operator subsequently completed the field observations below. Thirty focused tests passed locally; two existing disposable SQLite tests could not set the private ACL in the Work sandbox.
 
-The installer checkpoint separates welcome, destination, installation and completion. Installation uses the MSI transaction, a marquee and a fixed footer. A same-version interactive launch reads registration and offers launch/exit. An elevated interactive session directs the user to Start. The per-user package intentionally refuses Windows and Program Files paths. Selecting another empty location during upgrade uses the existing MSI family and an explicit requested folder after registry discovery. Failure, rollback and registration are checked on disposable Windows.
+The installer checkpoint separates welcome, destination, installation and completion. Installation uses the MSI transaction, a marquee and a fixed footer. A same-version interactive launch reads registration and offers launch/exit. An elevated interactive session directs the user to Start. The per-user package intentionally refuses Windows and Program Files paths. Selecting another location during upgrade opens the keep-data instructions. Only an in-place upgrade runs as one MSI transaction. Failure, rollback and registration are checked on disposable Windows.
 
 ### Original Windows 11 field results, December 11 JST
 
 | Field check | Operator observation |
 | --- | --- |
-| Offline loopback demo | Both local endpoints responded. |
-| First default internet test | Both configured endpoints returned success or redirection. |
-| Local website at 18:31:32 | DNS 9.2 ms, TCP 23.9 ms, TLS 52.0 ms and HTTP 200. Only the local observation was requested. |
+| Offline loopback demo at 18:26 | Three of three echo replies and two HTTP 200 responses. |
+| First default internet test at 18:30 | Both configured endpoints returned success or redirection. |
+| Local website at 18:31:32 | DNS 9.2 ms, TCP 23.9 ms, TLS 52.0 ms and HTTP 200 (10.3 ms). Only the local observation was requested. |
 | Independent PowerShell comparison at 18:42:15–18:42:18 | All three names resolved to IPv4 and the direct HTTPS checks returned HTTP 200. The commands took place after the desktop website test. |
 | Repeat the default test in the same window after cooldown | Pending final regression. The completed runs establish measurements in the listed modes. Their process identity was not recorded. |
 
@@ -63,7 +63,7 @@ The field evidence applies to the portable P0 build above. Original reports, net
 
 Network tests owns the local website field and per-run connection consent. Remote tests requires a selected node. A local-only measurement stays identified in the saved report. Settings now includes node configuration, AI keys, backup, restore and uninstall. Expand Advanced settings and MCP to choose or revoke shared reports. The troubleshooting view starts with the selected measurement, its limits and next check. The local runbook needs no key. The optional provider preview keeps authorization separate from reading local guidance. Completing a task uses a neutral state. Installed screenshots are captured after a runner-generated offline measurement.
 
-The native frame retains the resizing styles and system menu while extending the client to the top edge. The caption is outside the WebView. Accessible minimize, maximize/restore and close controls share the navigation and page surfaces. The maximize region reports HTMAXBUTTON for Windows 11 Snap Layouts. High contrast uses the system frame. Installed automation invokes maximize/restore and records the actual DPI. A hosted 96-DPI capture cannot qualify mixed-DPI transitions or the Windows 11 Snap flyout.
+The native frame retains the resizing styles and system menu while extending the client to the top edge. The caption is outside the WebView. Accessible minimize, maximize/restore and close controls share the navigation and page surfaces. The maximize region reports HTMAXBUTTON for Windows 11 Snap Layouts. High contrast uses the system frame. Installed automation tests double-click and the owned maximize/restore button and records the actual DPI. A hosted 96-DPI capture cannot qualify mixed-DPI transitions or the Windows 11 Snap flyout.
 
 Setup, Maintenance and the desktop window require a standard Windows session. Elevated entry points stop before any per-user payload, engine or recovery program starts. The disposable Windows runner launches the same UI and MSI tests under its own filtered, medium-integrity non-admin token. The hosted account, Windows edition and display still differ from an ordinary Windows 11 PC.
 
@@ -82,3 +82,9 @@ An [in-place rollback rehearsal](https://github.com/KatheJin/StatusMonitor/actio
 ## Installed visual checkpoint
 
 The [original PNGs and capture provenance](https://github.com/KatheJin/StatusMonitor/tree/ce8aec9e8112be35e4fe0b58873205ec8930fe7d/evidence/desktop-033) came from the [installed Windows 11 client run](https://github.com/KatheJin/StatusMonitor/actions/runs/48815297609) using the verified x64 distribution from PR test merge `dbc9d40`. The four wizard pages are 816 × 539 physical pixels. The desktop captures cover its native caption, a completed offline run, history, guidance, remote tests, settings and the 680 × 590 compact view. The runner reported 96 DPI and lacked a usable scale selector. Actual high-DPI scaling, mixed-monitor transitions and the Windows 11 Snap flyout remain field checks. This checkpoint predates the installer sequencing change and the plain-language revision to the scope and outcome of local checks.
+
+## Caption and setup regression
+
+[Run 48817309841](https://github.com/KatheJin/StatusMonitor/actions/runs/48817309841) passed the 0.3.2 rollback, subsequent uninstall, relocation and payload checks before timing out on the accessible Maximize name. An isolated WinForms fixture using the production caption showed the label in-process and an icon character through a separate UI Automation client. The caption now draws the glyph separately and exposes the translated action through both native text and AccessibleName. The external fixture observed the correct names and Windows zoom state in both directions. Its 120 DPI applies only to the fixture.
+
+The hosted installation suite retains the original name check. It checks native caption hit regions, system menu entries, double-click, and the owned WinForms button with the corresponding Windows zoom state and name after each action. Setup acceptance switches all three languages, exercises both Finish choices and checks the launched executable and empty history. Reopening the same version and choosing Exit must leave the app closed. Physical dragging, edge resizing, keyboard and Snap interaction across displays still need operator observation.

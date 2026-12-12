@@ -87,6 +87,9 @@ def run():
     popup = subprocess.Popen([exe])
     try:
         ui(popup, "wait", "Next")
+        for locale in ("zh-CN", "ja-JP", "en-US"):
+            ui(popup, "setup-language", locale)
+        record("Setup language selector changed the next action in Chinese, Japanese and English")
         ui(popup, "capture", evidence / "desktop-installer.png")
         ui(popup, "invoke", "Next")
         ui(popup, "wait", "Install")
@@ -261,27 +264,54 @@ def run():
     record("Keep-data uninstall, reinstall, explicit private-data removal and 8770 isolation")
     # Exercise an explicitly selected folder outside the account profile on this disposable runner.
     from uuid import uuid4
-    dest = Path(os.environ["SystemDrive"] + "/") / ("StatusMonitor-" + uuid4().hex)
-    assert not dest.exists()
-    wizard = subprocess.Popen([exe])
-    try:
-        ui(wizard, "invoke", "Next")
-        ui(wizard, "wait", "Install")
-        ui(wizard, "setup-folder", str(dest))
-        ui(wizard, "invoke", "Install")
-        ui(wizard, "capture", evidence / "desktop-installer-progress.png")
-        ui(wizard, "wait", "Installation complete")
-        ui(wizard, "capture", evidence / "desktop-installer-complete.png")
-        ui(wizard, "invoke", "Finish")
-        assert wizard.wait(timeout=15) == 0
-    finally:
-        if wizard.poll() is None:
-            close(wizard)
+
+    def verify_launch(folder, launch):
+        args = [] if launch else ["-ExpectClosed"]
+        subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",
+                        "desktop/installer/verify-launch.ps1", str(folder), *args], check=True, timeout=160)
+
+    def fresh_install(launch):
+        dest = Path(os.environ["SystemDrive"] + "/") / ("StatusMonitor-" + uuid4().hex)
+        assert not dest.exists()
+        wizard = subprocess.Popen([exe])
+        try:
+            ui(wizard, "invoke", "Next")
+            ui(wizard, "wait", "Install")
+            ui(wizard, "setup-folder", str(dest))
+            ui(wizard, "invoke", "Install")
+            if launch:
+                ui(wizard, "capture", evidence / "desktop-installer-progress.png")
+            ui(wizard, "wait", "Installation complete")
+            if launch:
+                ui(wizard, "capture", evidence / "desktop-installer-complete.png")
+                ui(wizard, "invoke", "Open Status Monitor")
+            ui(wizard, "invoke", "Finish")
+            assert wizard.wait(timeout=15) == 0
+        finally:
+            if wizard.poll() is None:
+                close(wizard)
+        verify_launch(dest, launch)
+        assert (dest / "StatusMonitor.exe").is_file() and registered() == version
+        return dest
+
+    first = fresh_install(launch=False)
+    batch(exe, "uninstall", "keep")
+    assert not first.exists() and registered() is None
+    record("Default Finish exited without launching, followed by keep-data removal")
+
+    dest = fresh_install(launch=True)
+    assert sql(hist, "SELECT count(*) FROM runs") == [(0,)]
+    record("Finish launched the selected installation without starting a measurement")
     same = subprocess.Popen([exe])
     try:
         ui(same, "wait", "Already installed")
+        ui(same, "invoke", "Exit")
+        assert same.wait(timeout=15) == 0
     finally:
-        close(same)
+        if same.poll() is None:
+            close(same)
+    verify_launch(dest, False)
+    record("Same-version Exit closed Setup without launching a desktop process")
     assert (dest / "StatusMonitor.exe").is_file()
     record("User-selected new folder on a fixed drive outside the profile")
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
@@ -289,6 +319,7 @@ def run():
         ui(child, "wait", "Not measured")
         ui(child, "wait", "Maximize")
         ui(child, "frame", "")
+        record("Caption names, double-click, maximize and restore buttons, system menu and resize hit tests")
         ui(child, "capture", evidence / "desktop-installed.png")
         ui(child, "invoke", "Settings")
         for control in ("Create backup","Restore backup","Open maintenance tool","Uninstall app"):
