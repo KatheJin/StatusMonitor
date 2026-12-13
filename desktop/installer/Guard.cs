@@ -138,6 +138,7 @@ internal sealed class Guard : IDisposable
     internal static void DataVersion()
     {
         CheckDataRoot();
+        Header("Monitoring", "series.db", 0x534d4354, 1);
         Header("History", "network.db", 0x534d4e44, 1);
         Header("AI", "runs.db", 0x534d4e41, 0);
         Header("Simulation", "runs.db", 0x534d4e41, 0);
@@ -267,12 +268,13 @@ internal sealed class Guard : IDisposable
     {
         CheckDataRoot();
         if (!Directory.Exists(Data)) return;
-        var known = new HashSet<string>{"History","AI","Simulation","Credentials","WebView"};
+        var known = new HashSet<string>{"Monitoring","History","AI","Simulation","Credentials","WebView"};
         var root = new DirectoryInfo(Data);
         foreach (var entry in root.GetFileSystemInfos()) {
             if (!known.Contains(entry.Name) || !(entry is DirectoryInfo)) throw new IOException("private");
             if (entry.Name != "WebView") {
-                string[] allowed = entry.Name == "History" ? new[]{"network.db","network.writer.lock"} :
+                string[] allowed = entry.Name == "Monitoring" ? new[]{"series.db"} :
+                    entry.Name == "History" ? new[]{"network.db","network.writer.lock"} :
                     entry.Name == "Credentials" ? new[]{"openai.dpapi","openai.new"} : new[]{"runs.db","invoker.writer.lock"};
                 if (((DirectoryInfo)entry).GetFileSystemInfos().Any(x=>x is DirectoryInfo || !allowed.Contains(x.Name)))
                     throw new IOException("private");

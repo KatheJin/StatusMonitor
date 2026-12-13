@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Activity,
   ArrowRight,
   ArrowUpRight,
   ChevronRight,
@@ -19,6 +20,7 @@ import {
 import { languages, tr, type Lang } from "./i18n";
 import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
+import { Monitoring } from "./Monitoring";
 import { McpConfig } from "./McpConfig";
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
@@ -38,6 +40,7 @@ import {
 const nav = [
   ["overview", LayoutDashboard],
   ["diagnostics", ScanLine],
+  ["monitoring", Activity],
   ["historyPage", HistoryIcon],
   ["analysis", ListChecks],
   ["references", Globe2],
@@ -47,6 +50,7 @@ type Page = (typeof nav)[number][0];
 const intro = {
   overview: "overviewIntro",
   diagnostics: "diagIntro",
+  monitoring: "monitoringIntro",
   historyPage: "historyIntro",
   analysis: "analysisIntro",
   references: "refIntro",
@@ -437,6 +441,8 @@ export function DesktopApp() {
             </section>
           </>
         )}
+        {page === "monitoring" && <Monitoring lang={lang} t={t} />}
+        {page === "historyPage" && <div className="back-actions"><button onClick={() => go("monitoring")}>{t("seriesHistory")}</button></div>}
         {page === "historyPage" && (
           <section className="panel">
             <div className="section-title">
@@ -448,6 +454,7 @@ export function DesktopApp() {
         )}
         {page === "diagnostics" && (
           <>
+            {!showSaved && <div className="back-actions"><button onClick={()=>go("monitoring")}><Activity size={14}/> {t("checkupLink")}</button></div>}
             {showSaved ? (
               <div className="back-actions">
                 <button onClick={() => go("historyPage")}>{t("historyPage")}</button>

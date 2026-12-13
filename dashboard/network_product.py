@@ -45,6 +45,8 @@ class SavedHistory(Runs):
 
 
 def prepare(history, run, model, language=None):
+    if run.startswith("series.") and hasattr(history, "series_plan") and language:
+        return history.series_plan(run, model, language)
     if not re.fullmatch("[0-9a-f]{32}",run):
         raise ValueError("Invalid run identity")
     record = history.report(run)

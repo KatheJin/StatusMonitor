@@ -19,13 +19,14 @@ def fixture(request):
     if "language" in wire:
         # Only a canned response for the hosted 503/200 offline fixture.
         finding = wire["findings"]["H1"]
-        answer["report"] = dict(finding="H1", supporting=finding["supporting"], contrary=finding["contrary"],
-            knowledge=finding["knowledge"], text=(
-                "In this simulated test, the recorded response was HTTP 503. "
-                "Another request returned HTTP 200, so a complete outage is unproven. "
-                "One area to examine is the service or an intermediary. "
-                "Compare HTTP status codes for the same service around that time. "
-                "For now, internet access was not tested and the cause remains unknown."))
+        answer = {"report": dict(finding="H1", option="P1", order="advice_first",
+            supporting="|".join(finding["supporting"]), contrary="|".join(finding["contrary"]),
+            knowledge="|".join(finding["knowledge"]),
+            text=("In this simulated test, the recorded response was HTTP 503. "
+                  "Another request returned HTTP 200, so a complete outage is unproven."),
+            advice=("One area to examine is the service or an intermediary. "
+                    "Compare HTTP status codes for the same service around that time."),
+            limit="For now, internet access was not tested and the cause remains unknown.")}
     return httpx.Response(200, json={"status":"completed", "model":model, "service_tier":"default",
         "usage":{"input_tokens":150,"output_tokens":18,"input_tokens_details":{"cached_tokens":0}},
         "output":[{"type":"message","role":"assistant","status":"completed",
@@ -33,6 +34,13 @@ def fixture(request):
 
 
 class DispatchHistory(SavedHistory):
+    def series_plan(self, run, model, language):
+        from dashboard.diagnostic_journal import private_root
+        from desktop.monitor import FILES
+        from desktop.series_report import prepare
+        directory = private_root(root() / "Monitoring", allowed_files=FILES)
+        return prepare(directory / "series.db", run, model, language)
+
     def report(self, key):
         with self.db() as db:
             if db.execute("SELECT 1 FROM desktop_restored WHERE id=?", (key,)).fetchone():

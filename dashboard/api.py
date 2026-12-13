@@ -62,6 +62,12 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                "timeline":{"monitor","revision","start","end","cursor","limit","as_of"},
                "diagnosis":{"monitor","revision","start","end","lang","mode","as_of"}}
     selection_keys = {"monitor","revision","start","end","as_of","event"}
+    if network is not None and hasattr(network, "monitor"):
+        allowed["network-series"] = {"key", "span", "start", "end"}
+        @app.get(BASE + "/network-series")
+        def desktop_series(key: str = "", span: int = 900, start: float | None = None, end: float | None = None):
+            from desktop.timeline import series
+            return series(network.monitor, key, span, start, end)
     if network is not None:
         allowed.update({"network-start": {"path"}, "network-history": set(), "network-run": {"id"},
                         "network-reference": set(), "network-ai-preview":{"id","model","language"},
@@ -185,7 +191,7 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
             preview, local, _ = product_plan(network,id,model,language)
             wire = encoded(preview["body"]) if preview["body"] is not None else None
             previous = None
-            if language and network_product:
+            if language and network_product and not id.startswith("series."):
                 legacy, _, _ = product_plan(network,id,model)
                 previous = network_product.saved(legacy["ticket"])
             return dict(preview=preview, wire=wire.decode() if wire else None, previous=previous,

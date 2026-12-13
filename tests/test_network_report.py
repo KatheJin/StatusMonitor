@@ -181,3 +181,32 @@ def test_memory_signal_keeps_both_counterexamples_and_unit_conversion():
                   dict(report, text=text.replace("256", "128")), dict(report, knowledge=["K-HOST@1#cpu"])]:
         with pytest.raises(OutputRejection):
             publish(encoded(dict(plan=[pick], report=wrong)), p, options)
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_v3_model_written_clauses_and_exact_bindings(lang):
+    preview, p, options = build(RUN, draft()[0], MODEL, lang)
+    schema = preview["body"]["text"]["format"]["schema"]
+    assert list(schema["properties"]) == ["report"]
+    fields = schema["properties"]["report"]["anyOf"][0]["properties"]
+    assert all(options[pick][0] == "H1" for pick in fields["option"]["enum"])
+    chunks = TEXT[lang].split(". " if lang == "en-US" else "。")
+    if lang == "en-US":
+        lead, check, limit = ". ".join(chunks[:2]) + ".", ". ".join(chunks[2:4]) + ".", chunks[4]
+    else:
+        lead = "。".join(chunks[:2]) + "。"
+        check, limit = (("。".join(chunks[3:5])+"。", chunks[2]+"。") if lang == "zh-CN"
+                        else ("。".join(chunks[2:4])+"。", chunks[4]+"。"))
+    entry = dict(finding="H1", option="P1", text=lead, advice=check, limit=limit,
+                 order="limit_first" if lang == "zh-CN" else "advice_first", supporting="E1", contrary="E2",
+                 knowledge="K-HTTP@1#gateway|K-HTTP@1#origin")
+    for key, value in entry.items():
+        assert value in fields[key]["enum"] if "enum" in fields[key] else re.fullmatch(fields[key]["pattern"], value)
+    answer = publish(encoded(dict(report=entry)), p, options)
+    assert answer["report"]["text"] == TEXT[lang] and answer["state"] == "validated"
+    for key, bad in (("text", lead.replace("504","503")), ("advice", check+"!"), ("limit", ""),
+                     ("knowledge","-"), ("contrary","E1"), ("supporting","E1|E1"),
+                     ("option", next(k for k,v in options.items() if v[0]=="H2"))):
+        with pytest.raises(OutputRejection, match="report_" + ("plan" if key == "option" else key)):
+            publish(encoded(dict(report={**entry, key:bad})), p, options)
+    assert publish(encoded({"report":None}), p, options)["state"] == "abstained"
