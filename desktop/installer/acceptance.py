@@ -18,7 +18,7 @@ def run():
         raise RuntimeError("Disposable GitHub-hosted Windows runner required")
     version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
     temp = Path(os.environ["RUNNER_TEMP"])
-    from verify import verify
+    from verify import inspect_payload, verify
     verify(temp / "distribution", subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip())
     exe = temp / "distribution/StatusMonitor-Setup-x64.exe"
     old = temp / "msi-fixtures/old.exe"
@@ -125,6 +125,14 @@ def run():
         close(child)
     assert len(sql(hist, "SELECT id FROM runs WHERE profile='lab' AND state='completed'")) >= 2
     record("Installed window completed a loopback run and blocked a simultaneous upgrade")
+    # These samples came from the portable loopback test in this disposable profile.
+    # Logical backup omits the series, so compare the original records across maintenance.
+    series = desktop / "Monitoring/series.db"
+    def retained_series():
+        return (sql(series, "SELECT * FROM sessions ORDER BY id"),
+                sql(series, "SELECT * FROM points ORDER BY seq"))
+    prior_series = retained_series()
+    assert prior_series[0] and len(prior_series[1]) >= 2
     batch(exe, "backup", backup)
     saved = json.loads(backup.read_bytes())
     assert saved["accounting"] and set(saved) == {"format","language","runs","accounting","content_sha256"}
@@ -194,6 +202,7 @@ def run():
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
     assert registered() == "0.3.5" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
+    assert retained_series() == prior_series
     record("Deferred MSI failure rolled back the old product, files and registration")
     batch(exe, "uninstall", "keep")
     assert registered() is None and not (original / "StatusMonitor.exe").exists()
@@ -258,6 +267,7 @@ def run():
     assert sql(ai, "SELECT * FROM runs") == before_ai
     batch(exe, "uninstall", "delete-confirmed", expected=28)
     assert registered() == version
+    assert retained_series() == prior_series
     record("Logical backup and atomic restore, revoked grants, inert accounting, retained uncertain dispatch")
     subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File",
                     "desktop/installer/maintenance-ui.ps1", str(dest)], check=True, timeout=150)
@@ -271,6 +281,8 @@ def run():
     assert registered() == version and start.exists() and not shortcut.exists()
     with ZipFile(temp / "distribution/StatusMonitor-Portable-x64.zip") as portable:
         manifest = portable.read("StatusMonitor/SHA256SUMS.txt").decode("utf-8")
+        inspect_payload("StatusMonitorMaintenance.exe", (dest / "StatusMonitorMaintenance.exe").read_bytes())
+        assert (dest / "SHA256SUMS.txt").read_bytes() == manifest.encode("utf-8")
         expected_files = {"SHA256SUMS.txt", "StatusMonitorMaintenance.exe"}
         for line in manifest.splitlines():
             value, filename = line.split("  ", 1)
@@ -278,6 +290,8 @@ def run():
             expected_files.add(filename)
         actual_files = {item.relative_to(dest).as_posix() for item in dest.rglob("*") if item.is_file()}
         assert actual_files == expected_files, f"Installed inventory difference: {actual_files ^ expected_files}"
+    assert retained_series() == prior_series
+    record("Monitoring rows survived rollback, keep-data relocation, logical restore and upgrade unchanged")
     record("In-place major upgrade retained its directory, shortcut choice and exact new payload")
     # Only this synthetic unresolved row can be cleared in the disposable fixture.
     assert sql(ai, "SELECT ticket,status FROM runs") == [(sentinel,"uncertain")]
@@ -391,13 +405,14 @@ def run():
         ui(child, "invoke", "60-second checkup")
         ui(child, "wait", "Stop monitoring")
         ui(child, "wait", "Trends")
-        time.sleep(12)
+        # Capture several actual CPU deltas after the first counter snapshot.
+        time.sleep(32)
         ui(child, "focus", "Trends")
         ui(child, "capture", evidence / "desktop-installed-monitoring.png")
         ui(child, "invoke", "Stop monitoring")
         ui(child, "wait", "Monitoring off")
         assert sql(series, "SELECT scope,state FROM sessions") == [("loopback", "stopped")]
-        assert sql(series, "SELECT count(*) FROM points WHERE json_extract(data,'$.network.status')=200")[0][0] >= 2
+        assert sql(series, "SELECT count(*) FROM points WHERE json_extract(data,'$.network.status')=200")[0][0] >= 3
         record("Installed manual monitoring, actual loopback samples, live timeline and stop")
         ui(child, "invoke", "Overview")
         ui(child, "narrow", "")

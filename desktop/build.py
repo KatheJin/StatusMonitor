@@ -7,6 +7,7 @@ import importlib.metadata as metadata
 import json
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -108,7 +109,14 @@ def build(output):
         for file in [original / "manifest.json", *original.glob("K-*.v1.json")]:
             shutil.copyfile(file, target / file.name)
     ui = source / "ui"
-    shutil.copytree(ROOT / "web/dist-desktop", ui)
+    # A public/ file, stale asset or local report must never ride along with the compiled UI.
+    dist = ROOT / "web/dist-desktop"
+    files = [f.relative_to(dist).as_posix() for f in dist.rglob("*") if f.is_file()]
+    if (len(files) != 3 or "desktop.html" not in files or
+            not all(any(re.fullmatch(r"assets/desktop-[A-Za-z0-9_-]+\." + ext, f) for f in files)
+                    for ext in ("css", "js"))):
+        raise ValueError("Review unexpected desktop frontend inventory")
+    shutil.copytree(dist, ui)
     (ui / "desktop.html").rename(ui / "index.html")
     brand.write(app, ui)
     for package in ("react", "react-dom", "scheduler", "lucide-react"):

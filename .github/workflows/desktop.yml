@@ -75,18 +75,6 @@ jobs:
           $dir = "$env:RUNNER_TEMP/Alpha 日本語 测试"
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -DestinationPath $dir
           python scripts/desktop_standard_user.py portable "$dir/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/evidence"
-      - name: Export two offline runner screenshots for the guide review
-        if: github.event_name == 'pull_request' && github.head_ref == 'release/022b-beta1'
-        shell: pwsh
-        run: |
-          foreach ($name in 'desktop-overview.png', 'desktop-monitoring.png') {
-            $file = Join-Path "$env:RUNNER_TEMP/evidence" $name
-            Write-Output "GUIDE $name $((Get-FileHash -LiteralPath $file).Hash)"
-            $png = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
-            for ($i = 0; $i -lt $png.Length; $i += 4096) {
-              Write-Output "PNG $name $i $($png.Substring($i, [Math]::Min(4096, $png.Length - $i)))"
-            }
-          }
       - name: Build offline installer, portable distribution and isolated upgrade fixtures
         run: python desktop/installer/build.py "$env:RUNNER_TEMP/portable" "$env:RUNNER_TEMP/distribution" --fixtures "$env:RUNNER_TEMP/msi-fixtures"
       - uses: actions/upload-artifact@v4
@@ -250,6 +238,12 @@ jobs:
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           path: ${{ runner.temp }}/evidence/desktop-installed.png
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          path: ${{ runner.temp }}/evidence/desktop-installed-monitoring.png
           archive: false
           if-no-files-found: error
           retention-days: 30
