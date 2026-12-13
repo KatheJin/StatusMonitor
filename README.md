@@ -1,14 +1,19 @@
 # <img src="docs/images/desktop/mark.png" width="32" height="32" alt=""> Status Monitor
 
+**Windows 11 x64 · [0.3.6 Public Beta 1](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1) · Unsigned / コード署名なし**
+
+| Download / ダウンロード | Installer (.exe) | Portable (.zip) |
+| --- | --- | --- |
+| English | **[Download installer](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Setup-x64.exe)** | **[Download portable ZIP](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Portable-x64.zip)** |
+| 日本語 | **[インストーラーをダウンロード](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Setup-x64.exe)** | **[ポータブル版をダウンロード](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Portable-x64.zip)** |
+
+[SHA-256](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/SHA256SUMS.txt) · [Release notes / リリースノート](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1) · [日本語ガイド](docs/windows-desktop.md#日本語ガイド) · [English guide](docs/windows-desktop.md#english-guide) · [简体中文](docs/windows-desktop.md#中文使用指南)
+
 When a call breaks up or a site feels slow, check what happened on this PC and on the route to the site at the same time. **Status Monitor for Windows** runs independently. The original **HTTP monitoring stack** records scheduled service checks on a server. You can use either on its own.
-
-**Windows 11 x64 · 0.3.6 public beta candidate · unsigned · pending publication**
-
-[简体中文](docs/windows-desktop.md#中文使用指南) · [日本語](docs/windows-desktop.md#日本語ガイド) · [English](docs/windows-desktop.md#english-guide) · [Draft release notes](docs/beta-notes.md) · [Qualification and known limits](docs/beta-checklist.md)
 
 ## Start on Windows
 
-1. After publication, get **StatusMonitor-Setup-x64.exe** for your Windows account or **StatusMonitor-Portable-x64.zip** from [GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases). Check SHA-256 against the matching manifest. Keep Windows protections enabled. Extract the entire portable ZIP before opening **StatusMonitor.exe**. Both builds use the installed WebView2 Evergreen Runtime.
+1. Verify the download against the SHA-256 list above. Keep Windows protections enabled. Run **StatusMonitor-Setup-x64.exe** to install for your Windows account, or extract the entire portable ZIP and open **StatusMonitor.exe**. Both editions use the installed WebView2 Evergreen Runtime.
 2. Try **Monitoring → Offline loopback → 60-second checkup**. The local check can succeed even when the internet is unreachable. Choose **This PC only** for resource counters without network probes. Monitoring starts only on request and ends when the app closes.
 3. For a site you are authorized to test, use **Diagnostics → Check a website** for a single check or **Monitoring → Public website** for repeated measurements. Review the target, interval, duration and maximum operations first.
 4. Select a session and the time of the symptom. Compare HTTPS results with DNS, TCP, TLS, echo timing, CPU, free memory, disk and physical network interfaces. Missing samples stay unknown. A server can answer HTTPS while ignoring every ICMP echo.
