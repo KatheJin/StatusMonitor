@@ -298,7 +298,10 @@ class Monitor:
         finally:
             try:
                 with closing(connect(self.path)) as db, db:
-                    db.execute("UPDATE sessions SET state=?,end=? WHERE id=?", (state, time(), self.key))
+                    finished = time()
+                    if spec["seconds"]:
+                        finished = min(finished, start+spec["seconds"])
+                    db.execute("UPDATE sessions SET state=?,end=? WHERE id=?", (state, finished, self.key))
             except (OSError, sqlite3.Error):
                 self.error = "storage"
 

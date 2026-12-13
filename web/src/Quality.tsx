@@ -4,6 +4,24 @@ import { languages, type Lang } from "./i18n";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  refresh: ["最近 15 分钟", "直近15分", "Latest 15 min"],
+  peak: ["最近一周 · 19–20 时", "過去7日 · 19～20時", "7 days · 19–20"],
+  other: [
+    "最近一周 · 其余时段",
+    "過去7日 · その他の時間",
+    "7 days · other hours",
+  ],
+  instructions: [
+    "请填写不同运营方的两个公网 IPv4 地址。网络标签不要写姓名或账户。",
+    "異なる運営者の公開 IPv4 アドレスを指定してください。ラベルには氏名やアカウントを入力しないでください。",
+    "Choose public IPv4 addresses from different operators. Keep names and accounts out of labels.",
+  ],
+  scope: ["超出范围", "範囲外", "Out of scope"],
+  raw: [
+    "逐样本 CSV（最多 1 小时）",
+    "測定ごとの CSV（最長1時間）",
+    "Samples CSV (up to 1 h)",
+  ],
   name: ["网络质量", "ネットワーク品質", "Network quality"],
   ready: ["未在监测", "監視停止中", "Monitoring off"],
   active: ["正在监测", "監視中", "Monitoring active"],
@@ -408,6 +426,7 @@ export function QualityHome({
               });
           }}
         >
+          <p className="meta">{l("instructions")}</p>
           <div onChange={() => allow(false)}>
             <div className="q-fields">
               {[first, second, custom, label].map((value, i) => (
@@ -866,7 +885,30 @@ function Period({
   return (
     <section className="panel q-panel">
       <h2>{second ? l("window") : l("name")}</h2>
+      <div className="q-row">
+        {["refresh", "peak", "other"].map((k, i) => (
+          <button
+            disabled={status === "loading"}
+            key={k}
+            onClick={() => {
+              const end = session.end ?? Date.now() / 1000;
+              choose({
+                key: session.id,
+                start: i ? end - 7 * 86400 : Math.max(session.start, end - 900),
+                end,
+                day: "all",
+                begin: [0, 19, 20][i],
+                finish: [24, 20, 19][i],
+                single: i === 0,
+              });
+            }}
+          >
+            {l(k)}
+          </button>
+        ))}
+      </div>
       <form
+        key={JSON.stringify(query)}
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -886,7 +928,7 @@ function Period({
         <div className="q-fields">
           <label>
             {l("sessions")}
-            <select name="key" defaultValue={session.id}>
+            <select name="key" defaultValue={query.key}>
               {sessions
                 .filter((x) => x.scope === "quality")
                 .map((x) => (
@@ -912,7 +954,7 @@ function Period({
           ))}
           <label>
             {l("day")}
-            <select name="day">
+            <select name="day" defaultValue={query.day}>
               {["all", "weekday", "weekend"].map((x) => (
                 <option value={x} key={x}>
                   {l(x)}
@@ -928,7 +970,7 @@ function Period({
                 name="begin"
                 min="0"
                 max="23"
-                defaultValue={second ? 19 : 0}
+                defaultValue={query.begin}
                 required
               />{" "}
               –{" "}
@@ -937,7 +979,7 @@ function Period({
                 name="finish"
                 min="0"
                 max="24"
-                defaultValue={second ? 20 : 24}
+                defaultValue={query.finish}
                 required
               />
             </span>
@@ -945,7 +987,11 @@ function Period({
         </div>
         <div className="q-row">
           <label>
-            <input type="checkbox" name="combine" defaultChecked={false} />{" "}
+            <input
+              type="checkbox"
+              name="combine"
+              defaultChecked={!query.single}
+            />{" "}
             {l("same")}
           </label>
           <button disabled={status === "loading"}>{l("apply")}</button>
@@ -959,6 +1005,12 @@ function Period({
           <div className="q-row">
             <button disabled={saving} onClick={() => download("qualityCsv")}>
               CSV
+            </button>
+            <button
+              disabled={saving || query.end - query.start > 3600}
+              onClick={() => download("qualitySamples")}
+            >
+              {l("raw")}
             </button>
             <button disabled={saving} onClick={() => download("qualityReport")}>
               {l("report")}

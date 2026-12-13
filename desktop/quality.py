@@ -106,8 +106,7 @@ class Guard:
         self.blocked = Event()
         self.lock = Lock()
         self.spent = 0
-
-    cancelled = None
+        self.cancelled = None
 
     def check(self, address=None):
         if self.pin == REHEARSAL:
@@ -153,6 +152,7 @@ def measure(role, spec, guard, budget):
         return dict(status="unknown" if status == "unavailable" else status, rtt=result.get("rtt"))
     guard.reserve(budget)
     dns = network.resolve_a(urlsplit(spec["site"]).hostname)
+    guard.check()
     row = {"dns": dns["outcome"], "dns_ms": dns.get("elapsed_ms"), "status": "dns"}
     if dns["outcome"] != "resolved" or not spec["https"]:
         return row
@@ -203,6 +203,8 @@ def run_lane(role, step, spec, origin, start, guard, sink, host=None):
         sink.put_nowait(row)
         previous = began
         slot = next_slot(slot, monotonic() - origin, step)
+        if role != "host" and origin+slot-began < .8*step:
+            slot += step
 
 
 def collect(mon, spec, host, start, pin, write):

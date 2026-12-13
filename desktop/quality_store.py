@@ -32,6 +32,9 @@ def unpack(data):
 def schema(db):
     db.execute("CREATE TABLE IF NOT EXISTS q_profile(id TEXT PRIMARY KEY REFERENCES sessions(id) "
                "ON DELETE CASCADE, cohort TEXT, config TEXT, latest REAL, seeds BLOB, evidence_until INTEGER)")
+    db.execute("CREATE TABLE IF NOT EXISTS q_live(id TEXT REFERENCES sessions(id) ON DELETE CASCADE,"
+               "slot INTEGER, at REAL, incidents BLOB, PRIMARY KEY(id,slot))")
+    db.execute("CREATE INDEX IF NOT EXISTS q_live_age ON q_live(at)")
     db.execute("CREATE TABLE IF NOT EXISTS q_refresh(id TEXT REFERENCES sessions(id) ON DELETE CASCADE,"
                "ms INTEGER, bytes INTEGER)")
     for name in ("q_minute","q_raw"):
@@ -42,6 +45,7 @@ def schema(db):
 
 
 def prune(db, now):
+    db.execute("DELETE FROM q_live WHERE at<?",(now-DAY-60,))
     db.execute("DELETE FROM q_raw WHERE incident=0 AND at<?",(now-RAW,))
     db.execute("DELETE FROM q_raw WHERE incident=1 AND at<?",(now-EVIDENCE,))
     db.execute("DELETE FROM q_minute WHERE at<?",(now-TREND,))
@@ -107,6 +111,9 @@ class Writer:
                 keep = int(slot <= self.until or bool(old and old[1]))
                 stamp = self.start+slot
                 summary = summarize(rows,self.spec,self.start,slot,slot+60)
+                if summary["incidents"]:
+                    db.execute("INSERT OR REPLACE INTO q_live VALUES(?,?,?,?)",
+                               (key,slot,stamp,pack(summary["incidents"])))
                 db.execute("INSERT OR REPLACE INTO q_raw VALUES(?,?,?,?,?)",(key,slot,stamp,keep,pack(rows)))
                 db.execute("INSERT OR REPLACE INTO q_minute VALUES(?,?,?,?,?)",
                            (key,slot,stamp,int(anomaly),pack(summary)))
@@ -123,7 +130,10 @@ def include(at, day, begin, finish):
 
 
 def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, single=False):
-    if (mon is None or not re.fullmatch("[a-f0-9]{32}",key) or day not in ("all","weekday","weekend")
+    if (mon is None or not isinstance(key,str) or not re.fullmatch("[a-f0-9]{32}",key)
+            or day not in ("all","weekday","weekend") or type(single) is not bool
+            or type(begin) is not int or type(finish) is not int
+            or any(v is not None and type(v) not in (int,float) for v in (start,end))
             or not 0 <= begin < 24 or not 0 <= finish <= 24 or begin==finish):
         raise ValueError("quality_window")
     with closing(m.connect(mon.path)) as db:
@@ -167,9 +177,27 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
                         if raw:
                             block = summarize(unpack(raw[0]),spec,epoch,left,right)
                         else:
-                            # Never leak out-of-window evidence from a rounded minute.
-                            boundaries.append(stamp)
-                            block = summarize([],spec,epoch,left,right)
+                            if left==slot and epoch+right>=last and last<end+0.001 and state!="running":
+                                # A closed session can end partway through its final block.
+                                # The stored rollup has no measurements beyond that boundary.
+                                block = unpack(blocks[slot])
+                                for role,step in q.lanes(spec).items():
+                                    data=block["roles"][role]
+                                    data["n"]=math.ceil((right-slot)/step)
+                                    trimmed=[]
+                                    for a,b,at,until in data["gaps"]:
+                                        if a<right:
+                                            last_due=min(b,slot+(data["n"]-1)*step)
+                                            trimmed.append([a,last_due,at,epoch+last_due])
+                                    data["gaps"]=trimmed
+                                block["votes"]["uncertain"]=max(0,block["votes"].get("uncertain",0)-
+                                    (60//spec["cadence"]-math.ceil((right-slot)/spec["cadence"])))
+                                block["incidents"]=[[a,min(b,math.ceil(right)-1),t,min(u,last)]
+                                                    for a,b,t,u in block["incidents"] if a<right]
+                            else:
+                                # Never leak out-of-window evidence from a rounded minute.
+                                boundaries.append(stamp)
+                                block = summarize([],spec,epoch,left,right)
                     else:
                         block = unpack(blocks[slot])
                     totals.add(block,sid)
@@ -212,23 +240,26 @@ def current(mon):
             return result
         spec = json.loads(config)
         midnight = datetime.now().replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
-        totals = Totals(spec)
-        # Only incident blocks plus the two latest blocks are needed for the live view.
-        blocks = db.execute("SELECT id,slot,at,data FROM q_minute WHERE id IN "
+        count,seconds,latest,tail = 0,0,None,None
+        events = db.execute("SELECT id,slot,at,incidents FROM q_live WHERE at>=? AND id IN "
                             "(SELECT id FROM q_profile WHERE cohort=(SELECT cohort FROM q_profile WHERE id=?)) "
-                            "AND at>=? AND incident=1 UNION SELECT id,slot,at,data FROM q_minute WHERE rowid IN "
-                            "(SELECT rowid FROM q_minute WHERE id=? ORDER BY slot DESC LIMIT 2) ORDER BY at",
-                            (key,midnight-60,key)).fetchall()
-        for sid,slot,stamp,data in blocks:
-            summary = unpack(data)
-            summary["incidents"] = [[max(a,math.ceil(midnight-stamp)+slot),b,max(t,midnight),u]
-                                    for a,b,t,u in summary["incidents"] if u>=midnight]
-            if sid != key:
-                for role in summary["roles"].values():
-                    role.pop("last",None)
-            totals.add(summary,sid)
-        latest = totals.finish()
+                            "ORDER BY at",(midnight-60,key)).fetchall()
+        for sid,slot,stamp,data in events:
+            for a,b,t,u in unpack(data):
+                if u < midnight:
+                    continue
+                a = max(a,math.ceil(midnight-stamp)+slot)
+                if tail != (sid,a-1):
+                    count += 1
+                    latest = max(t,midnight)
+                seconds += b-a+1
+                tail = (sid,b)
+        samples = dict.fromkeys(q.lanes(spec))
+        blocks = db.execute("SELECT data FROM q_minute WHERE id=? ORDER BY slot DESC LIMIT 2",(key,)).fetchall()
+        for (data,) in reversed(blocks):
+            for role,summary in unpack(data)["roles"].items():
+                if "last" in summary:
+                    samples[role] = summary["last"]
         result.update(label=spec["label"],rehearsal=spec.get("rehearsal",False),
-                      incidents=latest["incidents"],duration=latest["duration"],latest=latest["latest"],
-                      samples={k:v["last"] for k,v in latest["roles"].items()})
+                      incidents=count,duration=seconds,latest=latest,samples=samples)
         return result

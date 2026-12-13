@@ -699,7 +699,7 @@ export function Monitoring({
                 <option value="">{l("latest")}</option>
                 {data.sessions.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {date(a.start)} · {l(a.scope)} {a.scope==="quality"?a.target:""}
+                    {date(a.start)} · {l(a.scope)} {a.scope==="quality"?a.target:""} · {stateLabel(a.state)}
                   </option>
                 ))}
               </select>
@@ -751,7 +751,14 @@ export function Monitoring({
           </details>}
         </section>
       ) : null}
-      {s?.scope==="quality"&&data&&<QualityHistory key={s.id+s.state} session={s} sessions={data.sessions} lang={lang}/>}
+      {s?.scope === "quality" && data && (
+        <>
+          <p className="meta">
+            {stateLabel(s.state)} · {date(s.start)} – {date(s.end)} · {s.cadence} s
+          </p>
+          <QualityHistory key={s.id + s.state} session={s} sessions={data.sessions} lang={lang} />
+        </>
+      )}
       {s && v && !error && (
         <>
           <section className="panel">

@@ -58,6 +58,8 @@ def measure(days=32):
                     for e in block["incidents"]:
                         for j in range(4):
                             e[j]+=slot
+                    if block["incidents"]:
+                        db.execute("INSERT INTO q_live VALUES(?,?,?,?)",(key,slot,start+slot,store.pack(block["incidents"])))
                     db.execute("INSERT INTO q_minute VALUES(?,?,?,?,?)",(key,slot,start+slot,int(i==30),store.pack(block)))
                     db.execute("INSERT INTO q_raw VALUES(?,?,?,?,?)",(key,slot,start+slot,int(29<=i<=31),raw))
                 m.prune(db,start+hour*3600+3600)

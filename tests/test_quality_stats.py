@@ -69,3 +69,16 @@ def test_sustained_change():
     assert (stats["median"],stats["p95"],stats["maximum"],stats["jitter"]) == (40,60,60,0)
     assert stats["normalMean"]==20 and stats["spikeMean"]==60 and stats["spikes"]==60
     assert stats["events"][0]["recovery"] is None
+
+
+def test_web_and_no_echo_are_independent():
+    spec=dict(cadence=1,hostStep=10,custom="",site="https://example.org/")
+    totals=Totals(spec)
+    for i in range(3):
+        rows=[dict(role="web",slot=i*60,at=i*60,status="https",dns="resolved",ok=i!=2)]
+        rows+=[dict(role="ref1",slot=j,at=j,status="timeout") for j in range(i*60,i*60+60)]
+        totals.add(summarize(rows,spec,0,i*60,i*60+60),"test")
+    result=totals.finish()
+    assert result["roles"]["web"]["https"]==pytest.approx(2/3)
+    assert result["roles"]["ref1"]["unsuitable"]
+    assert result["votes"]=={"uncertain":180}

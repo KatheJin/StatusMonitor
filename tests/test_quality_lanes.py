@@ -82,3 +82,50 @@ def test_virtual_eight_days_no_catchup(monkeypatch):
     q.run_lane("host", 10, options(), 0, 0, guard, sink, Host())
     assert sink.qsize() == 8*8640 - 6
     assert [sink.get()["at"] for _ in range(3)] == [0,72,80]
+
+
+def test_web_stops_before_followup_and_counts_have_separate_outcomes(monkeypatch):
+    pin=(1,"192.168.0.1","network")
+    monkeypatch.setattr(m,"path_identity",lambda *_:pin)
+    guard=q.Guard(pin,Event(),Event(),float("inf"))
+    spec=q.validate(options(https=True,site="https://example.org/",budget=7320))
+    budget=m.RollingBudget(120)
+    def dns(_):
+        guard.cancelled=Event()
+        guard.cancelled.set()
+        return dict(outcome="resolved",address="8.8.8.8")
+    monkeypatch.setattr(q.network,"resolve_a",dns)
+    monkeypatch.setattr(q.network,"target_result",lambda *a:pytest.fail("no follow-up after stop"))
+    with pytest.raises(m.End,match="stopped"):
+        q.measure("web",spec,guard,budget)
+    assert guard.spent==1
+
+
+def test_slow_lane_does_not_block_others(monkeypatch):
+    import threading
+    started, release, fast = Event(),Event(),Event()
+    guard=q.Guard((1,"192.168.0.1","network"),Event(),Event(),float("inf"))
+    def measure(role,*args):
+        if role=="ref1":
+            started.set()
+            release.wait(2)
+        else:
+            fast.set()
+        return dict(status="reply",rtt=20)
+    monkeypatch.setattr(q,"measure",measure)
+    origin,start=q.monotonic(),q.time()
+    sink=queue.SimpleQueue()
+    def thread(role):
+        t=threading.Thread(target=q.run_lane,args=(role,1,options(),origin,start,guard,sink))
+        t.start()
+        return t
+    slow=thread("ref1")
+    assert started.wait(1)
+    other=thread("ref2")
+    try:
+        assert fast.wait(1) and not release.is_set()
+    finally:
+        guard.stop.set()
+        release.set()
+        other.join(3)
+        slow.join(3)

@@ -54,9 +54,19 @@ def test_long_session_recovery_and_cross_session(tmp_path):
         assert b"1.1.1.1" in html and last.encode() not in html
         csv = render(view,language,True)
         assert b"normalMean" in csv and b"room" not in csv
+    from desktop.quality_export import samples
+    query=dict(key=last,start=now-61,end=now,begin=0,finish=24,day="all",single=True)
+    csv=samples(mon,query)
+    assert len(csv.splitlines())==181 and b"baseline ms" in csv
+    assert b"room" not in csv and last.encode() not in csv
+    with pytest.raises(ValueError):
+        samples(mon,dict(query,start=now-3601))
+    prior=store.history(mon,first,now-10*86400,now)
+    assert prior["roles"]["ref1"]["valid"]==180
+    assert prior["roles"]["ref1"]["expected"]==180 and not prior["excluded"]
     mon.clear()
     with closing(m.connect(path)) as db:
-        for table in ("q_minute","q_raw","q_profile"):
+        for table in ("q_minute","q_raw","q_profile","q_refresh","q_live"):
             assert not db.execute("SELECT 1 FROM "+table).fetchone()
 
 
@@ -83,3 +93,79 @@ def test_isolated_lanes_and_manual_stop(tmp_path,monkeypatch):
     assert result["config"]["rehearsal"] and result["roles"]["ref1"]["valid"]>=1
     assert series(mon)["current"]["state"]=="stopped"
     assert not result["votes"].get("clear")
+
+
+def test_capacity_pressure_and_rolling_tiers(tmp_path,monkeypatch):
+    path=tmp_path/"series.db"
+    m.setup(path)
+    now=time()
+    with closing(m.connect(path)) as db,db:
+        sid=archive(db,path,now-3600)
+        # Exercise page pressure on the disposable fixture, never on a production store.
+        import os
+        for i in range(61,541):
+            db.execute("INSERT INTO q_raw VALUES(?,?,?,?,?)",
+                       (sid,i,now-4000+i,0,os.urandom(12000)))
+        db.execute("INSERT INTO q_raw VALUES(?,?,?,?,?)",(sid,570,now-3500,1,b"evidence"))
+        before=db.execute("SELECT count(*) FROM q_raw").fetchone()[0]
+        monkeypatch.setattr(m,"CAP",8*1024**2)
+        m.prune(db,now)
+        assert db.execute("SELECT count(*) FROM q_raw").fetchone()[0]<before
+        assert db.execute("SELECT data FROM q_raw WHERE slot=570").fetchone()[0]==b"evidence"
+        m.prune(db,now+8*86400)
+        assert db.execute("SELECT count(*) FROM q_raw").fetchone()[0]==0
+        assert db.execute("SELECT count(*) FROM q_minute").fetchone()[0]==1
+        m.prune(db,now+31*86400)
+        assert db.execute("SELECT count(*) FROM q_minute").fetchone()[0]==0
+
+
+def test_evidence_surrounds_event_and_stays_separate(tmp_path):
+    path=tmp_path/"series.db"
+    m.setup(path)
+    start=time()-190
+    with closing(m.connect(path)) as db,db:
+        sid=archive(db,path,start)
+        writer=store.Writer(db,sid,SPEC,start,path)
+        writer([dict(role="gateway",slot=i,at=start+i,ended=start+i+.08,status=state,rtt=rtt)
+                for i,state,rtt in [(60,"offline",None),(61,"reply",20),(120,"reply",20)]],181)
+        assert db.execute("SELECT slot FROM q_raw WHERE incident=1 ORDER BY slot").fetchall()==[(0,),(60,),(120,)]
+    view=store.history(SimpleNamespace(path=path),sid,start,start+121)
+    assert view["roles"]["gateway"]["noReply"]==0 and view["incidents"]==1
+    assert view["roles"]["gateway"]["events"][0]["recovery"]==start+61
+    from datetime import datetime
+    current=store.current(SimpleNamespace(path=path,error=None,running=lambda:False))
+    if datetime.fromtimestamp(start+60).date()==datetime.now().date():
+        assert current["incidents"]==1 and current["duration"]==1
+
+
+def test_precise_windows_and_local_filters():
+    from datetime import datetime
+    monday=datetime(2026,12,14,19,10).timestamp()
+    saturday=datetime(2026,12,12,11,10).timestamp()
+    assert store.include(monday,"weekday",19,20)
+    assert not store.include(monday,"weekday",20,19)
+    assert store.include(saturday,"weekend",11,12)
+    assert not store.include(saturday,"weekday",11,12)
+    assert store.include(saturday,"all",20,19)
+
+
+def test_routes_require_window_and_never_accept_targets(tmp_path,monkeypatch):
+    from desktop.engine import DesktopRuns,application,BASE
+    from fastapi.testclient import TestClient
+    (tmp_path/"ui").mkdir()
+    monkeypatch.setattr("desktop.engine.ROOT",tmp_path)
+    runs=DesktopRuns(tmp_path/"network.db")
+    runs.monitor=m.Monitor(tmp_path/"series.db")
+    with closing(m.connect(runs.monitor.path)) as db,db:
+        sid=archive(db,runs.monitor.path,time()-70)
+    url="http://127.0.0.1:18770"
+    headers={"X-Status-Window":"a"*64,"X-Dashboard-Client":"dashboard-v1"}
+    with TestClient(application(runs,18770,"a"*64,{}),base_url=url,client=("127.0.0.1",4444)) as client:
+        for endpoint in ("live","quality?key="+sid):
+            route=BASE+"/network-"+endpoint
+            assert client.get(route).status_code==403
+            assert client.get(route,headers=headers).status_code==200
+            assert client.post(route,headers=headers).status_code==405
+        assert client.get(route+"&ip=1.1.1.1",headers=headers).status_code==400
+    runs.monitor.close()
+    runs.pool.shutdown()

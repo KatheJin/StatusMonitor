@@ -172,8 +172,8 @@ internal sealed partial class DesktopWindow
                             result=await Pipe(new {action="export",id=parts[4],file=dialog.FileName});
                     }
                     break;
-                case "qualityCsv": case "qualityReport":
-                    bool csv=parts[3]=="qualityCsv";
+                case "qualityCsv": case "qualityReport": case "qualitySamples":
+                    bool csv=parts[3]!="qualityReport";
                     using (var picker = new SaveFileDialog {Filter=csv?"CSV (*.csv)|*.csv":"HTML (*.html)|*.html",
                         OverwritePrompt=false, FileName="Network-quality-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+(csv?".csv":".html"),
                         Title=Localized(lang,"Save evidence to a new local file","保存证据到新的本地文件","新しいローカルファイルに記録を保存")}) {

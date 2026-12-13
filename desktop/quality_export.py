@@ -1,13 +1,14 @@
 """Static evidence, no active content, local new files only. Never export the operator's label or route."""
 import csv
+from contextlib import closing
 from datetime import datetime, timezone
 from html import escape
 from io import StringIO
 
 from desktop.quality import ECHOES, targets
-from desktop.quality_store import history
+from desktop.monitor import connect
+from desktop.quality_store import history, include, unpack
 
-NAMES = ("gateway","ref1","ref2","custom","web","host")
 COLUMNS = ("expected","valid","missing","coverage","median","p95","maximum","jitter","spikes",
            "normalMean","spikeMean","streak","noReply","unsuitable","https","resolved")
 DIRECTIONS = {
@@ -94,7 +95,49 @@ def render(view, language, csv_only):
     return "".join(html).encode()
 
 
-def export(mon, query, language, csv_only):
+def validate(query):
     if not isinstance(query,dict) or set(query)!={"key","start","end","day","begin","finish","single"}:
         raise ValueError("window")
+
+
+def export(mon, query, language, csv_only):
+    validate(query)
     return render(history(mon,**query),language,csv_only)
+
+
+def samples(mon, query):
+    """Bounded raw CSV. Whitelist measurement fields and omit all adapter and session identifiers."""
+    validate(query)
+    if query["end"]-query["start"]>3600:
+        raise ValueError("raw_window")
+    view=history(mon,**query)
+    buf=StringIO(newline="")
+    writer=csv.writer(buf)
+    writer.writerow(("session","target","role","scheduled UTC","start UTC","end UTC","result",
+                     "RTT ms","baseline ms","threshold ms","spike","DNS","DNS ms","HTTP","HTTPS success",
+                     "CPU %","memory B","read ms","write ms","RX B/s","TX B/s","links up"))
+    names=targets(view["config"])
+    n=0
+    with closing(connect(mon.path)) as db:
+        for i,session in enumerate(view["sessions"]):
+            key=session["id"]
+            start,end=session["fromTime"],session["toTime"]
+            blocks=db.execute("SELECT at,slot,data FROM q_raw WHERE id=? AND at>? AND at<? ORDER BY slot",
+                              (key,start-60,end)).fetchall()
+            for at,slot,data in blocks:
+                if not include(max(start,at),view["day"],view["begin"],view["finish"]):
+                    continue
+                for r in sorted(unpack(data),key=lambda row:row["at"]):
+                    scheduled=at+(r["slot"]-slot)
+                    if not start<=scheduled<end:
+                        continue
+                    role=r["role"]
+                    target="loopback" if view["config"].get("rehearsal") and role in ECHOES else names[role]
+                    writer.writerow((i+1,target,role,stamp(scheduled),stamp(r["at"]),stamp(r["ended"]),r["status"],
+                        *(r.get(k) for k in ("rtt","baseline","threshold","spike","dns","dns_ms","http","ok")),
+                        *(r.get("values",{}).get(k) for k in ("cpu","available_memory","read_latency","write_latency","rx","tx")),
+                        sum(x["up"] for x in r["interfaces"]) if r.get("interfaces") else None))
+                    n+=1
+    if not n:
+        raise ValueError("no_raw_samples")
+    return buf.getvalue().encode("utf-8-sig")

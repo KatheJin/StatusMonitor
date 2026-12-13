@@ -85,12 +85,12 @@ def summarize(rows, spec, origin, lo, hi):
             continue
         flags[role] = {s:bad(r) if r["status"] in VALID else None for s,r in table.items()}
         for s,r in table.items():
-            if bad(r):
+            if bad(r) or r["status"]=="offline":
                 incident.update(range(s, s+step))
         replies = {s:r["rtt"] for s,r in table.items() if r["status"] == "reply"}
         failed = [r for r in ordered if r["status"] in NO_REPLY]
         high = [r for r in ordered if r.get("spike")]
-        events = runs(((r["slot"], r["at"]) for r in ordered if bad(r)), step)
+        events = runs(((r["slot"], r["at"]) for r in ordered if bad(r) or r["status"]=="offline"), step)
         def good(s):
             return table[s]["at"] if flags[role].get(s) is False else None
         summary.update(rtt=hist(replies.values()), spikes=len(high),

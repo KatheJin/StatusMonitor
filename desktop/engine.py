@@ -173,11 +173,12 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
-    if action in ("qualityCsv","qualityReport"):
-        from desktop.quality_export import export
-        as_csv = action=="qualityCsv"
+    if action in ("qualityCsv","qualityReport","qualitySamples"):
+        from desktop.quality_export import export, samples
+        as_csv = action!="qualityReport"
         target = file_target(command["file"],runs.path.parent.parent,".csv" if as_csv else ".html")
-        payload = export(runs.monitor,json.loads(command["value"]),command["language"],as_csv)
+        query = json.loads(command["value"])
+        payload = samples(runs.monitor,query) if action=="qualitySamples" else export(runs.monitor,query,command["language"],as_csv)
         publish_new(target,payload)
         return {"saved":True}
     if action == "qualityTiming":
