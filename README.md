@@ -1,37 +1,63 @@
-# <img src="docs/images/desktop/mark.png" width="32" height="32" alt=""> Status Monitor for Windows
+# <img src="docs/images/desktop/mark.png" width="32" height="32" alt=""> Status Monitor
 
-Find out what your PC could reach during a connection problem, see the evidence behind the result, and choose a next check. The desktop app works offline with its built-in rules and troubleshooting guides. It opens without sending a test or asking for an account.
+When a call breaks up or a site feels slow, check what happened on this PC and on the route to the site at the same time. **Status Monitor for Windows** runs independently. The original **HTTP monitoring stack** records scheduled service checks on a server. You can use either on its own.
 
-**Windows 11 x64 · Beta release candidate · unsigned**
+**Windows 11 x64 · 0.3.6 public beta candidate · unsigned · pending publication**
 
-[Windows downloads on GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases) · [Install, move, back up or uninstall](docs/windows-desktop.md) · [Release status and known limits](docs/desktop-033.md)
+[简体中文](docs/windows-desktop.md#中文使用指南) · [日本語](docs/windows-desktop.md#日本語ガイド) · [English](docs/windows-desktop.md#english-guide) · [Draft release notes](docs/beta-notes.md) · [Qualification and known limits](docs/beta-checklist.md)
 
-Public Beta is paused after a Windows 11 field test. Follow the [0.3.3 investigation and field checkpoint](docs/desktop-033.md). When available, choose **StatusMonitor-Setup-x64.exe** for installation, or **StatusMonitor-Portable-x64.zip** to unpack once and run without installing. Keep Windows reputation and organization policies enabled.
+## Start on Windows
 
-![Installed Status Monitor overview showing results from a test on this computer and its saved history](docs/images/desktop/033-installed-overview.png)
+1. After publication, get **StatusMonitor-Setup-x64.exe** for your Windows account or **StatusMonitor-Portable-x64.zip** from [GitHub Releases](https://github.com/KatheJin/StatusMonitor/releases). Check SHA-256 against the matching manifest. Keep Windows protections enabled. Extract the entire portable ZIP before opening **StatusMonitor.exe**. Both builds use the installed WebView2 Evergreen Runtime.
+2. Try **Monitoring → Offline loopback → 60-second checkup**. The local check can succeed even when the internet is unreachable. Choose **This PC only** for resource counters without network probes. Monitoring starts only on request and ends when the app closes.
+3. For a site you are authorized to test, use **Diagnostics → Check a website** for a single check or **Monitoring → Public website** for repeated measurements. Review the target, interval, duration and maximum operations first.
+4. Select a session and the time of the symptom. Compare HTTPS results with DNS, TCP, TLS, echo timing, CPU, free memory, disk and physical network interfaces. Missing samples stay unknown. A server can answer HTTPS while ignoring every ICMP echo.
 
-*Installed 0.3.3 on a hosted Windows 11 client after an offline test. The two endpoints are on the runner. [Installer and desktop screenshots](https://github.com/KatheJin/StatusMonitor/tree/ce8aec9e8112be35e4fe0b58873205ec8930fe7d/evidence/desktop-033).*
+![Status Monitor desktop showing a real offline check on an isolated Windows runner](docs/images/desktop/036-overview.png)
 
-### Try it
+## Read a result
 
-1. On Windows 11 x64 with WebView2 Evergreen available, run Setup for your account and open **Status Monitor** from Start. The portable edition opens from **StatusMonitor.exe** in the extracted folder. Python, Docker and a model key are unnecessary.
-2. Click **Choose a test → Try offline → Start test**. This checks two endpoints on your PC. An internet, VPN or local proxy test has its own destinations and consent step.
-3. Open the report to see responses, missing measurements and the next check. **Troubleshooting** provides local guidance. **History** retains the last 20 runs. Use **Settings → Data management** for backup, recovery or removal.
+**History** shows the latest 20 one-time checks. **Monitoring** shows a separate timeline, with 15-minute, 1-hour, 24-hour and incident windows. A checkup describes only its sample window. The app compares successful measurements with earlier observations for the same target, sampling interval and path. Median-based latency limits, changes in adjacent echo times and local resource thresholds flag periods worth inspecting. Simultaneous events alone cannot identify a cause.
 
-Use **Network tests → Check a website** for a local HTTPS measurement. **Remote tests** compares this computer with an [owner-managed node](docs/self-hosted-node.md).
+![Live monitoring trends from a loopback session on the extracted Windows app](docs/images/desktop/036-monitoring.png)
 
-Reports stay in your Windows account. Exporting or backing up can copy local addresses and interface details to a file you choose. Optional OpenAI advice requires a separate preview and approval for each request. Optional MCP clients can read only reports you explicitly share.
+[Capture provenance, installed screenshots and test boundaries](docs/beta-checklist.md#screenshots). Both images use isolated fixtures. The first CPU sample establishes a reference, so the early trend shows one valid delta from two samples.
 
-### Engineering and evidence
-
-| Area | Start here |
+| Feature | What stays local and what can leave the PC |
 | --- | --- |
-| WinForms, WebView2, React, loopback FastAPI and SQLite | [Component map](docs/handover.md) · [Desktop architecture and local data](docs/windows-desktop.md) |
-| Deterministic assessments, runbooks, optional AI and independent reference | [Diagnostic evidence and comparisons](docs/active-network-diagnostics.md) · [Model approval and receipts](docs/network-product-ai.md) · [Controlled ablation results](docs/diagnostic-ablation-study.md) |
-| Release and maintenance | [0.3.2 qualification and operator gates](docs/desktop-032.md) · [0.3.1 release audit](docs/release-candidate.md) · [Roadmap](docs/development-plan.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md) |
-| Separate monitoring installation and frozen ML research | [Operator commands](docs/windows-runtime.md) · [Controlled study and limitations](docs/ml-controlled-study.md) |
+| Deterministic diagnosis and retrieval (RAG) | Local rules and indexed guidance work offline. Expand the evidence, limitations and sources. A retrieved article can stay local even when a report is requested. |
+| Optional LLM report | Preview the exact evidence and linked knowledge. Approve one potentially billable OpenAI request with your own key. The desktop checks V3 text, measurements, contrary evidence and citations. Rejection leaves the local assessment in place. Extra diagnostic accuracy is unproven. |
+| Optional MCP | A read-only stdio server exposes selected views of at most eight shared reports. Grants are checked on each call. Client software can retain or transmit what it reads. |
+| Remote comparison | A separately configured [owner-managed node](docs/self-hosted-node.md) provides a second observation point. Compare timestamps and path evidence before drawing conclusions. |
+| Backup and recovery | Installed and portable copies share the same per-user store. The logical backup excludes continuous monitoring, credentials and grants. Retain data when moving or reinstalling. Exports and backups may contain sensitive details. |
 
-The remaining sections describe the separate developer and operator services.
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Windows["Windows desktop"]
+    UI["WinForms · WebView2 · React"] --> API["Private loopback API"]
+    API --> Engine["Windows counters and approved tests"]
+    Engine --> Local["Per-user SQLite history and time series"]
+    Local --> Rules["Window comparison and deterministic rules"]
+    Rules --> Guide["Local knowledge and guidance"]
+    Guide -->|One approved request| Model["Optional checked V3 report"]
+    Local -->|Granted one-time reports| Reader["Read-only MCP"]
+  end
+  subgraph Server["Separate service installation"]
+    Worker["HTTP worker"] --> PG["PostgreSQL"]
+    Rest["FastAPI service"] --> PG
+    PG --> Dash["Dashboard and historical analysis"]
+    Worker --> Metrics["Prometheus and Grafana"]
+    PG --> Shadow["Optional isolated shadow scoring"]
+  end
+```
+
+The Windows app bundles its Python runtime. It needs no Docker, PostgreSQL, cloud account or API key. It installs no service or startup task. The server stack uses a scheduled worker, service history and a separate host monitor. The experimental HTTP model uses service-level features and shadow records. The desktop uses its own deterministic analysis and never trains or runs that model.
+
+[Windows installation and recovery](docs/windows-desktop.md) · [Monitoring design](docs/desktop-035.md) · [AI evidence contract](docs/network-product-ai.md) · [Controlled study](docs/ml-controlled-study.md) · [Operator runbook](docs/windows-runtime.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+
+The instructions below apply to a separate developer or operator installation.
 
 ## HTTP monitoring architecture
 

@@ -2,7 +2,9 @@
 
 **Start here for the Windows product.** The installed-runtime evidence in this handover was recorded on 2026-12-09 following [PR #48](https://github.com/KatheJin/StatusMonitor/pull/48), merge `bc987027701521c8c481d9236f9f45a7b50dccf9`. Recheck runtime health before operational work. The [roadmap](development-plan.md) defines the next deliverables. [Contributor instructions](../AGENTS.md) define change and authorization boundaries.
 
-**Task 022A-5.** From PR #60, see [0.3.5 monitoring and evidence](desktop-035.md). Explicit desktop sessions are independent of the deployment below. The operator verified 0.3.4 Codex access and revocation after removing an argument space. The paid 0.3.4 response fell back safely. Real 0.3.5 provider acceptance remains separate.
+**Task 022B.** [Public beta qualification](beta-checklist.md) starts at #61, `03a93aa334200731874187e0f9ce05bb860609e5`. The operator verified a one-hour 0.3.5 public session and a V3 report using observed counts. Retrieved knowledge stayed local. The corrected desktop is 0.3.6 to allow an in-place update. Use the [draft notes](beta-notes.md) and the [three-language guide](windows-desktop.md). No public release is authorized.
+
+**Task 022A-5.** From PR #60, see [0.3.5 monitoring and evidence](desktop-035.md). Explicit desktop sessions are independent of the deployment below. The operator verified 0.3.4 Codex access and revocation after removing an argument space. The paid 0.3.4 response fell back safely. See the subsequent operator result above.
 
 **Task 022A-4.** PR #58 merged 0.3.3 at `363e1e5dcb3906f7de3f59a674e26634abb72991`. The [Windows guide](windows-desktop.md) separates the operator's 0.3.3 network and MCP trial, [OpenAI receipt estimates](network-product-ai.md) and the 0.3.4 RC qualification. Desktop qualification carries no authority to change monitoring services or publish a release.
 

@@ -164,6 +164,32 @@ def test_window_alignment_and_baseline(tmp_path):
     assert series(mon)["view"]["baseline"]["n"] == 0
 
 
+@pytest.mark.parametrize("reply_count", [0, 1, 120])
+def test_https_and_echo_report_distinguish_all_partial_and_no_misses(reply_count):
+    from desktop.timeline import analyze
+    from desktop.series_report import assessment
+    from reporting.network_advice import MODEL
+    from reporting.network_plan import build
+
+    rows = [dict(at=i*30, echo="reply" if i < reply_count else "timeout",
+                 quality="observed", status=200, outcome="http_ok") for i in range(120)]
+    session = dict(PUBLIC, cadence=30)
+    view = analyze(session, rows, [], [], 0, 3600, [], [])
+    assert (view["ok"], view["errors"], view["attempts"], view["replied"]) == (120, 0, 120, reply_count)
+    data = assessment(session, view, rows)
+    languages = ("zh-CN", "ja-JP", "en-US")
+    for i, (none, partial) in enumerate((("均未收到", "部分 ICMP"), ("すべて無応答", "一部の ICMP"),
+                                          ("No ICMP", "Some ICMP"))):
+        preview, _, _ = build("c"*32, data, MODEL, languages[i])
+        variant = preview["body"]["text"]["format"]["schema"]["properties"]["report"]["anyOf"][0]
+        lead = variant["properties"]["text"]["pattern"]
+        assert ("HTTPS" in lead and "120" in lead)
+        assert (none in lead) == (reply_count == 0)
+        assert (partial in lead) == (reply_count == 1)
+        if reply_count < 120:
+            assert lead.index("HTTPS") < lead.index("ICMP")
+
+
 def test_missing_echo_is_not_loss():
     from desktop.timeline import analyze
     rows = [dict(at=i*10, echo="unknown", quality="observed", status=200, outcome="http_ok") for i in range(6)]
@@ -264,7 +290,7 @@ def test_window_report_binds_counts_and_sources(tmp_path):
         assert "example.org" not in str(preview["body"])
     fields = preview["body"]["text"]["format"]["schema"]["properties"]["report"]["anyOf"][0]["properties"]
     report = {k:f["enum"][0] for k,f in fields.items() if "enum" in f}
-    report.update(text=("In the selected window of 6 samples, 5 requests succeeded and 1 failed. "
+    report.update(text=("In the selected window of 6 samples, 5 HTTPS checks succeeded and 1 failed. "
                         "Network issues and local pressure coincided in 1 sample. "
                         "During this test, the result was HTTP 503. Another request returned HTTP 200, "
                         "so a complete outage is unproven."),

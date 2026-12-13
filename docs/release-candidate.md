@@ -1,4 +1,6 @@
-# Windows Beta release candidate
+# Windows 0.3.1 release audit (historical)
+
+For the current public beta candidate see [Task 022B](beta-checklist.md).
 
 The 0.3.1 candidate starts from [PR #55](https://github.com/KatheJin/StatusMonitor/pull/55), merge `9d9f1cd129dd61325385e227986ed15d2476a66d`. The original checkout matched remote main with one retained stash. The [Windows distribution](https://github.com/KatheJin/StatusMonitor/actions/runs/48600547861) and [seven regression jobs](https://github.com/KatheJin/StatusMonitor/actions/runs/48600548159) passed on that merge. Component versions of the installed monitoring system remain those in the dated [handover](handover.md).
 

@@ -2,6 +2,10 @@
 
 ## Desktop distribution milestone
 
+Task 022B freezes the desktop feature set after #61. The [candidate checklist](beta-checklist.md) covers ICMP wording, HTTPS evidence, source and distribution integrity, upgrade from the original 0.3.5 and remaining operator gates. The proposed 0.3.6 pre-release requires a separate publication decision.
+
+### Earlier checkpoints
+
 Task 022A-5 builds 0.3.5 from PR #60 (66dc273). Checkpoints in [the desktop monitoring notes](desktop-035.md) cover A, bounded collection, B, timelines and checkups, C, grounded reports, and D, isolated Windows qualification. No live deployment or release is implied.
 
 Task 022A-4 prepares the Windows 0.3.4 RC from PR #58. The [desktop runbook](windows-desktop.md) and [report contract](network-product-ai.md) cover one-request grounded text, visible local sources and read-only MCP compatibility. Keep the paid operator test and the actual Codex client check separate from mock and SDK evidence. The next milestone is Task 022B, subject to explicit release approval.

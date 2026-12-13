@@ -1,5 +1,7 @@
 # Desktop 0.3.5 RC · Task 022A-5
 
+**Subsequent operator results.** [Task 022B](beta-checklist.md#operator-evidence) records the completed 0.3.5 Windows trial. The open items below describe the earlier engineering checkpoints.
+
 Base 66dc273, PR #60. The operator confirmed 0.3.4 upgrade, saved history, public check, retrieval, actual provider response and safe fallback. The operator also confirmed real Codex access to two authorized reports, comparison and live revocation after removing leading whitespace from an argument. No MCP or launch contract changes. No permission for public distribution.
 
 ## Component map

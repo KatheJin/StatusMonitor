@@ -1,10 +1,20 @@
 # Optional OpenAI advice for Windows network history
 
+## Desktop V3 in 0.3.5 and 0.3.6
+
+Open Troubleshooting for a saved one-time check or select a completed monitoring interval in Monitoring. The desktop runs independently of the developer dashboard. Review the local findings and the exact preview before approving one request. Selected observations are projected into counts and representative facts. The service receives only the finding-linked knowledge in the request. A retrieved card can remain local.
+
+The V3 schema binds each finding to its investigation option, ordered evidence, counterevidence, knowledge aliases and three constrained clauses. The model chooses the focus, wording and order. The local parser checks the individual clauses and the assembled report. Unsupported claims, mismatched numbers and unknown references are rejected. Local results remain available. The 0.3.6 monitoring clauses identify public HTTPS outcomes before distinguishing no ICMP replies from partial replies. Unknown echo samples contribute to neither count.
+
+The operator's 0.3.5 real V3 response passed validation with historical statistics, 378 input tokens, 300 output tokens and 5,692 ms elapsed. Guidance was retrieved locally but absent from this request. Joint use of monitoring statistics and retrieved knowledge in a live model request remains unverified. No accuracy advantage has been established.
+
+## Separate developer workflow
+
 Start the usual loopback network dashboard on port 8770. Select a completed run in **Network diagnostics**. Its measurements, deterministic findings, historical baseline and local runbooks work offline. **Investigate further** includes the existing preview profiles and offline simulation. **Analyze with your OpenAI key** opens a separate product workflow for that run.
 
 ## Desktop 0.3.4 report contract
 
-The Windows desktop requests `network-grounded-report-v2` in zh-CN, ja-JP or en-US. The original 8770 selection workflow and stored v1 receipts remain compatible. The signed-off request binds the run, evidence digest, language, exact serialized input, output schema, model and limits. Preview and polling never call a provider. One journal claim permits at most one request with no automatic retries. V2 budgets up to 1,280 output tokens and keeps the 16,384-byte input cap and 25-second timeout. Check the new estimate even if an earlier call used the same model.
+The 0.3.4 Windows desktop requested `network-grounded-report-v2` in zh-CN, ja-JP or en-US. The original 8770 selection workflow and stored v1 receipts remain compatible. The signed-off request binds the run, evidence digest, language, exact serialized input, output schema, model and limits. Preview and polling never call a provider. One journal claim permits at most one request with no automatic retries. V2 budgets up to 1,280 output tokens and keeps the 16,384-byte input cap and 25-second timeout. Check the new estimate even if an earlier call used the same model.
 
 The response has a ranked plan plus an original paragraph in controlled natural language. The model composes the wording, places the qualification and chooses the focus. The first choice determines which observations, comparisons and knowledge apply. The per-request grammar constrains allowed claims, qualifiers and read-only checks. A second local pass checks the plan, complete paragraph, quantities, polarity, supporting and contrary aliases, source digests and their relationship to the finding. Only validated wording is kept. Normal transfers can support a report with an empty plan. A null report and empty plan signal abstention. Invalid or missing text cannot be published as a successful v2 report. The local assessment, offline guidance and any available usage receipt survive rejection.
 
