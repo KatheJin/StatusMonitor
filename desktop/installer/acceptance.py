@@ -103,13 +103,13 @@ def run():
         close(popup)
     previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"
     if previous_setup.exists():
-        assert digest(previous_setup) == "3e0cd109fdd25256b709c135cd3e399c3fa65f6a84fe306fc8d1fecba9828b3d"
+        assert digest(previous_setup) == "c5e972bff9ca3b5671079e19ca9a50939747b31f838bab05bd82cb087d4e6a83"
         old = previous_setup
-        record("Verified original 0.3.5 setup from PR #61")
+        record("Verified original 0.3.6 setup from PR #62")
     else:
-        record("Using the generated 0.3.5 upgrade fixture")
+        record("Using the generated 0.3.6 upgrade fixture")
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.5" and start.is_file() and shortcut.is_file()
+    assert registered() == "0.3.6" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
     record("Per-user first install, start/desktop shortcuts and portable history continuity")
 
@@ -145,7 +145,7 @@ def run():
     sql(hist, "PRAGMA user_version=99")
     try:
         batch(exe, "install", dest, "desktop", expected=21)
-        assert registered() == "0.3.5"
+        assert registered() == "0.3.6"
     finally:
         sql(hist, "PRAGMA user_version=1")
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -194,13 +194,13 @@ def run():
     finally:
         close(change)
     batch(exe, "install", relocated, "desktop", expected=32)
-    assert not relocated.exists() and registered() == "0.3.5" and digest(dest / "StatusMonitorMaintenance.exe") == prior
+    assert not relocated.exists() and registered() == "0.3.6" and digest(dest / "StatusMonitorMaintenance.exe") == prior
     record("Selecting another folder preserves the existing installation before showing move instructions")
     batch(broken, "install", original, "desktop", expected=40)
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
-    assert registered() == "0.3.5" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert registered() == "0.3.6" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     assert retained_series() == prior_series
     record("Deferred MSI failure rolled back the old product, files and registration")
@@ -276,7 +276,7 @@ def run():
     record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.5" and shortcut.is_file()
+    assert registered() == "0.3.6" and shortcut.is_file()
     batch(exe, "install", dest, "start")
     assert registered() == version and start.exists() and not shortcut.exists()
     with ZipFile(temp / "distribution/StatusMonitor-Portable-x64.zip") as portable:
