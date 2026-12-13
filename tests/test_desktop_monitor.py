@@ -144,6 +144,13 @@ def test_window_alignment_and_baseline(tmp_path):
             m.point(db, "b"*32, at, "sample", dict(ended=at+1, values={"cpu":90 if i==11 else 2},
                                                    interfaces=[], network=net))
     v = series(mon, start=t+100, end=t+160)["view"]
+    from desktop.series_report import prepare
+    from reporting.network_advice import MODEL
+    preview, local, options = prepare(mon.path, v["reportId"], MODEL, "en-US")
+    assert options and preview["max_requests"] == 1
+    assert local["bundle"]["window"]["overlap"] == 1
+    assert "K-HOST@1#cpu" in local["bundle"]["knowledge"]
+    assert "example.org" not in str(preview["body"]) and "b"*32 not in str(preview["body"])
     assert v["verdict"] == "mixed" and v["ok"] == 3 and v["errors"] == v["overlap"] == 1
     assert v["attempts"] == 4 and v["unanswered"] == 25 and v["pairs"] == 1 and v["jitter"] == 2
     assert v["baseline"] == dict(n=10, median_ms=50, limit_ms=100)

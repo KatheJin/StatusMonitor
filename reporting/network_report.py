@@ -8,18 +8,15 @@ import re
 from reporting.grounded import object_schema
 from reporting.provider import OutputRejection
 
-VERSION = "network-grounded-report-v2"
+VERSION = "network-grounded-report-v3"
 LANGUAGES = ("zh-CN", "ja-JP", "en-US")
 OUTPUT = 1280
 INSTRUCTIONS = (
-    "Write one coherent plain-language paragraph in the requested language. Compose the text yourself "
-    "using the evidence-specific language in the schema. Lead with the observation, weigh contrary "
-    "evidence, suggest a possible scope and a read-only comparison, and preserve uncertainty. "
-    "Use the report branch matching the FIRST plan option's finding. Cite its exact supporting and "
-    "contrary aliases in order, and all its related knowledge IDs in order. For normal results use "
-    "finding normal, all successful transfers in order, no contrary or knowledge, and an empty plan. "
-    "If you cannot ground the paragraph abstain with empty plan and null report. "
-    "Never invent a number or infer causation from knowledge."
+    "Return a single report or null to abstain. Select the most useful investigation with its optional "
+    "follow-up inside the matching report. Keep the exact citations. Write the observation and any "
+    "counterexample in text, a practical comparison in advice, and the uncertainty in limit. "
+    "Use the requested language. Choose the clearest phrasing and sentence order for this evidence. "
+    "Respect the patterns for each sentence. Never assert causation or invent values. Do not execute checks."
 )
 
 # Reviewed nouns and objects of comparison, not prewritten reports. Each row
@@ -141,7 +138,7 @@ def observation(rule, facts, index):
             label + " (was|measured) " + reading)[index]
 
 
-def paragraph(bundle, relation, index):
+def clauses(bundle, relation, index):
     rule = relation["rule"]
     facts = [bundle["facts"][key] for key in relation["supporting"]]
     observed = observation(rule, facts, index)
@@ -186,6 +183,25 @@ def paragraph(bundle, relation, index):
                  "comparable history is limited and the cause remains unknown")
     # Allow a direct comparison or a purpose clause. Both orders
     # preserve the counterexample and uncertainty, regardless of the wording.
+    prefix = ""
+    if "window" in bundle:
+        w = bundle["window"]
+        n, ok, errors, overlap = (w[k] for k in ("samples", "ok", "errors", "overlap"))
+        prefix = (f"选定时段内共有{n}个样本，其中请求成功{ok}次、失败{errors}次。",
+                  f"選択期間の{n}件の測定で、要求の成功は{ok}件、失敗は{errors}件でした。",
+                  f"In the selected window of {n} samples, {ok} requests succeeded and {errors} failed. ")[index]
+        if not ok and not errors:
+            prefix = (f"选定时段内共有{n}个样本。", f"選択期間に{n}件を測定しました。",
+                      f"The selected window contains {n} samples. ")[index]
+        if overlap:
+            prefix += (f"其中{overlap}次网络异常与本机压力同时出现。",
+                       f"通信異常と端末負荷が重なったのは{overlap}回です。",
+                       f"Network issues and local pressure coincided in {overlap} samples. ")[index]
+        limit = ("观测只覆盖已采样的时段，无法据此判断长期稳定性或确定根因",
+                 "測定した範囲だけでは長期的な安定性や原因は分かりません",
+                 "these samples cannot establish long-term stability or a root cause")
+        if "public_unmeasured" in bundle["missing"]:
+            prefix += ("没有测试公网。", "外部への接続は未確認です。", "Internet access was not tested. ")[index]
     if index == 0:
         lead = f"{context[0]}(中|显示)，{observed}{balance}。"
         check = (f"((可以先关注|建议先核查|值得进一步了解的是){scope}。|"
@@ -205,7 +221,13 @@ def paragraph(bundle, relation, index):
                  rf"To (investigate|check) {scope}, (try comparing|compare)) {comparison}"
                  rf"( and look for differences|)\.")
         caveat = rf"(For now|With the evidence available), {limit[2]}\."
+    return prefix + lead.rstrip(), check, caveat
+
+
+def paragraph(bundle, relation, index):
+    lead, check, caveat = clauses(bundle, relation, index)
     space = " " if index == 2 else ""
+    lead += space
     return f"{lead}({check}{space}{caveat}|{caveat}{space}{check})"
 
 
@@ -219,26 +241,59 @@ def relations(bundle, summary):
     return {}
 
 
-def contract(prepared, language, summary):
+def contract(prepared, language, summary, options):
     index = LANGUAGES.index(language)
     bundle = prepared["bundle"]
     choices = relations(bundle, summary)
     prepared["report"] = dict(language=language, relations=choices)
-
-    def references(keys):
-        return dict(type="array", minItems=len(keys), maxItems=len(keys),
-                    items=dict(type="string", enum=list(dict.fromkeys(keys)) or [""]))
-
     variants = []
     for name, relation in choices.items():
+        lead, advice, limit = clauses(bundle, relation, index)
+        # One branch binds the lead test, optional follow-up, evidence roles and exact ordered citations.
+        # An array of enum values alone also admitted duplicates, permutations and foreign first plans.
+        picks = [p for p, value in options.items() if value[0] == name]
+        if not picks and name != "normal":
+            raise ValueError("No matching option")
         variants.append(object_schema({
             "finding": dict(type="string", enum=[name]),
-            "supporting": references(relation["supporting"]),
-            "contrary": references(relation["contrary"]),
-            "knowledge": references(relation["knowledge"]),
-            "text": dict(type="string", pattern="^" + paragraph(bundle, relation, index) + "$"),
+            "option": dict(type="string", enum=picks or ["none"]),
+            **{role: dict(type="string", enum=["|".join(relation[role]) or "-"])
+               for role in ("supporting", "contrary", "knowledge")},
+            "text": dict(type="string", pattern="^" + lead + "$"),
+            "advice": dict(type="string", pattern="^" + advice + "$"),
+            "limit": dict(type="string", pattern="^" + limit + "$"),
+            "order": dict(type="string", enum=["advice_first", "limit_first"]),
         }))
     return {"anyOf": [*variants, {"type": "null"}]}
+
+
+def compose(report, prepared, options):
+    if report is None:
+        return dict(plan=[], report=None)
+    fields = {"finding", "option", "supporting", "contrary", "knowledge", "text", "advice", "limit", "order"}
+    if not isinstance(report, dict) or set(report) != fields or any(type(x) is not str for x in report.values()):
+        raise OutputRejection("report_shape", "report")
+    name = report["finding"]
+    relation = prepared["report"]["relations"].get(name)
+    option = report["option"]
+    if not relation or (option == "none" and name != "normal") or (
+            option != "none" and (option not in options or options[option][0] != name)):
+        raise OutputRejection("report_plan", "report")
+    result = {"finding": name}
+    for role in ("supporting", "contrary", "knowledge"):
+        if report[role] != ("|".join(relation[role]) or "-"):
+            raise OutputRejection("report_" + role, "report")
+        result[role] = list(relation[role])
+    index = LANGUAGES.index(prepared["report"]["language"])
+    patterns = clauses(prepared["bundle"], relation, index)
+    for key, pattern in zip(("text", "advice", "limit"), patterns, strict=True):
+        if len(report[key]) > 1500 or not re.fullmatch(pattern, report[key]):
+            raise OutputRejection("report_" + key, "report")
+    if report["order"] not in ("advice_first", "limit_first"):
+        raise OutputRejection("report_shape", "report")
+    tail = ["advice", "limit"] if report["order"] == "advice_first" else ["limit", "advice"]
+    result["text"] = (" " if index == 2 else "").join(report[k] for k in ["text", *tail])
+    return dict(plan=[] if option == "none" else [option], report=result)
 
 
 def validate(report, prepared, plan):

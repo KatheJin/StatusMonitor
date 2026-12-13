@@ -51,6 +51,12 @@ class DesktopRuns(Runs):
     def __init__(self, path):
         super().__init__(path, "lab", perform, DesktopPolicy())
 
+    def series_plan(self, run, model, language):
+        from desktop.series_report import prepare
+        if not self.monitor:
+            raise ValueError("monitoring_unavailable")
+        return prepare(self.monitor.path, run, model, language)
+
     def setup(self):
         if self.path.exists() and self.path.stat().st_size > CAPACITY:
             raise ValueError("Archive exceeds limit")

@@ -186,5 +186,8 @@ def series(mon, key="", span=900, start=None, end=None):
         session = next((s for s in sessions if not key or s["id"] == key), None)
         if session:
             result["current"] = session
-            result["view"], _ = read(db, session, span, start, end)
+            result["view"], rows = read(db, session, span, start, end)
+    if session and rows:
+        from desktop.series_report import enrich
+        enrich(session, result["view"], rows)
         return result

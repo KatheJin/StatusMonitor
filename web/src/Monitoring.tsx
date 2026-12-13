@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Activity, Play, Square } from "lucide-react";
 import { languages, type Lang } from "./i18n";
+import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
@@ -238,6 +239,8 @@ type Session = {
   budget: number;
 };
 type View = {
+  cards: Record<string,{guidance:Record<Lang,string>;limitations:Record<Lang,string>;sources:string[]}>;
+  reportId?: string;
   verdict: string;
   samples: number;
   expected: number;
@@ -710,6 +713,13 @@ export function Monitoring({
               ))}
             </div>
           </section>
+          {Object.keys(v.cards).length>0 && <section className="panel">
+            <details><summary>{["本地排障知识与来源","ローカルの参考情報と出典","Local guidance and sources"][languages.indexOf(lang)]}</summary>
+            {Object.entries(v.cards).map(([id,card])=><article key={id}>
+              <h3>{id}</h3><p>{card.guidance[lang]}</p><p>{card.limitations[lang]}</p>
+              <small>{card.sources.join(" · ")}</small>
+            </article>)}</details>
+          </section>}
           {v.samples > 0 && (
             <section className="panel">
               <div className="section-title">
@@ -847,6 +857,7 @@ export function Monitoring({
               </details>
             </section>
           )}
+          {v.reportId && <NetworkProductAdvice key={v.reportId+lang} id={v.reportId} desktop lang={lang} translate={t} />}
         </>
       )}
       <section className="panel">

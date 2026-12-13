@@ -41,7 +41,16 @@ def build(run_id, assessment, model, language=None):
         prepared["times"] = {alias: assessment["evidence"][ref].get("utc")
                              for alias, ref in prepared["local_refs"].items()}
         version, output = network_report.VERSION, network_report.OUTPUT
-        instructions += " " + network_report.INSTRUCTIONS
+        instructions = network_report.INSTRUCTIONS
+        if "window" in assessment:
+            window = assessment["window"]
+            if (set(window) != {"samples","ok","errors","overlap","gap_count","missing","attempts","replied"}
+                    or any(type(n) is not int or not 0 <= n <= 75000 for n in window.values())
+                    or window["ok"] + window["errors"] > window["samples"]
+                    or window["replied"] > window["attempts"] or window["attempts"] > window["samples"]
+                    or window["overlap"] > window["samples"]):
+                raise ValueError("Invalid monitoring evidence")
+            bundle["window"] = wire["window"] = window
         summary = assessment["summary"]
         if summary not in {"evidence_conflict", "paths_differ", "multiple_failures", "scoped_failure",
                            "vpn_withheld", "insufficient", "signals_observed", "gateway_unknown", "gateway_all",
@@ -49,11 +58,9 @@ def build(run_id, assessment, model, language=None):
                            "both_responded", "measured_success"}:
             raise ValueError("Unsupported assessment summary")
         wire.update(language=language, version=version, summary=summary)
-        report = network_report.contract(prepared, language, summary)
+        report = network_report.contract(prepared, language, summary, options)
         available = bool(prepared["report"]["relations"])
-        if not options:
-            schema["properties"]["plan"]["maxItems"] = 0
-        schema = object_schema({**schema["properties"], "report": report})
+        schema = object_schema({"report": report})
     body = dict(model=model, store=False, service_tier="default", reasoning={"effort":"low"},
                 max_output_tokens=output, instructions=instructions, input=encoded(wire).decode(),
                 text={"format":dict(type="json_schema",name="network_plan",strict=True,schema=schema)})
@@ -76,6 +83,8 @@ def publish(raw, prepared, options):
         result = json.loads(raw, object_pairs_hook=strict_object)
     except (ValueError, RecursionError):
         raise OutputRejection("invalid_json","plan") from None
+    if "report" in prepared and isinstance(result, dict) and set(result) == {"report"}:
+        result = network_report.compose(result["report"], prepared, options)
     required = {"plan", "report"} if "report" in prepared else {"plan"}
     if not isinstance(result,dict) or set(result)!=required or not isinstance(result["plan"],list) or len(result["plan"])>3:
         raise OutputRejection("invalid_envelope","plan")

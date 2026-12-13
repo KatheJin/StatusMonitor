@@ -9,6 +9,14 @@ const strings:Record<string,[string,string,string]> = {
   restored:["此报告来自备份。可以查看预览和已有记录；发送新请求需要重新检测。","復元したレポートです。プレビューと記録を確認できます。新しい送信には再検査が必要です。","Restored from backup. You can review previews and saved receipts. Run a new test to authorize a new request."],
   title:["用自己的 OpenAI 密钥分析","自分の OpenAI キーで分析","Analyze with your OpenAI key"],
   checkDetails:["查看结构化排查步骤","確認手順の詳細","Review structured checks"],
+  report_plan:["排查方案与发现不一致","確認手順と所見が不一致","Plan and finding differ"],
+  report_text:["观测描述与证据不符","観測内容を照合できません","Observation could not be verified"],
+  report_advice:["建议超出可验证范围","提案を照合できません","Advice could not be verified"],
+  report_limit:["判断限制或不确定性缺失","判断の制限が不明","Uncertainty could not be verified"],
+  report_contrary:["反面证据引用不符","反証の参照が不一致","Counterevidence mismatch"],
+  report_knowledge:["知识来源不符","参考資料の不一致","Knowledge source mismatch"],
+  report_supporting:["支持证据引用不符","根拠の参照が不一致","Supporting evidence mismatch"],
+  report_shape:["报告字段不完整","形式が不正","Invalid report structure"],
   rejectedReport:["报告未通过事实校验，请参考上方本地诊断。","内容を検証できませんでした。上のローカル診断をご参照ください。","The report could not be verified. Use the local findings above."],
   older:["原版本的调用记录","旧バージョンの利用記録","Earlier request record"],
   desktopTitle:["AI 请求预览","AI リクエストのプレビュー","AI request preview"],
@@ -128,7 +136,7 @@ export function NetworkProductAdvice({id,lang,translate,desktop=false,readOnly=f
         <button disabled={!agree||busy} onClick={()=>read(true)}>{t("send")}</button></div>}</>}
       {s && <article aria-live="polite"><h4>{t("outcome")} · {t(s.status)}</h4>
         {r && <><p>{r.mode && t(r.mode)} · {p.model}</p>{r.mode==="mock" && <p>{t("mockUsage")}</p>}<p>{t("use")} {r.input_tokens??t("unknown")} / {r.output_tokens??t("unknown")} · {t("latency")} {r.latency_ms==null?t("unknown"):r.latency_ms+" ms"} · {t("cost")} {r.estimated_usd==null?t("unknown"):"USD "+r.estimated_usd}</p>
-        {r.reason?.startsWith("report_") && <p>{t("rejectedReport")}</p>}
+        {r.reason?.startsWith("report_") && <p>{t("rejectedReport")} {strings[r.reason]?t(r.reason):""} <code>{/^report_(?:binding|wording|knowledge|evidence|plan|supporting|contrary|shape|text|advice|limit)$/.test(r.reason)?r.reason:"report_invalid"}</code></p>}
         {r.reason && !r.reason.startsWith("report_") && <p>{t("reason")} · {t(strings[r.reason]?r.reason:"otherError")} <code>{r.reason}</code></p>}
         {r.plan && (!desktop || r.plan.accepted.length>0) && <details open={!desktop}><summary>{t("checkDetails")}</summary>
           {!desktop && <p>{t("unresolved")}</p>}<ol>{r.plan.accepted.map((c,i)=><li key={i}><strong>{translate(c.candidate==="unknown"?"unknownCause":c.candidate)}</strong><p>{c.description[lang]} <code>{c.knowledge}</code></p>
