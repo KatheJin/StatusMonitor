@@ -63,6 +63,20 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
                "diagnosis":{"monitor","revision","start","end","lang","mode","as_of"}}
     selection_keys = {"monitor","revision","start","end","as_of","event"}
     if network is not None and hasattr(network, "monitor"):
+        allowed["network-quality"] = {"key","start","end","day","begin","finish","single"}
+        allowed["network-live"] = set()
+
+        @app.get(BASE + "/network-live")
+        def desktop_live():
+            from desktop.quality_store import current
+            return current(network.monitor)
+
+        @app.get(BASE + "/network-quality")
+        def desktop_quality(key: str, start: float | None = None, end: float | None = None, day: str = "all",
+                            begin: int = 0, finish: int = 24, single: bool = False):
+            from desktop.quality_store import history
+            return history(network.monitor,key,start,end,day,begin,finish,single)
+
         allowed["network-series"] = {"key", "span", "start", "end"}
         @app.get(BASE + "/network-series")
         def desktop_series(key: str = "", span: int = 900, start: float | None = None, end: float | None = None):

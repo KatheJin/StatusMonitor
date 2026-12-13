@@ -173,6 +173,13 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action in ("qualityCsv","qualityReport"):
+        from desktop.quality_export import export
+        as_csv = action=="qualityCsv"
+        target = file_target(command["file"],runs.path.parent.parent,".csv" if as_csv else ".html")
+        payload = export(runs.monitor,json.loads(command["value"]),command["language"],as_csv)
+        publish_new(target,payload)
+        return {"saved":True}
     if action == "monitorActive":
         return bool(runs.monitor and runs.monitor.running())
     if action == "monitorStart":
@@ -280,7 +287,7 @@ async def serve(channel, *, mock=False):
                         break
                     try:
                         answer = control(json.loads(line), runs, references)
-                    except (OSError, ValueError, LookupError, TypeError, AttributeError, sqlite3.Error, subprocess.SubprocessError):
+                    except (monitor.End, OSError, ValueError, LookupError, TypeError, AttributeError, sqlite3.Error, subprocess.SubprocessError, OverflowError):
                         answer = {"error":"unavailable"}
                     print(json.dumps(answer, ensure_ascii=True), flush=True)
             finally:

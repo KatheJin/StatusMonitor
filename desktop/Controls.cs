@@ -172,6 +172,16 @@ internal sealed partial class DesktopWindow
                             result=await Pipe(new {action="export",id=parts[4],file=dialog.FileName});
                     }
                     break;
+                case "qualityCsv": case "qualityReport":
+                    bool csv=parts[3]=="qualityCsv";
+                    using (var picker = new SaveFileDialog {Filter=csv?"CSV (*.csv)|*.csv":"HTML (*.html)|*.html",
+                        OverwritePrompt=false, FileName="Network-quality-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+(csv?".csv":".html"),
+                        Title=Localized(lang,"Save evidence to a new local file","保存证据到新的本地文件","新しいローカルファイルに記録を保存")}) {
+                        result=new {cancelled=true};
+                        if (picker.ShowDialog(this)==DialogResult.OK)
+                            result=await Pipe(new {action=parts[3],value=parts[4],language=lang,file=picker.FileName});
+                    }
+                    break;
                 case "monitorStart": case "monitorStop": case "monitorClear":
                 case "listNodes": case "saveNode": case "deleteNode": case "testNode": case "compareWebsite":
                     result=await Pipe(new {action=parts[3],value=parts[4]}); break;

@@ -1,0 +1,100 @@
+"""Static evidence, no active content, local new files only. Never export the operator's label or route."""
+import csv
+from datetime import datetime, timezone
+from html import escape
+from io import StringIO
+
+from desktop.quality import ECHOES, targets
+from desktop.quality_store import history
+
+NAMES = ("gateway","ref1","ref2","custom","web","host")
+COLUMNS = ("expected","valid","missing","coverage","median","p95","maximum","jitter","spikes",
+           "normalMean","spikeMean","streak","noReply","unsuitable","https","resolved")
+DIRECTIONS = {
+    "local": ("Check the PC and LAN first","优先检查本机和局域网","端末と LAN を優先して確認"),
+    "shared": ("Check the shared path beyond the gateway","检查网关之后的共同路径","ゲートウェイ以降の共通経路を確認"),
+    "target": ("Check the selected target or its path","检查指定目标或路径","指定先とその経路を確認"),
+    "clear": ("No anomaly on sampled paths","受测路径未见明显异常","観測経路に明らかな異常なし"),
+    "mixed": ("Mixed observations, compare destinations","目标间表现不一，请对照各路径","宛先ごとに結果が異なるため比較が必要"),
+    "uncertain": ("Insufficient comparable evidence","可比证据不足","比較可能なデータが不足"),
+}
+
+
+def stamp(t):
+    return datetime.fromtimestamp(t,timezone.utc).isoformat(timespec="milliseconds") if t is not None else ""
+
+
+def tables(view):
+    spec=view["config"]
+    names=targets(spec)
+    if spec.get("rehearsal"):
+        names.update({k:"loopback" for k in ECHOES})
+    yield ("UTC start","UTC end","local days","hours from","until","sessions","episodes","estimated seconds","excluded edges"), [
+        (stamp(view["start"]),stamp(view["end"]),view["day"],view["begin"],view["finish"],len(view["sessions"]),
+         view["incidents"],view["duration"],view["excluded"])]
+    yield ("session","start UTC","end UTC","state"), [(i+1,stamp(s["fromTime"]),stamp(s["toTime"]),s["state"])
+                                                      for i,s in enumerate(view["sessions"])]
+    yield ("outside monitored sessions UTC","until UTC"),[(stamp(a),stamp(b)) for a,b in view["inactive"]]
+    yield ("role","target","step s",*COLUMNS),[
+        (k,names[k],1 if k=="gateway" else 60 if k=="web" else spec["hostStep"] if k=="host" else spec["cadence"],
+         *(v[f] for f in COLUMNS)) for k,v in view["roles"].items()]
+    yield ("role","outcome","samples"),[(k,status,n) for k,r in view["roles"].items() for status,n in r["counts"].items()]
+    yield ("role","kind","last clear UTC","first UTC","last UTC","next clear UTC","span s"),[
+        (k,f,stamp(e["previous"]),stamp(e["first"]),stamp(e["last"]),stamp(e["recovery"]),round(e["last"]-e["first"],3))
+        for k,r in view["roles"].items() for f in ("events","gaps") for e in r[f]]
+    yield ("host","metric","n","mean","min","max"),[(g,k,r["n"],r["avg"],r["low"],r["high"])
+        for g,v in view["host"].items() for k,r in v.items()]
+    yield ("bucket UTC","width s",*ECHOES,"no reply"),[(stamp(p["at"]),view["step"],*(p["peak"].get(k) for k in ECHOES),p["fail"])
+                                                       for p in view["series"]]
+
+
+def render(view, language, csv_only):
+    idx = ("en-US","zh-CN","ja-JP").index(language)
+    def t(*items):
+        return items[idx]
+    directions = [(t(*DIRECTIONS[k]),v) for k,v in view["votes"].items()]
+    sections = [((t("Investigation","排查方向","調査対象"),t("Rounds","轮次","回数")),directions), *tables(view)]
+    if csv_only:
+        buf=StringIO(newline="")
+        writer=csv.writer(buf)
+        for columns, rows in sections:
+            writer.writerow(columns)
+            writer.writerows(rows)
+            writer.writerow([])
+        return buf.getvalue().encode("utf-8-sig")
+    title=t("Network quality evidence","网络质量证据","ネットワーク品質の記録")
+    note=t("Investigation leads only. ICMP silence does not establish Zoom or game loss, an ISP fault or website downtime.",
+           "仅供排查。ICMP 未应答不能证明 Zoom 或游戏丢包、运营商责任或网站停机。",
+           "調査の手掛かりです。ICMP 無応答だけで Zoom やゲームの損失、通信会社の責任、サイト停止は断定できません。")
+    detail=t("Times in UTC. RTT and jitter in ms. Ratios range from 0 to 1. Gaps and unknown bounds are not recoveries.",
+             "时间为 UTC，延迟和波动单位为毫秒，比率范围 0 至 1。空白和缺测不表示恢复。",
+             "時刻は UTC、RTT と変動は ms、比率は 0～1 です。欠測や空欄を回復と見なしません。")
+    title += " · LOOPBACK" if view["config"].get("rehearsal") else ""
+    html = ['<!doctype html><meta charset="utf-8"><title>'+title+'</title>',
+            '<style>body{font:15px system-ui;margin:3%;color:#17304a}table{border-collapse:collapse;margin:18px 0;font-size:12px}'
+            'td,th{padding:5px;border:1px solid #ccd5df}th{background:#eef5fb}svg{max-width:860px;display:block}</style>',
+            f'<h1>{title}</h1><p>{note}</p><p>{detail}</p>',
+            '<p>CPU % · available memory B · disk ms · RX/TX B/s · links up · latest 100 events/gaps per role</p>']
+    for role in ECHOES:
+        values=[(p["bucket"],p["peak"][role]) for p in view["series"] if role in p["peak"]]
+        if not values:
+            continue
+        peak=max(v for _,v in values)
+        n=max(1,(view["end"]-view["start"])/view["step"])
+        html.append(f'<b>{role} · max {peak} ms</b><svg viewBox="0 0 800 78">')
+        for i,v in values:
+            h=70*v/max(1,peak)
+            html.append(f'<rect x="{i*790/n:.1f}" y="{74-h:.1f}" width="{max(1,750/n):.1f}" height="{h+1:.1f}" fill="#137d88"/>')
+        html.append("</svg>")
+    for columns, rows in sections:
+        html.append("<table><tr>"+"".join("<th>"+escape(str(x))+"</th>" for x in columns)+"</tr>")
+        for row in rows:
+            html.append("<tr>"+"".join("<td>"+escape(str(x) if x is not None else "—")+"</td>" for x in row)+"</tr>")
+        html.append("</table>")
+    return "".join(html).encode()
+
+
+def export(mon, query, language, csv_only):
+    if not isinstance(query,dict) or set(query)!={"key","start","end","day","begin","finish","single"}:
+        raise ValueError("window")
+    return render(history(mon,**query),language,csv_only)

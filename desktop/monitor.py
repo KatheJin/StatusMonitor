@@ -75,6 +75,8 @@ def connect(path):
 
 
 def prune(db, now):
+    from desktop import quality_store
+    quality_store.prune(db, now)
     db.execute("DELETE FROM points WHERE at < ?", (now - AGE,))
     db.execute("DELETE FROM points WHERE seq <= (SELECT MAX(seq)-? FROM points)", (ROWS,))
     # Reclaim space before the hard cap even on hosts with many adapters.
@@ -83,7 +85,8 @@ def prune(db, now):
         db.execute("DELETE FROM points WHERE seq IN (SELECT seq FROM points ORDER BY seq LIMIT 256)")
     db.execute("DELETE FROM sessions WHERE state!='running' AND "
                "((COALESCE(end,start) < ? AND NOT EXISTS "
-               "(SELECT 1 FROM points WHERE points.id=sessions.id)) OR rowid IN "
+               "(SELECT 1 FROM points WHERE points.id=sessions.id) AND NOT EXISTS "
+               "(SELECT 1 FROM q_minute WHERE q_minute.id=sessions.id)) OR rowid IN "
                "(SELECT rowid FROM sessions ORDER BY rowid DESC LIMIT -1 OFFSET 512))", (now - AGE,))
 
 
@@ -105,8 +108,11 @@ def setup(path):
             db.execute("CREATE INDEX expiry ON points(at)")
         elif app != APP or version != 1 or db.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
             raise ValueError("series_archive")
+        from desktop import quality_store
+        quality_store.schema(db)
         # A stale session never acquires new authority. Do not count downtime as observation.
         db.execute("UPDATE sessions SET state='interrupted', end=COALESCE(end, "
+                   "(SELECT latest FROM q_profile WHERE q_profile.id=sessions.id), "
                    "(SELECT MAX(at) + 0.001 FROM points WHERE points.id=sessions.id),start) "
                    "WHERE state='running'")
         prune(db, time())
@@ -217,12 +223,16 @@ class Monitor:
         return self.thread is not None and self.thread.is_alive()
 
     def start(self, options):
-        spec = validate(options)
+        from desktop import quality, quality_store
+        multi = isinstance(options,dict) and options.get("scope") == "quality"
+        spec = quality.validate(options) if multi else validate(options)
         with self.lock:
             if self.running() or self.closed:
                 raise ValueError("busy")
             if shutil.disk_usage(self.path.parent).free < CAP:
                 raise OSError("free_space")
+            if multi:
+                self.pin = quality.REHEARSAL if spec.get("rehearsal") else quality.initial_route()
             self.stop.clear()
             self.reset.clear()
             self.error = None
@@ -231,8 +241,10 @@ class Monitor:
             with closing(connect(self.path)) as db, db:
                 prune(db, start)
                 db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,0,'running',NULL)",
-                           (self.key, start, spec["scope"], spec["target"], spec["cadence"],
+                           (self.key, start, spec["scope"], spec.get("target",spec.get("label","")), spec["cadence"],
                             spec["seconds"], spec["budget"]))
+                if multi:
+                    quality_store.register(db,self.key,spec,self.pin,start)
             self.thread = threading.Thread(target=self.run, args=(spec, start), daemon=True)
             self.thread.start()
             return {"session": self.key}
@@ -270,7 +282,12 @@ class Monitor:
                 self.counters = Counters
             fixture = service() if spec["scope"] == "loopback" else nullcontext()
             with closing(self.counters()) as host, closing(connect(self.path)) as db, fixture as url:
-                self.collect(db, spec, host, url, start)
+                if spec["scope"]=="quality":
+                    from desktop import quality, quality_store
+                    writer = quality_store.Writer(db,self.key,spec,start,self.path)
+                    quality.collect(self,spec,host,start,self.pin,writer)
+                else:
+                    self.collect(db, spec, host, url, start)
         except End as why:
             state = str(why)
         except (OSError, ValueError, sqlite3.Error, OverflowError):
