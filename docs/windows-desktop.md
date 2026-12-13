@@ -1,5 +1,13 @@
 # Status Monitor for Windows
 
+## 0.3.5 RC · Monitoring
+
+Open Monitoring to run a 60-second offline check, select this PC only, authorize the private gateway, or specify a public HTTPS site. Review the destination, interval, duration and operation ceiling first. Network measurements use a direct path. Stop before changing networks. No service or scheduled startup is installed. Review [storage, path limits, timelines and report evidence](desktop-035.md) before starting. Keep the window running for continuous measurements.
+
+Upgrade using Setup in the existing directory with the window and other desktop readers closed. Retain data for a rollback or relocation. The one-shot backup does not include monitoring series, credentials or grants. The previous version cannot manage the new series archive. Reopen 0.3.5 to inspect or clear it. A retained interrupted session never resumes automatically. If a store is unreadable, keep it and stop maintenance. Do not replace the database, grant new permissions or resend uncertain AI requests. The installer remains per-user and unsigned.
+
+
+
 The Windows 11 x64 release candidate is unsigned. The operator will announce the first public Beta on the [Releases page](https://github.com/KatheJin/StatusMonitor/releases). Choose **StatusMonitor-Setup-x64.exe** for per-user installation. For portable use, extract **StatusMonitor-Portable-x64.zip** once and open **StatusMonitor.exe**. Keep the extracted folder together. Both forms use Windows PowerShell, .NET Framework and the installed WebView2 Evergreen Runtime. If your organization manages WebView2 or blocks unsigned programs, contact its administrator.
 
 Compare the download with SHA256SUMS.txt from the same build. In PowerShell, run `Get-FileHash .\StatusMonitor-Setup-x64.exe -Algorithm SHA256`. By using the included Microsoft Distributable Code, you agree to its additional Windows binary conditions in runtime/LICENSE.txt. See the accompanying THIRD-PARTY-NOTICES.md.

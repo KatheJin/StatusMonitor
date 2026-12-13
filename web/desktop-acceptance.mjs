@@ -202,11 +202,27 @@ try {
   launch();
   nativeAction("wait","Open report");
   measures.reopen_ms=Math.round(clock()-reopen);
+  nativeAction("invoke","Monitoring");
+  nativeAction("wait","Monitoring off");
+  nativeAction("invoke","60-second checkup");
+  nativeAction("wait","Stop monitoring");
+  nativeAction("wait","Trends");
+  await delay(11000);
+  nativeAction("focus","Trends");
+  nativeAction("capture",path.join(evidence,"desktop-monitoring.png"));
   await close(true);
   // Initialize the separate simulation journal through the same native private-store setup.
   launch(true);
   nativeAction("wait","Open report");
   await close();
+  const series = new DatabaseSync(path.join(base,"Monitoring","series.db"),{readOnly:true});
+  try {
+    const state = series.prepare("SELECT scope,state,budget,spent FROM sessions").get();
+    assert.equal(state.scope,"loopback");
+    assert.ok(["stopped","interrupted"].includes(state.state),state.state);
+    assert.ok(state.spent>=4 && state.spent<=state.budget);
+    assert.ok(series.prepare("SELECT count(*) AS n FROM points WHERE json_extract(data,'$.network.status')=200").get().n>=2);
+  } finally { series.close(); }
   // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
   const fixtureId = "00000000000000000000000000000052";
   const at = "2026-01-01T00:00:00+00:00";

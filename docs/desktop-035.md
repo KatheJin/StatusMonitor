@@ -35,3 +35,9 @@ The earlier trial established rejection, not a specific validator code. The v2 w
 Selected, settled monitoring intervals are rebuilt from local observations on preview, approval and dispatch. The request contains aggregate counts, minimized representative observations and relevant knowledge, never the session ID, address, URL, raw interface list or timestamps. A selected interval can have more anomalies than the focused model explanation. Consult the local timeline for all categories. A changed selection or changed evidence needs a new preview. No new model, credentials, MCP scope or training data. No evidence of improved accuracy or real paid v3 acceptance.
 
 Local targeted tests passed 44 cases including synthetic multilingual compositions and forged fields. Two journal integration cases require the isolated runner as noted above. TypeScript and a desktop bundle built locally.
+
+## D · Distribution checkpoint
+
+The hosted workflow measures a separate loopback process and captures desktop-monitoring.png on the extracted portable app and desktop-installed-monitoring.png after installation. It checks abrupt shutdown, process identity, stopped or interrupted state and no restart, a separate manual stop, original installer upgrade when available (verify the SHA and record the actual input), rollback, retained data and explicit removal. Read the exact PR and main workflow results before declaring acceptance. No change to the operative monitoring stack or the MCP tool list.
+
+Operator qualification remains open for physical Windows 11 performance counters, suspend/resume, route changes, a separately approved public budget and real BYOK v3 output. Test recovery with retained data before considering publication.
