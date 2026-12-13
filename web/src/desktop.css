@@ -513,3 +513,18 @@ details > summary {cursor:pointer}
 .monitoring table {width:100%;text-align:left;white-space:nowrap}
 .monitoring th,.monitoring td {padding:6px;border-bottom:1px solid var(--edge)}
 .monitoring pre {max-height:250px;overflow:auto}
+
+.q-panel { min-width: 0; overflow-wrap: anywhere; }
+.q-panel .section-title, .q-row { display:flex;align-items:center;flex-wrap:wrap;gap:10px; }
+.q-panel h2 { display:flex;align-items:center;gap:8px; }
+.q-panel details, .q-panel form { margin:12px 0; }
+.q-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:10px;margin:12px 0; }
+.q-fields label { min-width:0;display:grid;align-content:start;gap:4px;color:var(--muted); }
+.q-fields input:not([type=checkbox]), .q-fields select { padding:6px;background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:6px;min-width:0;max-width:100%; }
+.q-row input[type=number] {width:64px;}
+.q-panel svg[viewBox="0 0 800 52"] { width:100%;display:block;background:var(--nav);border-radius:6px;margin:4px 0 12px; }
+.q-scroll { max-width:100%;overflow:auto;margin:12px 0; }
+.q-scroll table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
+.q-scroll th,.q-scroll td { text-align:right;white-space:nowrap;padding:6px;border-bottom:1px solid var(--edge); }
+.q-scroll th:first-child { text-align:left; }
+.q-scroll small { display:block;color:var(--muted); }

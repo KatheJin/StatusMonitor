@@ -231,6 +231,7 @@ class Monitor:
                 raise ValueError("busy")
             if shutil.disk_usage(self.path.parent).free < CAP:
                 raise OSError("free_space")
+            self.rehearsal = bool(spec.get("rehearsal"))
             if multi:
                 self.pin = quality.REHEARSAL if spec.get("rehearsal") else quality.initial_route()
             self.stop.clear()

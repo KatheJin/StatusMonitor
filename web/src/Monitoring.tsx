@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Activity, Play, Square } from "lucide-react";
 import { languages, type Lang } from "./i18n";
+import { QualityHistory } from "./Quality";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  quality: ["网络质量", "ネットワーク品質", "Network quality"],
+  reconfirm: ["路径或电源变化。停止后重新授权。","経路・電源の変更。停止して再度許可してください。","Path or power changed. Stop and authorize again."],
   manual: ["直到手动停止", "手動で停止するまで", "Until stopped"],
   hourly: ["每滚动小时上限", "直近1時間の上限", "Limit per rolling hour"],
   host: ["仅本机", "端末のみ", "This PC only"],
@@ -181,9 +184,9 @@ const words: Record<string, string[]> = {
     "At least 5 comparable samples needed",
   ],
   storage: [
-    "仅保留最近 7 天，最多 75,000 条、512 个时段、96 MiB。检测备份不包含监测记录。",
-    "直近7日、最大75,000行・512件・96 MiB。検査バックアップには含まれません。",
-    "Up to 7 days, 75,000 rows, 512 sessions and 96 MiB. Monitoring is excluded from test backups.",
+    "网络质量原始记录最长 6 小时，异常附近 7 天，分钟汇总 30 天。其他监测 7 天或 75,000 条。共用 512 个时段和 96 MiB，达到上限提前滚动。检测备份不包含监测。",
+    "品質の生データは最長6時間、異常前後は7日、分集計は30日。その他は7日・75,000行まで。共通上限512件・96 MiBで早期削除あり。検査バックアップの対象外です。",
+    "Quality retains up to 6 h raw, 7 days near incidents and 30 days of minute trends. Other monitoring retains up to 7 days or 75,000 rows. Shared limits of 512 sessions and 96 MiB can shorten retention. Test backups exclude monitoring.",
   ],
   clear: ["清空监测记录", "監視履歴を消去", "Clear monitoring history"],
   sure: [
@@ -552,7 +555,7 @@ export function Monitoring({
     <div className="monitoring">
       {(error || data?.problem) && (
         <p className="notice" role="alert">
-          {l("error")}{" "}
+          {l(data?.problem==="reconfirm"?"reconfirm":"error")}{" "}
           <button
             onClick={() => {
               range("");
@@ -696,12 +699,12 @@ export function Monitoring({
                 <option value="">{l("latest")}</option>
                 {data.sessions.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {date(a.start)} · {l(a.scope)}
+                    {date(a.start)} · {l(a.scope)} {a.scope==="quality"?a.target:""}
                   </option>
                 ))}
               </select>
             </label>
-            <label>
+            {s?.scope!=="quality"&&<label>
               {l("window")}
               <select
                 value={custom ? "custom" : span}
@@ -721,9 +724,9 @@ export function Monitoring({
                   </option>
                 ))}
               </select>
-            </label>
+            </label>}
           </div>
-          <details>
+          {s?.scope!=="quality"&&<details>
             <summary>{l("custom")}</summary>
             <p>{l("within")}</p>
             <form
@@ -745,9 +748,10 @@ export function Monitoring({
               ))}
               <button>{l("apply")}</button>
             </form>
-          </details>
+          </details>}
         </section>
       ) : null}
+      {s?.scope==="quality"&&data&&<QualityHistory key={s.id+s.state} session={s} sessions={data.sessions} lang={lang}/>}
       {s && v && !error && (
         <>
           <section className="panel">

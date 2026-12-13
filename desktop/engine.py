@@ -180,6 +180,18 @@ def control(command, runs, references):
         payload = export(runs.monitor,json.loads(command["value"]),command["language"],as_csv)
         publish_new(target,payload)
         return {"saved":True}
+    if action == "qualityTiming":
+        # Only the one-minute, fixed loopback rehearsal records UI timings. No URLs or payloads.
+        mon = runs.monitor
+        data = json.loads(command["value"])
+        with mon.lock:
+            if mon.running() and getattr(mon,"rehearsal",False):
+                if any(type(data[k]) is not int or not 0<=data[k]<=1000000 for k in ("ms","bytes")):
+                    raise ValueError("timing")
+                with closing(monitor.connect(mon.path)) as db,db:
+                    db.execute("INSERT INTO q_refresh SELECT ?,?,? WHERE (SELECT count(*) FROM q_refresh "
+                               "WHERE id=?)<60",(mon.key,data["ms"],data["bytes"],mon.key))
+        return {}
     if action == "monitorActive":
         return bool(runs.monitor and runs.monitor.running())
     if action == "monitorStart":

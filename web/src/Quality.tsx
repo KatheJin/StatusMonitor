@@ -1,0 +1,992 @@
+import { useEffect, useState } from "react";
+import { Activity, Play, Square } from "lucide-react";
+import { languages, type Lang } from "./i18n";
+import { native, request } from "./desktopData";
+
+const words: Record<string, string[]> = {
+  name: ["网络质量", "ネットワーク品質", "Network quality"],
+  ready: ["未在监测", "監視停止中", "Monitoring off"],
+  active: ["正在监测", "監視中", "Monitoring active"],
+  clear: [
+    "受测路径暂无异常",
+    "観測経路に異常なし",
+    "Sampled paths look stable",
+  ],
+  issue: ["检测到异常", "異常を検出", "Anomaly observed"],
+  uncertain: [
+    "可比证据不足",
+    "比較データ不足",
+    "Insufficient comparable evidence",
+  ],
+  mixed: ["各路径表现不一", "経路ごとに差あり", "Mixed results across paths"],
+  local: [
+    "优先排查本机及局域网",
+    "端末と LAN を確認",
+    "Check this PC and LAN first",
+  ],
+  shared: [
+    "排查网关之后的共同路径",
+    "ゲートウェイ以降の共通経路を確認",
+    "Check the shared path beyond the gateway",
+  ],
+  target: [
+    "排查指定目标或路径",
+    "指定先と経路を確認",
+    "Check the selected target or path",
+  ],
+  today: ["今天的异常", "本日の異常", "Incidents today"],
+  latest: ["最近异常", "直近の異常", "Last incident"],
+  elapsed: ["运行时间", "経過時間", "Elapsed"],
+  gateway: ["本地网关", "ゲートウェイ", "Gateway"],
+  ref1: ["参考目标 1", "参照先 1", "Reference 1"],
+  ref2: ["参考目标 2", "参照先 2", "Reference 2"],
+  custom: ["指定目标", "指定先", "Custom target"],
+  web: ["网站", "サイト", "Website"],
+  host: ["本机", "端末", "This PC"],
+  label: [
+    "网络标签（可选）",
+    "回線ラベル（任意）",
+    "Connection label (optional)",
+  ],
+  config: ["确认监测目标", "監視先を確認", "Review targets"],
+  start: ["授权并开始监测", "許可して監視を開始", "Authorize and start"],
+  stop: ["停止监测", "監視を停止", "Stop monitoring"],
+  history: ["查看历史和证据", "履歴と記録を見る", "History and evidence"],
+  rehearsal: [
+    "离线演练 60 秒",
+    "オフラインで60秒間試す",
+    "Run offline rehearsal",
+  ],
+  fixture: [
+    "仅本机回环演练 · 不评价网络",
+    "ループバック試験のみ · 回線評価なし",
+    "Loopback rehearsal only · no network verdict",
+  ],
+  options: ["高级设置", "詳細設定", "Advanced settings"],
+  duration: ["时长", "期間", "Duration"],
+  manual: ["直到手动停止", "停止するまで", "Until stopped"],
+  rate: ["公网采样间隔", "外部測定間隔", "Public interval"],
+  consent: [
+    "我允许按上述目标、频率和上限发送请求。最小化可继续，退出即停止。",
+    "上記の宛先・頻度・上限での送信を許可します。最小化で継続し、終了で停止します。",
+    "I allow requests to these targets at these rates and limits. Minimize to continue. Exiting stops monitoring.",
+  ],
+  rolling: [
+    "每滚动小时最多请求数（包括网关）",
+    "直近1時間の最大送信数（ゲートウェイ含む）",
+    "Maximum requests in any hour including gateway",
+  ],
+  optional: ["可选", "任意", "Optional"],
+  error: [
+    "无法完成操作。请检查目标、直连网络和本地存储。",
+    "操作できません。宛先、直接接続、保存先を確認してください。",
+    "Could not complete this action. Check targets, direct connectivity and local storage.",
+  ],
+  reconfirm: [
+    "路径或电源状态变化，网络探测已暂停。请停止后重新确认。",
+    "経路または電源状態の変更により通信を停止しました。監視を停止して再確認してください。",
+    "Path or power changed. Probes paused. Stop and review targets again.",
+  ],
+  offline: [
+    "已断网，仍在记录本机",
+    "オフライン · 端末の記録を継続",
+    "Offline · still recording this PC",
+  ],
+  permission: ["权限受限", "権限不足", "Permission denied"],
+  timeout: ["超时", "タイムアウト", "Timeout"],
+  unreachable: ["不可达", "到達不能", "Unreachable"],
+  unknown: ["未知", "不明", "Unknown"],
+  limit: ["已达上限", "上限到達", "Limit reached"],
+  reply: ["已应答", "応答あり", "Reply"],
+  dns: ["DNS", "DNS", "DNS"],
+  https: ["HTTPS", "HTTPS", "HTTPS"],
+  from: ["开始", "開始", "From"],
+  to: ["结束", "終了", "Until"],
+  day: ["日期类型", "曜日", "Days"],
+  hours: ["本地小时", "現地時間帯", "Local hours"],
+  all: ["每天", "全日", "All days"],
+  weekday: ["工作日", "平日", "Weekdays"],
+  weekend: ["周末", "週末", "Weekends"],
+  apply: ["分析", "分析", "Analyze"],
+  loading: ["分析中…", "集計中…", "Analyzing…"],
+  compare: [
+    "添加对照时段或网络",
+    "比較期間・回線を追加",
+    "Compare another period or connection",
+  ],
+  window: ["对照范围", "比較範囲", "Comparison window"],
+  same: [
+    "合并相同标签、路径、目标及频率的会话",
+    "同じラベル・経路・宛先・頻度の記録を統合",
+    "Combine sessions with matching label, route, targets and rates",
+  ],
+  sessions: ["监测时段", "セッション", "Sessions"],
+  incident: ["异常", "異常", "Incidents"],
+  median: ["中位数", "中央値", "Median"],
+  max: ["最大", "最大", "Max"],
+  jitter: ["波动", "変動", "Jitter"],
+  valid: ["有效 / 计划", "有効 / 予定", "Valid / due"],
+  coverage: ["覆盖率", "カバー率", "Coverage"],
+  streak: ["连续未应答", "連続無応答", "Longest silence"],
+  spikes: ["尖峰", "急上昇", "Spikes"],
+  missed: ["未应答", "無応答", "No reply"],
+  gaps: ["未采样", "欠測", "Missing"],
+  events: ["异常与缺测区间", "異常・欠測区間", "Events and gaps"],
+  unreliable: [
+    "长期无应答，不适合作参考",
+    "応答がなく参照に不適切",
+    "Sustained silence. Unsuitable ICMP reference.",
+  ],
+  pressure: [
+    "本机对照（平均值）",
+    "端末の比較（平均）",
+    "Host comparison (means)",
+  ],
+  normal: ["正常时段", "平常時", "Baseline periods"],
+  during: ["异常重叠", "異常と重複", "Overlapping incidents"],
+  lead: [
+    "建议排查方向 · 同步轮次",
+    "調査の手掛かり · 同時測定数",
+    "Where to investigate · aligned rounds",
+  ],
+  limits: [
+    "ICMP 未应答不能证明 Zoom 或游戏丢包，也无法断定运营商责任。",
+    "ICMP 無応答だけで Zoom やゲームの損失、通信会社の責任は断定できません。",
+    "ICMP silence cannot establish Zoom or game loss or identify an ISP at fault.",
+  ],
+  note: [
+    "导出包含公开目标和测量时间。仅保存到新的本地文件。",
+    "公開宛先と測定時刻を含みます。新しいローカルファイルに保存します。",
+    "Exports include public targets and timestamps. Choose a new local file.",
+  ],
+  report: ["图表报告", "グラフ付きレポート", "Report with charts"],
+  saved: ["已保存", "保存済み", "Saved"],
+  edge: [
+    "缺少原始数据，边界分钟未纳入统计",
+    "生データがない境界の分を除外",
+    "Partial minutes excluded because raw data expired",
+  ],
+  outside: ["监测时段外", "監視時間外", "Outside sessions"],
+  latest100: [
+    "每项最多列出最近 100 段。空白表示未知，持续时间为采样估算。",
+    "各項目は直近100件まで。空欄は不明、長さは推定です。",
+    "Last 100 per category. Blank bounds are unknown. Duration is estimated from sampling.",
+  ],
+};
+const translator = (lang: Lang) => (k: string) =>
+  words[k]?.[languages.indexOf(lang)] ?? k;
+type Sample = [number, string, number | null, number | null, boolean];
+type Live = {
+  running: boolean;
+  key?: string;
+  start: number;
+  scope: string;
+  label: string;
+  rehearsal?: boolean;
+  problem?: string;
+  incidents: number;
+  duration: number;
+  latest?: number;
+  samples?: Record<string, Sample | null>;
+};
+const date = (n: number | undefined | null, lang: Lang) =>
+  n ? new Date(n * 1000).toLocaleString(lang) : "—";
+const timeText = (n: number) =>
+  [Math.floor(n / 3600), Math.floor(n / 60) % 60, n % 60]
+    .map((x) => String(x).padStart(2, "0"))
+    .join(":");
+export function hourlyCost(
+  cadence: number,
+  custom: string,
+  site: string,
+  https: boolean,
+) {
+  return (
+    3600 + ((custom ? 3 : 2) * 3600) / cadence + (site ? (https ? 120 : 60) : 0)
+  );
+}
+export function QualityHome({
+  lang,
+  history,
+}: {
+  lang: Lang;
+  history: () => void;
+}) {
+  const l = translator(lang);
+  const [live, set] = useState<Live>(),
+    [rev, bump] = useState(0),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(false);
+  const [editing, edit] = useState(false),
+    [first, a] = useState("1.1.1.1"),
+    [second, b] = useState("8.8.8.8"),
+    [custom, c] = useState(""),
+    [label, tag] = useState("");
+  const [site, web] = useState(""),
+    [https, head] = useState(false),
+    [cadence, rate] = useState(2),
+    [hostStep, host] = useState(10),
+    [seconds, duration] = useState(0),
+    [consent, allow] = useState(false);
+  const budget = hourlyCost(cadence, custom, site, https);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    let timer: number;
+    async function read() {
+      const started = performance.now();
+      try {
+        const r = await request<Live>("live", ctrl.signal);
+        if (ctrl.signal.aborted) return;
+        set(r);
+        if (r.running) {
+          if (r.rehearsal)
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                if (!ctrl.signal.aborted) {
+                  const resources = performance.getEntriesByType(
+                    "resource",
+                  ) as PerformanceResourceTiming[];
+                  const last = resources
+                    .filter((e) => e.name.endsWith("/network-live"))
+                    .at(-1);
+                  native(
+                    "qualityTiming",
+                    lang,
+                    JSON.stringify({
+                      ms: Math.round(performance.now() - started),
+                      bytes: last?.transferSize ?? 0,
+                    }),
+                  ).catch(() => {});
+                }
+              }),
+            );
+          timer = window.setTimeout(read, 2500);
+        }
+      } catch {
+        if (!ctrl.signal.aborted) {
+          fail(true);
+          timer = window.setTimeout(read, 5000);
+        }
+      }
+    }
+    read();
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [rev, lang]);
+  async function action(name: string, data?: object) {
+    if (busy) return;
+    wait(true);
+    fail(false);
+    allow(false);
+    try {
+      await native(name, lang, data ? JSON.stringify(data) : "");
+      edit(false);
+      bump((i) => i + 1);
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  const samples = Object.entries(live?.samples ?? {}).filter(
+    ([k]) => !["host", "web"].includes(k),
+  );
+  const status = !live?.running
+    ? "ready"
+    : live.rehearsal
+      ? "fixture"
+      : live.problem === "reconfirm"
+        ? "reconfirm"
+        : samples.some(([, v]) => v?.[1] === "offline")
+          ? "offline"
+          : samples.some(([, v]) => v?.[4])
+            ? "issue"
+            : samples.length &&
+                samples.every(
+                  ([, v]) =>
+                    v?.[1] === "reply" &&
+                    v[3] != null &&
+                    Date.now() / 1000 - v[0] < 12,
+                )
+              ? "clear"
+              : live.scope === "quality"
+                ? "uncertain"
+                : "active";
+  return (
+    <section className="panel q-panel">
+      <div className="section-title">
+        <h2>
+          <Activity size={17} />
+          {l("name")}
+        </h2>
+        {live?.running ? (
+          <button disabled={busy} onClick={() => action("monitorStop")}>
+            <Square size={13} />
+            {l("stop")}
+          </button>
+        ) : (
+          <button
+            className="primary"
+            disabled={!live || busy}
+            onClick={() => {
+              edit(!editing);
+              allow(false);
+            }}
+          >
+            <Play size={14} />
+            {l("config")}
+          </button>
+        )}
+      </div>
+      <p
+        role="status"
+        className={
+          ["issue", "reconfirm", "offline"].includes(status) ? "notice" : "meta"
+        }
+      >
+        {l(status)} {live?.label}
+      </p>
+      {live?.running && (
+        <div className="q-row">
+          {samples.map(([k, v]) => (
+            <span key={k}>
+              {l(k)}{" "}
+              <b>{v?.[2] != null ? v[2] + " ms" : l(v?.[1] ?? "unknown")}</b>
+            </span>
+          ))}
+          <span>
+            {l("elapsed")}{" "}
+            <b>
+              {timeText(
+                Math.max(0, Math.floor(Date.now() / 1000 - live.start)),
+              )}
+            </b>
+          </span>
+        </div>
+      )}
+      {live?.samples && (
+        <p>
+          {l("today")}{" "}
+          <b>
+            {live.incidents} · {live.duration} s
+          </b>
+          　{l("latest")} {date(live.latest, lang)}
+        </p>
+      )}
+      {error && (
+        <p role="alert">
+          {l("error")}{" "}
+          <button
+            onClick={() => {
+              fail(false);
+              bump((x) => x + 1);
+            }}
+          >
+            ↻
+          </button>
+        </p>
+      )}
+      {editing && !live?.running && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (consent)
+              action("monitorStart", {
+                scope: "quality",
+                refs: [first, second],
+                custom,
+                site,
+                https,
+                seconds,
+                cadence,
+                hostStep,
+                label,
+                consent,
+                budget,
+              });
+          }}
+        >
+          <div onChange={() => allow(false)}>
+            <div className="q-fields">
+              {[first, second, custom, label].map((value, i) => (
+                <label key={i}>
+                  {l(["ref1", "ref2", "custom", "label"][i])}{" "}
+                  {i < 3 ? "IPv4" : ""} {i === 2 ? l("optional") : ""}
+                  <input
+                    required={i < 2}
+                    maxLength={i === 3 ? 32 : 15}
+                    value={value}
+                    onChange={(e) =>
+                      [a, b, c, tag][i](e.target.value.trimStart())
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            <details>
+              <summary>{l("options")}</summary>
+              <div className="q-fields">
+                <label>
+                  {l("duration")}
+                  <select
+                    value={seconds}
+                    onChange={(e) => duration(+e.target.value)}
+                  >
+                    {[0, 60, 900, 3600, 86400].map((s) => (
+                      <option value={s} key={s}>
+                        {s ? s / 60 + " min" : l("manual")}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {l("rate")}
+                  <select
+                    value={cadence}
+                    onChange={(e) => rate(+e.target.value)}
+                  >
+                    {[1, 2, 3, 4, 5].map((x) => (
+                      <option value={x} key={x}>
+                        {x} s
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {l("host")}
+                  <select
+                    value={hostStep}
+                    onChange={(e) => host(+e.target.value)}
+                  >
+                    {[5, 10, 15].map((x) => (
+                      <option value={x} key={x}>
+                        {x} s
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  DNS · 60 s · {l("optional")}
+                  <input
+                    type="url"
+                    value={site}
+                    placeholder="https://"
+                    maxLength={256}
+                    onChange={(e) => {
+                      web(e.target.value);
+                      if (!e.target.value) head(false);
+                    }}
+                  />
+                </label>
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={!site}
+                  checked={https}
+                  onChange={(e) => head(e.target.checked)}
+                />{" "}
+                HTTPS HEAD · 60 s
+              </label>
+            </details>
+          </div>
+          <p>
+            {l("gateway")} ICMP 1 s · {first}, {second}
+            {custom ? ", " + custom : ""} ICMP {cadence} s · {l("host")}{" "}
+            {hostStep} s · {seconds ? seconds / 60 + " min" : l("manual")}
+          </p>
+          {site && (
+            <p>
+              {site} · DNS {https ? "+ HTTPS HEAD" : ""} · 60 s
+            </p>
+          )}
+          <p>
+            {l("rolling")} <b>{budget.toLocaleString(lang)}</b>
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => allow(e.target.checked)}
+            />{" "}
+            {l("consent")}
+          </label>
+          <p>
+            <button className="primary" disabled={!consent || busy}>
+              {l("start")}
+            </button>
+          </p>
+        </form>
+      )}
+      <div className="q-row">
+        <button onClick={history}>{l("history")}</button>
+        {!live?.running && !editing && (
+          <button
+            disabled={!live || busy}
+            onClick={() =>
+              action("monitorStart", {
+                scope: "quality",
+                refs: [],
+                custom: "",
+                site: "",
+                label: "",
+                https: false,
+                hostStep: 5,
+                seconds: 60,
+                cadence: 1,
+                budget: 180,
+                consent: true,
+              })
+            }
+          >
+            {l("rehearsal")}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+type Session = {
+  id: string;
+  start: number;
+  end: number | null;
+  target: string;
+  scope: string;
+  state: string;
+};
+type EventRow = {
+  first: number;
+  last: number;
+  previous: number | null;
+  recovery: number | null;
+};
+type Metrics = {
+  median: number | null;
+  p95: number | null;
+  maximum: number | null;
+  jitter: number | null;
+  valid: number;
+  expected: number;
+  coverage: number | null;
+  noReply: number | null;
+  streak: number;
+  spikes: number;
+  unsuitable: boolean;
+  missing: number;
+  counts: Record<string, number>;
+  normalMean: number | null;
+  spikeMean: number | null;
+  events: EventRow[];
+  gaps: EventRow[];
+  https: number | null;
+  resolved: number;
+};
+type Report = {
+  roles: Record<string, Metrics>;
+  host: Record<string, Record<string, { avg: number }>>;
+  votes: Record<string, number>;
+  sessions: unknown[];
+  incidents: number;
+  duration: number;
+  excluded: number;
+  inactive: number[][];
+  config: {
+    refs: string[];
+    custom: string;
+    label: string;
+    site: string;
+    rehearsal?: boolean;
+  };
+  start: number;
+  end: number;
+  step: number;
+  series: {
+    bucket: number;
+    at: number;
+    peak: Record<string, number>;
+    fail: number;
+  }[];
+};
+export function localInput(t: number) {
+  const d = new Date(Math.floor(t) * 1000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 19);
+}
+function percent(x: number | null) {
+  return x === null ? "—" : +(100 * x).toFixed(2) + "%";
+}
+function Evidence({ lang, view }: { lang: Lang; view: Report }) {
+  const l = translator(lang),
+    cfg = view.config;
+  const target: Record<string, string> = {
+    ref1: cfg.refs[0],
+    ref2: cfg.refs[1],
+    custom: cfg.custom,
+    web: cfg.site,
+  };
+  const peak = Math.max(
+    1,
+    ...view.series.flatMap((p) => Object.values(p.peak)),
+  );
+  const count = Math.max(1, (view.end - view.start) / view.step);
+  return (
+    <>
+      {cfg.rehearsal && <p className="notice">{l("fixture")}</p>}
+      <p>
+        {cfg.label} · {date(view.start, lang)} – {date(view.end, lang)}
+      </p>
+      <p>
+        <b>
+          {l("sessions")} {view.sessions.length} · {l("incident")}{" "}
+          {view.incidents} · ≈ {view.duration} s
+        </b>
+      </p>
+      {view.excluded > 0 && (
+        <p role="alert">
+          {l("edge")} · {view.excluded}
+        </p>
+      )}
+      <div className="q-scroll">
+        <table>
+          <thead>
+            <tr>
+              {[
+                l("name"),
+                l("valid"),
+                l("coverage"),
+                l("median"),
+                "P95",
+                l("max"),
+                l("jitter"),
+                l("missed"),
+                l("streak"),
+                l("spikes"),
+                l("gaps"),
+              ].map((k) => (
+                <th key={k}>{k}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(view.roles).map(([k, r]) => (
+              <tr key={k}>
+                <th>
+                  {l(k)}
+                  <small>{target[k]}</small>
+                </th>
+                <td>
+                  {r.valid} / {r.expected}
+                </td>
+                <td>{percent(r.coverage)}</td>
+                {[r.median, r.p95, r.maximum, r.jitter].map((n, i) => (
+                  <td key={i}>{n ?? "—"}</td>
+                ))}
+                <td>{percent(r.noReply)}</td>
+                <td>{r.streak}</td>
+                <td>{r.spikes}</td>
+                <td>{r.missing}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {Object.entries(view.roles).map(([k, r]) => (
+        <div key={k}>
+          {r.unsuitable && (
+            <p role="alert">
+              {l(k)} · {l("unreliable")}
+            </p>
+          )}
+          {r.maximum !== null && (
+            <>
+              <small>
+                {l(k)} · {l("max")} {r.maximum} ms · {l("normal")}{" "}
+                {r.normalMean ?? "—"} ms · {l("spikes")} {r.spikeMean ?? "—"} ms
+              </small>
+              <svg
+                viewBox="0 0 800 52"
+                role="img"
+                aria-label={l(k) + " · " + l("max") + " ms"}
+              >
+                {view.series.map((p) =>
+                  p.peak[k] != null ? (
+                    <rect
+                      key={p.bucket}
+                      x={(790 * p.bucket) / count}
+                      y={48 - (44 * p.peak[k]) / peak}
+                      width={Math.max(1, 740 / count)}
+                      height={1 + (44 * p.peak[k]) / peak}
+                      fill="var(--accent)"
+                    >
+                      <title>
+                        {date(p.at, lang)} · {p.peak[k]} ms
+                      </title>
+                    </rect>
+                  ) : null,
+                )}
+              </svg>
+            </>
+          )}
+          {k === "web" && (
+            <p>
+              DNS ✓ {r.resolved} · HTTPS ✓ {percent(r.https)}
+            </p>
+          )}
+        </div>
+      ))}
+      <h3>{l("lead")}</h3>
+      {Object.entries(view.votes)
+        .filter(([, v]) => v > 0)
+        .map(([k, n]) => (
+          <div key={k}>
+            {l(k)} · {n}
+          </div>
+        ))}
+      <p className="meta">{l("limits")}</p>
+      <details>
+        <summary>{l("pressure")}</summary>
+        {Object.entries(view.host).map(([group, data]) => (
+          <p key={group}>
+            {l(group)} ·{" "}
+            {Object.entries(data)
+              .map(
+                ([k, x]) =>
+                  k +
+                  " " +
+                  x.avg +
+                  ({
+                    cpu: "%",
+                    available_memory: " B",
+                    read_latency: " ms",
+                    write_latency: " ms",
+                    rx: " B/s",
+                    tx: " B/s",
+                  }[k] ?? ""),
+              )
+              .join(" · ")}
+          </p>
+        ))}
+      </details>
+      <details>
+        <summary>{l("events")}</summary>
+        <p>{l("latest100")}</p>
+        {Object.entries(view.roles).map(([k, r]) => (
+          <div key={k}>
+            <b>{l(k)}</b> ·{" "}
+            {Object.entries(r.counts)
+              .map(([s, n]) => l(s) + " " + n)
+              .join(" · ")}
+            {r.events
+              .slice()
+              .reverse()
+              .map((e, i) => (
+                <p key={i}>
+                  {l("incident")} [{date(e.previous, lang)},{" "}
+                  {date(e.first, lang)}] → [{date(e.last, lang)},{" "}
+                  {date(e.recovery, lang)}]
+                </p>
+              ))}
+            {r.gaps.map((e, i) => (
+              <p key={i}>
+                {l("gaps")} {date(e.first, lang)} – {date(e.last, lang)}
+              </p>
+            ))}
+          </div>
+        ))}
+        {view.inactive.map(([a, b], i) => (
+          <p key={i}>
+            {l("outside")} {date(a, lang)} – {date(b, lang)}
+          </p>
+        ))}
+      </details>
+    </>
+  );
+}
+function Period({
+  lang,
+  session,
+  sessions,
+  second = false,
+}: {
+  lang: Lang;
+  session: Session;
+  sessions: Session[];
+  second?: boolean;
+}) {
+  const l = translator(lang);
+  const [query, choose] = useState(() => {
+    const end = session.end ?? Date.now() / 1000;
+    return {
+      key: session.id,
+      start: Math.max(session.start, end - 900),
+      end,
+      begin: second ? 19 : 0,
+      finish: second ? 20 : 24,
+      day: "all",
+      single: true,
+    };
+  });
+  const [result, set] = useState<Report>(),
+    [status, show] = useState("loading"),
+    [saving, save] = useState(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    set(undefined);
+    show("loading");
+    const params = new URLSearchParams(
+      Object.entries(query).map(([k, v]) => [k, String(v)]),
+    );
+    request<Report>("quality?" + params, ctrl.signal)
+      .then((value) => {
+        if (!ctrl.signal.aborted) {
+          set(value);
+          show("");
+        }
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) show("error");
+      });
+    return () => ctrl.abort();
+  }, [query]);
+  async function download(name: string) {
+    save(true);
+    try {
+      const res = await native(name, lang, JSON.stringify(query));
+      show(res.cancelled ? "" : "saved");
+    } catch {
+      show("error");
+    } finally {
+      save(false);
+    }
+  }
+  return (
+    <section className="panel q-panel">
+      <h2>{second ? l("window") : l("name")}</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          const stamp = (k: string) =>
+            new Date(String(data.get(k))).getTime() / 1000;
+          choose({
+            key: String(data.get("key")),
+            start: stamp("from"),
+            end: stamp("to"),
+            day: String(data.get("day")),
+            begin: +String(data.get("begin")),
+            finish: +String(data.get("finish")),
+            single: !data.has("combine"),
+          });
+        }}
+      >
+        <div className="q-fields">
+          <label>
+            {l("sessions")}
+            <select name="key" defaultValue={session.id}>
+              {sessions
+                .filter((x) => x.scope === "quality")
+                .map((x) => (
+                  <option value={x.id} key={x.id}>
+                    {x.target} · {date(x.start, lang)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {(["from", "to"] as const).map((k) => (
+            <label key={k}>
+              {l(k)}
+              <input
+                required
+                name={k}
+                step="1"
+                type="datetime-local"
+                defaultValue={localInput(
+                  k === "from" ? query.start : query.end,
+                )}
+              />
+            </label>
+          ))}
+          <label>
+            {l("day")}
+            <select name="day">
+              {["all", "weekday", "weekend"].map((x) => (
+                <option value={x} key={x}>
+                  {l(x)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {l("hours")}
+            <span className="q-row">
+              <input
+                type="number"
+                name="begin"
+                min="0"
+                max="23"
+                defaultValue={second ? 19 : 0}
+                required
+              />{" "}
+              –{" "}
+              <input
+                type="number"
+                name="finish"
+                min="0"
+                max="24"
+                defaultValue={second ? 20 : 24}
+                required
+              />
+            </span>
+          </label>
+        </div>
+        <div className="q-row">
+          <label>
+            <input type="checkbox" name="combine" defaultChecked={false} />{" "}
+            {l("same")}
+          </label>
+          <button disabled={status === "loading"}>{l("apply")}</button>
+        </div>
+      </form>
+      {status && <p role="status">{l(status)}</p>}
+      {result && (
+        <>
+          <Evidence lang={lang} view={result} />
+          <p>{l("note")}</p>
+          <div className="q-row">
+            <button disabled={saving} onClick={() => download("qualityCsv")}>
+              CSV
+            </button>
+            <button disabled={saving} onClick={() => download("qualityReport")}>
+              {l("report")}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+export function QualityHistory(props: {
+  lang: Lang;
+  session: Session;
+  sessions: Session[];
+}) {
+  const [compare, toggle] = useState(false);
+  return (
+    <>
+      <Period {...props} />
+      <label>
+        <input
+          type="checkbox"
+          checked={compare}
+          onChange={(e) => toggle(e.target.checked)}
+        />{" "}
+        {translator(props.lang)("compare")}
+      </label>
+      {compare && <Period {...props} second />}
+    </>
+  );
+}

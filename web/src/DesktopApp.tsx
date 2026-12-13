@@ -20,6 +20,7 @@ import {
 import { languages, tr, type Lang } from "./i18n";
 import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
+import { QualityHome } from "./Quality";
 import { Monitoring } from "./Monitoring";
 import { McpConfig } from "./McpConfig";
 import { NetworkAdvice } from "./NetworkAdvice";
@@ -375,6 +376,7 @@ export function DesktopApp() {
         )}
         {page === "overview" && (
           <>
+            <QualityHome lang={lang} history={()=>go("monitoring")}/>
             <section className="observation panel">
               <div className="section-title">
                 <h2>{t("lastTitle")}</h2>

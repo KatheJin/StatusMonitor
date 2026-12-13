@@ -182,7 +182,7 @@ internal sealed partial class DesktopWindow
                             result=await Pipe(new {action=parts[3],value=parts[4],language=lang,file=picker.FileName});
                     }
                     break;
-                case "monitorStart": case "monitorStop": case "monitorClear":
+                case "qualityTiming": case "monitorStart": case "monitorStop": case "monitorClear":
                 case "listNodes": case "saveNode": case "deleteNode": case "testNode": case "compareWebsite":
                     result=await Pipe(new {action=parts[3],value=parts[4]}); break;
                 case "share":

@@ -7,6 +7,8 @@ import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import fs from "node:fs/promises";
 import net from "node:net";
+import { inflateSync } from "node:zlib";
+import { availableParallelism } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -25,7 +27,7 @@ const shell = script => {
 };
 const inventory = pid => processTree(pid, JSON.parse(shell(
   "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name," +
-  "@{n='Born';e={if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks.ToString()}}},WorkingSetSize,UserModeTime,KernelModeTime)"
+  "@{n='Born';e={if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks.ToString()}}},WorkingSetSize,UserModeTime,KernelModeTime,ReadTransferCount,WriteTransferCount)"
 )));
 const bytes = rows => rows.reduce((sum,r)=>sum+Number(r.WorkingSetSize),0);
 const clock = () => performance.now();
@@ -98,6 +100,75 @@ async function openBrowserReport() {
   await expect(page.getByRole("heading",{name:"Overview",exact:true})).toBeVisible();
   return origin;
 }
+async function diskBytes(dir) {
+  let total=0;
+  for (const file of await fs.readdir(dir,{withFileTypes:true})) {
+    const target=path.join(dir,file.name);
+    try {
+      if(file.isDirectory()) total+=await diskBytes(target);
+      else if(file.isFile()) total+=(await fs.stat(target)).size;
+    } catch(e) { if(!["ENOENT","EBUSY","EPERM"].includes(e.code)) throw e; }
+  }
+  return total;
+}
+
+async function measureTree(){
+  const dbPath=path.join(base,"Monitoring","series.db");
+  const diskBefore=await diskBytes(base),fileBefore=(await fs.stat(dbPath)).size;
+  nativeAction("invoke","Run offline rehearsal");
+  nativeAction("wait","Stop monitoring");
+  const snapshots=[];
+  for(let i=0;i<=6;i++){
+    if(i) await delay(4000);
+    const rows=inventory(child.pid);
+    snapshots.push({rows,at:clock()});
+  }
+  nativeAction("invoke","Stop monitoring");
+  nativeAction("wait","Run offline rehearsal");
+  const key=r=>r.ProcessId+"/"+r.Born;
+  let cpu=0,writes=0,reads=0;
+  for(let i=1;i<snapshots.length;i++){
+    const prev=new Map(snapshots[i-1].rows.map(r=>[key(r),r]));
+    for(const r of snapshots[i].rows){
+      const old=prev.get(key(r));
+      if(!old)continue;
+      cpu+=(Number(r.UserModeTime)-Number(old.UserModeTime)+Number(r.KernelModeTime)-Number(old.KernelModeTime))/1e7;
+      writes+=Number(r.WriteTransferCount)-Number(old.WriteTransferCount);
+      reads+=Number(r.ReadTransferCount)-Number(old.ReadTransferCount);
+    }
+  }
+  const seconds=(snapshots.at(-1).at-snapshots[0].at)/1000;
+  const db=new DatabaseSync(dbPath,{readOnly:true});
+  try{
+    const run=db.prepare("SELECT * FROM sessions WHERE scope='quality' ORDER BY rowid DESC LIMIT 1").get();
+    assert.equal(run.state,"stopped");
+    const rows=db.prepare("SELECT data FROM q_raw WHERE id=?").all(run.id).flatMap(r=>JSON.parse(inflateSync(r.data)));
+    const refresh=db.prepare("SELECT ms,bytes FROM q_refresh WHERE id=?").all(run.id);
+    const sort=a=>a.sort((x,y)=>x-y);
+    const p95=a=>sort(a)[Math.ceil(a.length*.95)-1];
+    const echo=rows.filter(r=>r.role!=="host");
+    const replies=echo.filter(r=>r.status==="reply").length;
+    const skew=echo.map(r=>Math.abs(r.at-run.start-r.slot)*1000);
+    const names=new Set(snapshots.flatMap(s=>s.rows.map(r=>r.Name.toLowerCase())));
+    const result={
+      seconds,logical_processors:availableParallelism(),cpu_seconds:cpu,cpu_percent:100*cpu/seconds/availableParallelism(),
+      processes:snapshots.map(s=>s.rows.length),working_set:snapshots.map(s=>bytes(s.rows)),
+      webview:names.has("msedgewebview2.exe"),engine:names.has("python.exe"),
+      disk_growth:(await diskBytes(base))-diskBefore,db_growth:(await fs.stat(dbPath)).size-fileBefore,
+      tree_io_write:writes,tree_io_read:reads,refreshes:refresh.length,
+      refresh_p95_ms:p95(refresh.map(r=>r.ms)),live_http_transfer_bytes:refresh.reduce((s,r)=>s+r.bytes,0),
+      echo_sent:run.spent,echo_replies:replies,icmp_payload_bytes:(run.spent+replies)*32,
+      duration:run.end-run.start,echo_observed:echo.length,due:Math.ceil(run.end-run.start)*3,
+      start_error_p95_ms:p95(skew),host_samples:rows.length-echo.length
+    };
+    console.log("QUALITY_TREE "+JSON.stringify(result));
+    measures.quality=result;
+    assert.ok(result.webview && result.engine && result.host_samples>=3);
+    assert.ok(refresh.length>=3 && replies>=30 && run.spent<=180);
+    for(const k of ["ref1","ref2","gateway"])assert.ok(echo.filter(r=>r.role===k).length>=15);
+  } finally {db.close();}
+}
+
 async function close(abrupt = false) {
   const tracked = inventory(child.pid);
   const done=once(child,"exit");
@@ -223,6 +294,12 @@ try {
     assert.ok(state.spent>=4 && state.spent<=state.budget);
     assert.ok(series.prepare("SELECT count(*) AS n FROM points WHERE json_extract(data,'$.network.status')=200").get().n>=2);
   } finally { series.close(); }
+  launch();
+  nativeAction("wait","Run offline rehearsal");
+  await measureTree();
+  nativeAction("invoke","History and evidence");
+  nativeAction("wait","Report with charts");
+  await close();
   // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
   const fixtureId = "00000000000000000000000000000052";
   const at = "2026-01-01T00:00:00+00:00";

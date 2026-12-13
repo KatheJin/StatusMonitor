@@ -32,6 +32,8 @@ def unpack(data):
 def schema(db):
     db.execute("CREATE TABLE IF NOT EXISTS q_profile(id TEXT PRIMARY KEY REFERENCES sessions(id) "
                "ON DELETE CASCADE, cohort TEXT, config TEXT, latest REAL, seeds BLOB, evidence_until INTEGER)")
+    db.execute("CREATE TABLE IF NOT EXISTS q_refresh(id TEXT REFERENCES sessions(id) ON DELETE CASCADE,"
+               "ms INTEGER, bytes INTEGER)")
     for name in ("q_minute","q_raw"):
         db.execute(f"CREATE TABLE IF NOT EXISTS {name}(id TEXT REFERENCES sessions(id) ON DELETE CASCADE,"
                    "slot INTEGER, at REAL, incident INTEGER, data BLOB, PRIMARY KEY(id,slot))")
