@@ -36,6 +36,12 @@ For the **exact candidate**, select the matching main push in [Windows CI](https
 - Build inputs are restricted to selected modules, scripts, curated knowledge, the desktop frontend and pinned runtimes. Verification checks file identities and rejects unexpected files, duplicate names, database signatures, common key formats, user paths, application contact addresses and private or experimental file types. It also examines the embedded standard library and native license archives. Installed files are compared with the portable hashes and the maintenance executable is screened separately. These checks detect specific patterns. They cannot prove that arbitrary binary content is free of sensitive information.
 - Project code uses [MIT](../LICENSE). Keep [upstream notices](../THIRD-PARTY-NOTICES.md), the Microsoft Windows binary terms and the standalone notice ZIP together with the programs. The source-lock inventory includes optional components. The [OONI research corpus](../demo/public_network/data/NOTICE.md), production stores, trial fixtures and internal study data are excluded.
 
+## Review of the blocked archive
+
+The first distribution scan [stopped before installation](https://github.com/KatheJin/StatusMonitor/actions/runs/49110498515/job/151071145833). An [independent pass over those exact inputs](https://github.com/KatheJin/StatusMonitor/actions/runs/49111663971/job/151072615561) classified six upstream files. The HTTPX and HTTPX2 URL helpers contain the same documentation example. Pydantic's network types have four example URL prefixes. Cryptography, pydantic-core and rpds contain the same GitHub-hosted runner build prefix. These matches were checked by digest against the example sources and the generic runner prefix. No profile or credential text is reproduced here.
+
+The [verifier](../desktop/installer/verify.py) binds each of those files to its exact path and full SHA-256 in addition to wheel archive pins. Any change requires review. No exception applies to another path, nested file or future version with different contents. Synthetic tests cover all three boundaries. The inspection task is absent from the shipping workflow.
+
 ## Candidate verification
 
 Use the workflow results for the actual revision as the evidence record. Never promote an earlier PR build or a later rebuild under the same checksum.

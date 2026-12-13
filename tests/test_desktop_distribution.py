@@ -37,3 +37,22 @@ def test_nested_archive_is_inspected():
         inspect_payload("notices/native-components.zip", data.getvalue())
     inspect_payload("notices/LICENSE", b"Copyright <author@example.invalid>")
     inspect_payload("runtime/site/certifi/cacert.pem", b"-----BEGIN CERTIFICATE-----")
+
+
+def test_reviewed_wheel_findings_bind_both_path_and_full_digest(monkeypatch):
+    from hashlib import sha256
+    from desktop.installer.verify import REVIEWED_WHEEL_FILES
+
+    example = b"https://demo:placeholder@example.invalid/"
+    name = "runtime/site/httpx/_urls.py"
+    assert len(REVIEWED_WHEEL_FILES) == 6
+    with pytest.raises(ValueError, match="changed third-party"):
+        inspect_payload(name, example)
+    monkeypatch.setitem(REVIEWED_WHEEL_FILES, name, sha256(example).hexdigest())
+    inspect_payload(name, example)
+    with pytest.raises(ValueError, match="changed third-party"):
+        inspect_payload(name, example + b" ")
+    with pytest.raises(ValueError, match="Possible secret"):
+        inspect_payload("runtime/site/httpx/other.py", example)
+    with pytest.raises(ValueError, match="Possible secret"):
+        inspect_payload(name, example, depth=1)

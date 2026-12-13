@@ -7,49 +7,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  review-locked-input:
-    if: github.event_name == 'pull_request' && github.head_ref == 'release/022b-beta1'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: desktop-transaction-inputs
-          run-id: 49110498515
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/inspection
-      - name: Classify release guard hits without displaying matched content
-        run: |
-          python - <<'PY'
-          import hashlib, os, re
-          from pathlib import Path
-          from desktop.installer import verify as v
-          root = Path(os.environ['RUNNER_TEMP']) / "inspection/distribution"
-          observed = v.inspect_payload
-          def review(path, data, depth=0):
-              try:
-                  observed(path, data, depth)
-              except ValueError as exc:
-                  if not str(exc).startswith("Possible secret"):
-                      raise
-                  matches = set(m[0] for body in (data, data.replace(b"\0",b"")) for m in v.PRIVATE.finditer(body))
-                  kinds = set("ci-build" if b"runneradmin" in m.lower() else "url" if b"://" in m
-                              else "profile" if b"users" in m.lower() else "unclassified" for m in matches)
-                  module = path.split("/")[2] if path.startswith("runtime/site/") else "other"
-                  if module not in ("cryptography","pydantic","httpx","httpcore","httpx2","httpcore2","pydantic_core","rpds","jwt","mcp","anyio","fastapi","uvicorn","starlette","pydantic_settings"):
-                      module = "other"
-                  print("REVIEW",module,Path(path).suffix[:5], hashlib.sha256(path.encode()).hexdigest()[:16],
-                        hashlib.sha256(data).hexdigest(),len(matches),sorted(kinds),sorted(hashlib.sha256(m).hexdigest()[:16] for m in matches)[:12])
-          v.inspect_payload = review
-          from zipfile import ZipFile
-          with ZipFile(root / v.PORTABLE) as archive:
-              for name in archive.namelist():
-                  review(name.removeprefix("StatusMonitor/"), archive.read(name))
-              v.verify_notices(root, archive)
-          review(v.SETUP,(root / v.SETUP).read_bytes())
-          PY
   windows-x64-build:
     runs-on: windows-2025
     timeout-minutes: 36

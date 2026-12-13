@@ -27,6 +27,25 @@ EXCLUDED = {".db", ".db3", ".sqlite", ".sqlite3", ".dpapi", ".smbackup", ".bak",
 EXCLUDED_DIRS = {".git", ".aws", "credentials", "experiments", "research", "demo", "backups", "receipts"}
 
 
+# See the archive review in docs/beta-checklist.md. Three Rust extensions embed the
+# hosted builder's profile prefix. Three Python modules have example URLs in docs.
+# Bind each finding to the exact member and bytes from a hash-locked upstream wheel.
+REVIEWED_WHEEL_FILES = {
+    "runtime/site/cryptography/hazmat/bindings/_rust.pyd":
+        "2ae1a27cbab160132751b03aea62b83a397ba1c050e17e786204c1061dc3468b",
+    "runtime/site/httpx/_urls.py":
+        "757f7d551d4348e1e9828f40abb3f360ee0529dc6a2a3c32369f20adff1d1cdd",
+    "runtime/site/httpx2/_urls.py":
+        "7ffaa9f3df526162d11e35f551358b32053e0de4df8080b95e7aba48eaa98540",
+    "runtime/site/pydantic/networks.py":
+        "80207dea0b741bbb625438559c97e92abd4044be6a907f923d992e364986d8ee",
+    "runtime/site/pydantic_core/_pydantic_core.cp314-win_amd64.pyd":
+        "4aed666af55612c3836f1d8ccb632fd6c2e70bee29a59eb191e2c02561eda1bc",
+    "runtime/site/rpds/rpds.cp314-win_amd64.pyd":
+        "3b81cb670522b77a53ce3c4258b438605ffbbf65720cf74926f2a5f5356c8a45",
+}
+
+
 def sensitive(data):
     # Avoid a full regex pass over binaries that contain none of the possible markers.
     markers = (b"sk-", b"AKIA", b"ASIA", b"ghp_", b"gho_", b"ghu_", b"ghs_", b"ghr_", b"github_pat_",
@@ -43,7 +62,11 @@ def inspect_payload(path, data, depth=0):
     if (path.startswith("application/") and path.endswith((".py", ".js", ".json", ".html", ".ps1"))
             and re.search(rb"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", data)):
         raise ValueError("Review contact information in application payload")
-    if sensitive(data) or (b"\x00" in data and sensitive(data.replace(b"\x00", b""))):
+    expected = REVIEWED_WHEEL_FILES.get(path) if depth == 0 else None
+    if expected is not None:
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError("Recheck changed third-party example or build path")
+    elif sensitive(data) or (b"\x00" in data and sensitive(data.replace(b"\x00", b""))):
         raise ValueError("Possible secret or user profile in distribution " + hashlib.sha256(data).hexdigest()[:12])
     if path.lower().endswith(".zip") or data.startswith(b"PK\x03\x04"):
         if depth >= 1:
