@@ -125,6 +125,8 @@ def path_identity(scope, address=None):
     from desktop.counters import physical
     from reporting.windows_network import destination
     route = network.route()
+    if route.get("quality") == "missing":
+        raise End("offline")
     index = route.get("interface_index")
     identity = physical(identity=True).get(index)
     if not index or not identity:
@@ -157,6 +159,8 @@ def echo(address):
         code = win.dword.from_buffer(buf, 4).value if count else c.get_last_error()
         if count and not code and win.dword.from_buffer(buf).value == ip:
             return dict(echo="reply", rtt=win.dword.from_buffer(buf, 8).value)
+        if code == 5:
+            return {"echo": "unknown", "echo_reason": "permission"}
         return {"echo": "timeout" if code == 11010 else "unreachable" if code in range(11002, 11006) else "unknown"}
     finally:
         win.close_echo(handle)
