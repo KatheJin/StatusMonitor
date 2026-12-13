@@ -12,7 +12,7 @@ import socket
 import sqlite3
 import sys
 from desktop.activity import active
-from desktop import comparison
+from desktop import comparison, monitor
 from dashboard.network_runs import Busy
 import subprocess
 import threading
@@ -167,6 +167,15 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action == "monitorStart":
+        return runs.monitor.start(json.loads(command["value"]))
+    if action == "monitorStop":
+        runs.monitor.stop.set()
+        return {"stopping": True}
+    if action == "monitorPower":
+        return runs.monitor.power(command["value"])
+    if action == "monitorClear" and command["value"] == "delete-series":
+        return runs.monitor.clear()
     if action in {"listNodes","saveNode","deleteNode","testNode","compareWebsite"}:
         data = json.loads(command.get("value") or "null")
         if action == "listNodes":
@@ -240,6 +249,11 @@ async def serve(channel, *, mock=False):
             ai = product(mock)
         except (OSError, sqlite3.Error, ValueError, subprocess.SubprocessError):
             ai = None
+        try:
+            store = private_root(root() / "Monitoring", allowed_files=monitor.FILES)
+            runs.monitor = monitor.Monitor(store / "series.db")
+        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
+            runs.monitor = None
         app = application(runs, port, token, references, ai)
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None, log_level="error",
                                                loop="asyncio", http="h11", ws="none", lifespan="on",
@@ -262,6 +276,8 @@ async def serve(channel, *, mock=False):
                         answer = {"error":"unavailable"}
                     print(json.dumps(answer, ensure_ascii=True), flush=True)
             finally:
+                if runs.monitor:
+                    runs.monitor.close()
                 server.should_exit = True
         threading.Thread(target=closed, daemon=True).start()
         await task

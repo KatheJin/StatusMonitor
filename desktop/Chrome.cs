@@ -109,6 +109,7 @@ internal sealed partial class DesktopWindow
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x218) RecordPower(m.WParam.ToInt32());
         if (clientCaption && m.Msg == NcCalc && m.WParam != IntPtr.Zero) {
             int top = Marshal.ReadInt32(m.LParam, 4);
             base.WndProc(ref m);

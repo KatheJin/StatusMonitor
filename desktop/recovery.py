@@ -113,6 +113,11 @@ def check(base, deleting=False):
         history = private_root(base / "History", allowed_files=FILES) / "network.db"
         with closing(database(history)) as db:
             identity(db, APP_ID, 1)
+    if (base / "Monitoring").exists():
+        from desktop.monitor import APP, FILES as SERIES_FILES
+        series = private_root(base / "Monitoring", allowed_files=SERIES_FILES) / "series.db"
+        with closing(database(series)) as db:
+            identity(db, APP, 1)
     return ledgers(base, deleting)
 
 

@@ -134,6 +134,16 @@ internal sealed partial class DesktopWindow
         return codec.DeserializeObject(line);
     }
 
+    async void RecordPower(int change)
+    {
+        if(engine==null || origin==null || closing || (change!=4 && change!=18)) return;
+        await commands.WaitAsync();
+        try {
+            if(!closing) await Pipe(new {action="monitorPower",value=change==4?"suspend":"resume"});
+        } catch(Exception) { /* The sampler also detects missed intervals independently. */ }
+        finally {commands.Release();}
+    }
+
     async Task NativeRequest(string raw, string root, CoreWebView2 core)
     {
         var parts=raw.Split(new[]{'|'},5);
@@ -162,6 +172,7 @@ internal sealed partial class DesktopWindow
                             result=await Pipe(new {action="export",id=parts[4],file=dialog.FileName});
                     }
                     break;
+                case "monitorStart": case "monitorStop": case "monitorClear":
                 case "listNodes": case "saveNode": case "deleteNode": case "testNode": case "compareWebsite":
                     result=await Pipe(new {action=parts[3],value=parts[4]}); break;
                 case "share":

@@ -105,6 +105,7 @@ internal sealed partial class DesktopWindow : Form
         var root = Path.Combine(local, "StatusMonitor Desktop Alpha");
         var user = WindowsIdentity.GetCurrent().User;
         EnsurePrivateDirectory(root, user);
+        SetupStore(root, "Monitoring", user, "series.db");
         SetupStore(root, "History", user, "network.db", "network.writer.lock");
         CheckLocalDirectory(Path.Combine(root, "WebView"));
         return root;

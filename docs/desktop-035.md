@@ -1,0 +1,21 @@
+# Desktop 0.3.5 RC · Task 022A-5
+
+Base 66dc273, PR #60. The operator confirmed 0.3.4 upgrade, saved history, public check, retrieval, actual provider response and safe fallback. The operator also confirmed real Codex access to two authorized reports, comparison and live revocation after removing leading whitespace from an argument. No MCP or launch contract changes. No permission for public distribution.
+
+## Component map
+
+| Existing capability | Desktop decision |
+| --- | --- |
+| reporting.host_monitor streams PowerShell batches, host_history persists signals with retention | Keep counter reset and timing semantics from reporting.host. Use GetSystemTimes, GlobalMemoryStatusEx, English PDH counters and GetIfTable2 directly inside the window job. No exporter, system log access, process enumeration or service. |
+| HTTP Worker and Shadow Worker | Their scheduled PostgreSQL records, source and revision filtering and http-checks-v1 success latency, short-window delta and failure/5xx/timeout fractions do not match this cadence, HEAD targets or host counters. Do not run the model or write training data. |
+| Dashboard timeline and reporting.correlation | Reuse the separation of observation and event, adjacent windows and missing intervals. No connection to either development Dashboard. |
+| active_network, network_path and network_assessment | Reuse Winsock lookup, public address checks, pinned direct curl HEAD with no redirects, stage timings, median/MAD limits and pressure thresholds. A single echo is separately budgeted. |
+| Existing network runs, RAG, sender, installer | Keep the original database, grants, key and single-use journal separate. No automatic sharing or dispatch. |
+
+## A · Acquisition checkpoint
+
+Monitoring is off on each launch. One manually started series runs on a daemon thread in the existing desktop engine. Closing stdin cancels it and the native job terminates remaining child processes. On the next launch an unfinished row becomes interrupted. No replay. The desktop private Monitoring/series.db uses a distinct application ID, foreign keys, secure deletion, seven-day expiry on open and writes, 75,000 rows, 512 sessions and a 96 MiB database ceiling. Allow extra space for temporary rollback journals. Explicit clear while stopped removes only series and compacts this database. The existing logical backup covers one-shot history, language and inert accounting, not monitoring, keys or grants. Keep private data on uninstall to preserve monitoring.
+
+Each public round authorizes one system A lookup, one echo and at most one HEAD on the same approved site. Resolver caches and transport packets are not individual application requests. Budget reservations precede each attempt. Duration limits dispatch, outstanding bounded work can finish later. The active default route must be physical and match the destination. Ambiguous routes, explicit proxy/PAC, unsafe addresses, route changes and suspend events withhold further active work. Auto-discovery is not executed. This direct path cannot establish which path a browser or split tunnel used. Gateway scope uses a private IPv4 next hop only. Local simulation uses numeric loopback. Gaps do not create failures. Missing counters stay null, including latency without disk operations.
+
+Local disposable tests passed 12 cases. Windows sandbox, 60.06 s loopback, six samples, six HTTP 200, no confirmed Echo replies, no external requests, 12 reserved operations. Python process CPU 0.219 s (0.36% of one core), peak working set 37,314,560 bytes, file grew 8,192 bytes to 36,864 bytes. CPU and interface rates 5/6, memory 6/6. PDH counters unavailable in this sandbox. This measures the sampler process with the fixture, excluding WebView and child curl CPU. No long-duration claim.

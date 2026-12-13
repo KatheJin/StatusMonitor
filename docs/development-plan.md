@@ -2,6 +2,8 @@
 
 ## Desktop distribution milestone
 
+Task 022A-5 builds 0.3.5 from PR #60 (66dc273). Checkpoints in [the desktop monitoring notes](desktop-035.md) cover A, bounded collection, B, timelines and checkups, C, grounded reports, and D, isolated Windows qualification. No live deployment or release is implied.
+
 Task 022A-4 prepares the Windows 0.3.4 RC from PR #58. The [desktop runbook](windows-desktop.md) and [report contract](network-product-ai.md) cover one-request grounded text, visible local sources and read-only MCP compatibility. Keep the paid operator test and the actual Codex client check separate from mock and SDK evidence. The next milestone is Task 022B, subject to explicit release approval.
 
 Task 022A-3 qualified the [Windows 0.3.3 RC](desktop-033.md) from the 0.3.2 baseline in PR #57. Public distribution and Task 022B await the final operator trial and explicit approval. The owner selected MIT for project-owned work and unsigned distribution as a pre-release. The [release audit and publication checklist](release-candidate.md) identifies the artifacts, evidence classes, outstanding user trials and publication decision.
