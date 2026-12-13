@@ -169,3 +169,68 @@ def test_missing_echo_is_not_loss():
     assert v["attempts"] == 0 and v["unanswered"] is None
     assert v["verdict"] == "limited" and v["ok"] == 6
     assert not v["issues"]
+
+
+def test_empty_windows_can_always_start_and_stop(tmp_path):
+    from desktop.timeline import series
+    from threading import Event
+    ready = Event()
+    class Blocked(Fake):
+        def sample(self, cadence, reset):
+            assert ready.wait(4)
+            return super().sample(cadence, reset)
+    mon = m.Monitor(tmp_path / "series.db", Blocked)
+    assert series(mon)["sessions"] == []
+    mon.start(HOST)
+    try:
+        initial = series(mon)
+        assert initial["running"] and initial["view"]["samples"] == 0
+        assert initial["view"]["verdict"] == "noData" and initial["view"]["cards"] == {}
+    finally:
+        ready.set()
+        mon.stop.set()
+        mon.thread.join(4)
+    mon.clear()
+    assert not series(mon)["running"] and series(mon)["sessions"] == []
+
+
+def test_series_api_window_only(tmp_path, monkeypatch):
+    (tmp_path / "ui").mkdir()
+    monkeypatch.setattr("desktop.engine.ROOT", tmp_path)
+    from fastapi.testclient import TestClient
+    from desktop.engine import DesktopRuns, application, BASE
+    runs = DesktopRuns(tmp_path / "network.db")
+    runs.monitor = m.Monitor(tmp_path / "series.db", Fake)
+    base = "http://127.0.0.1:18770"
+    app = application(runs, 18770, "a"*64, {})
+    with TestClient(app, base_url=base, client=("127.0.0.1", 4444)) as c:
+        route = BASE + "/network-series"
+        headers = {"X-Dashboard-Client":"dashboard-v1"}
+        assert c.get(route, headers=headers).status_code == 403
+        headers["X-Status-Window"] = "a"*64
+        assert c.get(route, headers=headers).json()["sessions"] == []
+        assert c.post(route, headers=headers).status_code == 405
+        assert c.get(route + "?target=test", headers=headers).status_code == 400
+        assert c.get(route, headers=headers | {"Origin":"http://example.invalid"}).status_code == 403
+    runs.monitor.close()
+    runs.pool.shutdown()
+
+
+def test_power_stops_public_before_next_dispatch(tmp_path, monkeypatch):
+    from threading import Event
+    dispatch, resume = Event(), Event()
+    def lookup(_):
+        dispatch.set()
+        assert resume.wait(3)
+        return dict(outcome="resolved", address="1.1.1.1", elapsed_ms=8)
+    monkeypatch.setattr(m, "path_identity", lambda *a: (1,"gateway"))
+    monkeypatch.setattr(m.network, "resolve_a", lookup)
+    monkeypatch.setattr(m, "echo", lambda *_: pytest.fail("dispatched after suspend"))
+    mon = m.Monitor(tmp_path / "series.db", Fake)
+    mon.start(PUBLIC)
+    assert dispatch.wait(3)
+    mon.power("suspend")
+    mon.power("resume")
+    resume.set()
+    mon.thread.join(5)
+    assert rows(mon.path, "SELECT state,spent FROM sessions") == [("power",1)]

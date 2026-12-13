@@ -38,7 +38,7 @@ get_table = net.bind("GetIfTable2", D, c.POINTER(P))
 free_table = net.bind("FreeMibTable", None, P)
 
 
-def physical():
+def physical(*, identity=False):
     ptr = P()
     if get_table(c.byref(ptr)):
         raise OSError("interface_table")
@@ -47,6 +47,10 @@ def physical():
         if header.count > 4096 or c.sizeof(Row) != 1352:
             raise ValueError("interface_format")
         rows = (Row * header.count).from_address(ptr.value + Table.first.offset)
+        if identity:
+            # Only the monitoring route guard uses this identity. Never persist the raw GUID.
+            return {r.index: (r.luid, bytes(r.network)) for r in rows
+                    if r.oper == 1 and r.flags & 1 and r.kind in (6, 71) and not r.flags & 18}
         return {r.index: dict(rx=r.rx, tx=r.tx, rx_errors=r.rx_errors, tx_errors=r.tx_errors,
                               up=r.oper == 1, rx_link=speed(r.rx_link), tx_link=speed(r.tx_link))
                 for r in rows if r.flags & 1 and r.kind in (6, 71) and not r.flags & 18}

@@ -58,6 +58,10 @@ def connect(path):
 def prune(db, now):
     db.execute("DELETE FROM points WHERE at < ?", (now - AGE,))
     db.execute("DELETE FROM points WHERE seq <= (SELECT MAX(seq)-? FROM points)", (ROWS,))
+    # Reclaim space before the hard cap even on hosts with many adapters.
+    occupied = db.execute("PRAGMA page_count").fetchone()[0] - db.execute("PRAGMA freelist_count").fetchone()[0]
+    if occupied * db.execute("PRAGMA page_size").fetchone()[0] > CAP - 1024**2:
+        db.execute("DELETE FROM points WHERE seq IN (SELECT seq FROM points ORDER BY seq LIMIT 256)")
     db.execute("DELETE FROM sessions WHERE state!='running' AND (start < ? OR rowid <= "
                "(SELECT MAX(rowid)-512 FROM sessions))", (now - AGE,))
 
@@ -98,7 +102,8 @@ def path_identity(scope, address=None):
     from reporting.windows_network import destination
     route = network.route()
     index = route.get("interface_index")
-    if not index or not physical().get(index, {}).get("up"):
+    identity = physical(identity=True).get(index)
+    if not index or not identity:
         raise End("route")
     if scope == "public":
         flags = proxy_settings()
@@ -110,7 +115,7 @@ def path_identity(scope, address=None):
         raise End("route")
     if destination(address or gateway)["index"] != index:
         raise End("route")
-    return index, gateway
+    return index, gateway, identity
 
 
 def echo(address):
@@ -119,7 +124,7 @@ def echo(address):
     import ctypes as c
     handle = win.open_echo()
     if handle in (None, c.c_void_p(-1).value):
-        return {"echo": "unknown"}
+        return {"echo": "unknown", "echo_reason": "permission" if c.get_last_error() == 5 else "unavailable"}
     try:
         payload = c.create_string_buffer(32)
         buf = c.create_string_buffer(256)
@@ -261,8 +266,11 @@ class Monitor:
 
         def spend(address=None):
             nonlocal count
-            if route and path_identity(scope, address) != route:
-                raise End("route")
+            try:
+                if route and path_identity(scope, address) != route:
+                    raise End("route")
+            except (OSError, ValueError):
+                raise End("route") from None
             if self.stop.is_set():
                 raise End("stopped")
             if self.reset.is_set():
@@ -273,6 +281,11 @@ class Monitor:
             count += 1
             with db:
                 db.execute("UPDATE sessions SET spent=? WHERE id=?", (count, self.key))
+            # A pending write may have waited for a reader. Re-check authority after it commits.
+            if self.stop.is_set() or self.reset.is_set():
+                raise End("stopped" if self.stop.is_set() else "power")
+            if time() >= limit or monotonic() >= deadline:
+                raise End("limit")
 
         slot, previous = 0, None
         while slot * cadence < duration:

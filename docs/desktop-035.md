@@ -41,3 +41,7 @@ Local targeted tests passed 44 cases including synthetic multilingual compositio
 The hosted workflow measures a separate loopback process and captures desktop-monitoring.png on the extracted portable app and desktop-installed-monitoring.png after installation. It checks abrupt shutdown, process identity, stopped or interrupted state and no restart, a separate manual stop, original installer upgrade when available (verify the SHA and record the actual input), rollback, retained data and explicit removal. Read the exact PR and main workflow results before declaring acceptance. No change to the operative monitoring stack or the MCP tool list.
 
 Operator qualification remains open for physical Windows 11 performance counters, suspend/resume, route changes, a separately approved public budget and real BYOK v3 output. Test recovery with retained data before considering publication.
+
+### D review · Empty and interrupted windows
+
+The first PR review found an empty-session return path that could leave Start disabled. The API now returns state before the first reading and after clear. The empty interval has an empty source catalog. Tests also exercise window-only HTTP access, cross-origin rejection and suspension during a simulated DNS operation. Network identity now includes the adapter and Windows network identity, discarded except for the comparison digest. Recheck cancellation and deadlines after recording each reservation. Missing permissions are distinct from a missing reply. Capacity pruning starts before the page ceiling.

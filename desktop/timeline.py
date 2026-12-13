@@ -106,7 +106,8 @@ def analyze(session, rows, before, after, lo, hi, events, history):
     elif http_errors:
         verdict = "mixed" if ok else "failedPath"
     elif scope == "host":
-        verdict = "pressure" if issues else "hostOnly"
+        measured = any(r.get(k) is not None for r in rows for k in ("cpu", "available_memory", "read_latency", "write_latency"))
+        verdict = "pressure" if issues else "hostOnly" if measured else "limited"
     elif issues["echo_missed"]:
         verdict = "echoOnly"
     elif issues["latency_rise"]:
@@ -124,10 +125,11 @@ def analyze(session, rows, before, after, lo, hi, events, history):
         chart.append(dict(at=batch[0]["at"], alert=any(r["issues"] for r in batch),
                           **{k: middle(r.get(k) for r in batch) if all(r.get(k) is not None for r in batch)
                              else None for k in FIELDS}))
-    return dict(start=lo, end=hi, verdict=verdict, scope=scope, samples=len(rows), expected=expected,
+    return dict(start=lo, end=hi, cards={}, verdict=verdict, scope=scope, samples=len(rows), expected=expected,
                 first=rows[0]["at"] if rows else None, last=rows[-1]["at"] if rows else None,
                 gaps=gaps[:100], gap_count=len(gaps), events=events[:100], overlap=overlap,
                 coverage=min(100, round(len(rows) * 100 / expected, 1)), missing=missing,
+                denied=sum(r.get("echo_reason") == "permission" for r in rows),
                 attempts=attempts, replied=echo["reply"], unanswered=round(100*(1-echo["reply"]/attempts), 1) if attempts else None,
                 jitter=middle(deltas), pairs=len(deltas), ok=ok, errors=http_errors, issues=dict(issues),
                 baseline={k: center[k] for k in ("median_ms", "limit_ms", "n")},
@@ -141,6 +143,9 @@ def read(db, session, span=900, start=None, end=None):
     if span not in (60, 900, 3600, 86400) or (start is None) != (end is None):
         raise ValueError("range")
     finish = min(session["end"] or time(), session["start"] + session["seconds"])
+    if session["state"] == "interrupted" and session["end"] is None:
+        last = db.execute("SELECT MAX(at) FROM points WHERE id=?", (session["id"],)).fetchone()[0]
+        finish = min(finish, (last or session["start"]) + session["cadence"])
     if start is None:
         hi = max(session["start"], finish)
         lo = max(session["start"], hi - span)
@@ -158,7 +163,7 @@ def read(db, session, span=900, start=None, end=None):
     width = min(hi - lo, 300)
     events = db.execute("SELECT at,kind FROM points WHERE id=? AND kind!='sample' AND at>=? AND at<? ORDER BY at",
                         (key, lo, hi)).fetchall()
-    # Compare only earlier successes on this uninterrupted authorized path.
+    # Compare only earlier successes with matching scope, target, cadence and observed route.
     paths = {r["path"] for r in rows if "path" in r}
     pin = next(iter(paths)) if len(paths) == 1 else None
     for row in rows:
@@ -190,4 +195,4 @@ def series(mon, key="", span=900, start=None, end=None):
     if session and rows:
         from desktop.series_report import enrich
         enrich(session, result["view"], rows)
-        return result
+    return result

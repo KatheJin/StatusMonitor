@@ -54,7 +54,7 @@ def assessment(session, view, rows):
     if raised:
         r = raised[0]
         ref = fact(r, "elapsed_ms", r["elapsed_ms"], "ms")
-        baselines.append(dict(view["baseline"], state="latency_rise", anchor=ref.removesuffix("#elapsed_ms")))
+        baselines.append(dict(view["baseline"], state="latency_rise", anchor=ref))
         # Use the same phase reference convention as a one-shot assessment.
         catalog[ref + "#elapsed_ms"] = catalog.pop(ref)
         finding("latency_rise", ref + "#elapsed_ms", "changed_latency")

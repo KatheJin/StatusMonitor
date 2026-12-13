@@ -202,6 +202,27 @@ const words: Record<string, string[]> = {
     "プロキシ設定のため直接監視はできません。",
     "Proxy settings prevent direct monitoring.",
   ],
+  denied: ["Windows 未允许回显测量，未计为丢包。","Windows により応答測定が拒否されました。損失には含めません。","Windows denied the echo measurement. It is excluded from missed replies."],
+  unavailable: [
+    "未能采集，请检查权限和存储空间。",
+    "権限と空き容量を確認してください。",
+    "Check permissions and free space.",
+  ],
+  unapproved: [
+    "解析地址不在授权范围，已停止。",
+    "許可範囲外のため停止しました。",
+    "Stopped because the address is outside the authorized scope.",
+  ],
+  exhausted: [
+    "已达到授权上限。",
+    "許可した上限に達しました。",
+    "Authorization limit reached.",
+  ],
+  diskFull: [
+    "可用存储空间不足。",
+    "空き容量が不足しています。",
+    "Low disk space.",
+  ],
   interrupted: [
     "上次监测被中断，未自动重启。",
     "前回中断。自動再開しません。",
@@ -239,7 +260,14 @@ type Session = {
   budget: number;
 };
 type View = {
-  cards: Record<string,{guidance:Record<Lang,string>;limitations:Record<Lang,string>;sources:string[]}>;
+  cards: Record<
+    string,
+    {
+      guidance: Record<Lang, string>;
+      limitations: Record<Lang, string>;
+      sources: string[];
+    }
+  >;
   reportId?: string;
   verdict: string;
   samples: number;
@@ -249,6 +277,7 @@ type View = {
   start: number;
   end: number;
   coverage: number;
+  denied: number;
   attempts: number;
   replied: number;
   unanswered: number | null;
@@ -371,6 +400,16 @@ export function Monitoring({
       k
     ] ??
     k;
+  const stateLabel = (name: string) =>
+    l(
+      (
+        {
+          scope: "unapproved",
+          limit: "exhausted",
+          storage: "diskFull",
+        } as Record<string, string>
+      )[name] ?? name,
+    );
   const date = (n: number | null) =>
     n == null ? "—" : new Date(n * 1000).toLocaleString(lang);
   const [scope, setScope] = useState("loopback"),
@@ -494,9 +533,9 @@ export function Monitoring({
         <div className="section-title">
           <h2>
             <Activity size={17} />
-            {l(data?.running ? "live" : "idle")}
+            {error ? l("unavailable") : !data ? t("working") : l(data.running ? "live" : "idle")}
           </h2>
-          {data?.running && (
+          {(data?.running || error) && (
             <button onClick={() => action("monitorStop")} disabled={busy}>
               <Square size={13} />
               {l("stop")}
@@ -678,7 +717,7 @@ export function Monitoring({
           <section className="panel">
             <div className="section-title">
               <h2>
-                {l(s.scope)} · {l(s.state)}
+                {l(s.scope)} · {stateLabel(s.state)}
               </h2>
               <span>
                 {s.spent} / {s.budget}
@@ -699,6 +738,7 @@ export function Monitoring({
                 {v.overlap} {l("together")}
               </p>
             )}
+            {v.denied>0 && <p>{l("denied")}</p>}
             {s.scope !== "host" && (
               <p>
                 {l("next")} {l("limit")}
@@ -713,13 +753,29 @@ export function Monitoring({
               ))}
             </div>
           </section>
-          {Object.keys(v.cards).length>0 && <section className="panel">
-            <details><summary>{["本地排障知识与来源","ローカルの参考情報と出典","Local guidance and sources"][languages.indexOf(lang)]}</summary>
-            {Object.entries(v.cards).map(([id,card])=><article key={id}>
-              <h3>{id}</h3><p>{card.guidance[lang]}</p><p>{card.limitations[lang]}</p>
-              <small>{card.sources.join(" · ")}</small>
-            </article>)}</details>
-          </section>}
+          {Object.keys(v.cards).length > 0 && (
+            <section className="panel">
+              <details>
+                <summary>
+                  {
+                    [
+                      "本地排障知识与来源",
+                      "ローカルの参考情報と出典",
+                      "Local guidance and sources",
+                    ][languages.indexOf(lang)]
+                  }
+                </summary>
+                {Object.entries(v.cards).map(([id, card]) => (
+                  <article key={id}>
+                    <h3>{id}</h3>
+                    <p>{card.guidance[lang]}</p>
+                    <p>{card.limitations[lang]}</p>
+                    <small>{card.sources.join(" · ")}</small>
+                  </article>
+                ))}
+              </details>
+            </section>
+          )}
           {v.samples > 0 && (
             <section className="panel">
               <div className="section-title">
@@ -857,7 +913,15 @@ export function Monitoring({
               </details>
             </section>
           )}
-          {v.reportId && <NetworkProductAdvice key={v.reportId+lang} id={v.reportId} desktop lang={lang} translate={t} />}
+          {v.reportId && (
+            <NetworkProductAdvice
+              key={v.reportId + lang}
+              id={v.reportId}
+              desktop
+              lang={lang}
+              translate={t}
+            />
+          )}
         </>
       )}
       <section className="panel">
