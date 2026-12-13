@@ -173,6 +173,8 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action == "monitorActive":
+        return bool(runs.monitor and runs.monitor.running())
     if action == "monitorStart":
         return runs.monitor.start(json.loads(command["value"]))
     if action == "monitorStop":

@@ -62,6 +62,19 @@ internal sealed partial class DesktopWindow : Form
             e.Cancel = true;
             if (closing) return;
             closing = true;
+            if (e.CloseReason == CloseReason.UserClosing && origin != null && engine != null && !engine.HasExited) {
+                bool active = false;
+                await commands.WaitAsync();
+                try { active = true.Equals(await Pipe(new { action = "monitorActive" })); }
+                catch (Exception) { active = true; }
+                finally { commands.Release(); }
+                if (active && MessageBox.Show(this, Words(
+                    "Closing stops monitoring. Minimize to keep it running. Stop and exit?",
+                    "关闭会停止监测。最小化可继续监测。确定停止并退出吗？",
+                    "閉じると監視が停止します。最小化すると続行できます。停止して終了しますか？"),
+                    Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
+                    != DialogResult.Yes) { closing = false; return; }
+            }
             Hide();
             browser.Dispose();
             // Keep the UI message loop alive while the dedicated WebView environment releases its children.

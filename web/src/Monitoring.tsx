@@ -5,6 +5,8 @@ import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  manual: ["直到手动停止", "手動で停止するまで", "Until stopped"],
+  hourly: ["每滚动小时上限", "直近1時間の上限", "Limit per rolling hour"],
   host: ["仅本机", "端末のみ", "This PC only"],
   loopback: ["离线回环", "ローカルテスト", "Offline loopback"],
   gateway: ["本地网关", "ゲートウェイ", "Local gateway"],
@@ -445,10 +447,10 @@ export function Monitoring({
     );
   const date = (n: number | null) =>
     n == null ? "—" : new Date(n * 1000).toLocaleString(lang);
-  const [scope, setScope] = useState("loopback"),
+  const [scope, setScope] = useState("host"),
     [site, setSite] = useState("https://one.one.one.one/");
-  const [duration, durationTo] = useState(60),
-    [cadence, setCadence] = useState(10);
+  const [duration, durationTo] = useState(0),
+    [cadence, setCadence] = useState(15);
   const [key, select] = useState(""),
     [span, setSpan] = useState(900),
     [custom, range] = useState("");
@@ -462,7 +464,7 @@ export function Monitoring({
   const cost = (
     { public: 3, gateway: 1, host: 0, loopback: 2 } as Record<string, number>
   )[scope];
-  const budget = (duration / cadence) * cost;
+  const budget = ((duration || 3600) / cadence) * cost;
   const scopes = ["host", "loopback", "gateway", "public"];
   useEffect(() => {
     const ctrl = new AbortController();
@@ -515,7 +517,6 @@ export function Monitoring({
     durationTo(n);
     setCadence(n === 60 ? 10 : n === 86400 ? 60 : 15);
   }
-  const short = duration === 60 && scope !== "host";
   const stats = v
     ? [
         [l("samples"), v.samples + " / " + v.expected],
@@ -578,11 +579,13 @@ export function Monitoring({
         {data?.running ? (
           <p>
             {l(data.sessions[0].scope)} · {data.sessions[0].target} ·{" "}
-            {l("progress")} {data.sessions[0].spent} / {data.sessions[0].budget}
+            {l("progress")} {data.sessions[0].spent} · {l(data.sessions[0].seconds ? "budget" : "hourly")} {data.sessions[0].budget}
           </p>
         ) : (
           <>
-            <p>{l("quick")}</p>
+            <button type="button" disabled={!data || busy} onClick={() =>
+              action("monitorStart", JSON.stringify({scope:"loopback", target:"", cadence:10,
+                seconds:60, budget:12, consent:true}))}>{l("check")}</button>
             <div className="series-options">
               <label>
                 {l("scope")}
@@ -603,9 +606,9 @@ export function Monitoring({
                   value={duration}
                   onChange={(e) => durationChange(+e.target.value)}
                 >
-                  {[60, 900, 3600, 86400].map((n) => (
+                  {[0, 60, 900, 3600, 86400].map((n) => (
                     <option key={n} value={n}>
-                      {n === 60
+                      {n === 0 ? l("manual") : n === 60
                         ? "60 " + l("seconds")
                         : n / 60 + " " + l("minutes")}
                     </option>
@@ -631,7 +634,7 @@ export function Monitoring({
                 </select>
               </label>
               <label>
-                {l("budget")}
+                {l(duration ? "budget" : "hourly")}
                 <b>{budget}</b>
               </label>
             </div>
@@ -673,7 +676,7 @@ export function Monitoring({
               <Play size={14} />
               {scope === "gateway" || scope === "public"
                 ? l("grant")
-                : l(short ? "check" : "start")}
+                : l("start")}
             </button>
           </>
         )}
@@ -753,7 +756,7 @@ export function Monitoring({
                 {l(s.scope)} · {stateLabel(s.state)}
               </h2>
               <span>
-                {s.spent} / {s.budget}
+                {s.spent} · {l(s.seconds ? "budget" : "hourly")} {s.budget}
               </span>
             </div>
             <p className="meta">

@@ -147,7 +147,9 @@ def analyze(session, rows, before, after, lo, hi, events, history):
 def read(db, session, span=900, start=None, end=None):
     if span not in (60, 900, 3600, 86400) or (start is None) != (end is None):
         raise ValueError("range")
-    finish = min(session["end"] or time(), session["start"] + session["seconds"])
+    finish = session["end"] if session["end"] is not None else time()
+    if session["seconds"]:
+        finish = min(finish, session["start"] + session["seconds"])
     if session["state"] == "interrupted" and session["end"] is None:
         last = db.execute("SELECT MAX(at) FROM points WHERE id=?", (session["id"],)).fetchone()[0]
         finish = min(finish, (last or session["start"]) + session["cadence"])

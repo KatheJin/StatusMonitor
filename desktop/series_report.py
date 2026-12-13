@@ -88,7 +88,7 @@ def enrich(session, view, rows):
     data = assessment(session, view, rows)
     local = network_advice.prepare(data)
     view["cards"] = local["cards"]
-    if session["state"] in ("complete", "stopped") and rows and (local["bundle"]["findings"] or view["ok"]):
+    if session["state"] in ("complete", "stopped", "interrupted") and rows and (local["bundle"]["findings"] or view["ok"]):
         view["reportId"] = identity(session, view)
 
 
@@ -103,7 +103,7 @@ def prepare(path, run, model, language):
         if (db.execute("PRAGMA application_id").fetchone()[0] != APP or
                 db.execute("PRAGMA user_version").fetchone()[0] != 1):
             raise ValueError("series_archive")
-        cursor = db.execute("SELECT * FROM sessions WHERE id=? AND state IN ('complete','stopped')", (key,))
+        cursor = db.execute("SELECT * FROM sessions WHERE id=? AND state IN ('complete','stopped','interrupted')", (key,))
         row = cursor.fetchone()
         if not row:
             raise ValueError("series_missing")
