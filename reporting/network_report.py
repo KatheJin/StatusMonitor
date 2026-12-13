@@ -192,15 +192,24 @@ def clauses(bundle, relation, index):
         prefix = (f"选定时段内共有{n}个样本，其中请求成功{ok}次、失败{errors}次。",
                   f"選択期間の{n}件の測定で、要求の成功は{ok}件、失敗は{errors}件でした。",
                   f"In the selected window of {n} {samples}, {ok} {requests} succeeded and {errors} failed. ")[index]
+        if "public_unmeasured" not in bundle["missing"]:
+            checks = "check" if ok == 1 else "checks"
+            prefix = (f"选定时段内共有{n}个样本，网站 HTTPS 检测成功{ok}次、失败{errors}次。",
+                      f"選択期間の{n}件の測定で、サイトの HTTPS 確認は成功{ok}件、失敗{errors}件でした。",
+                      f"In the selected window of {n} {samples}, {ok} HTTPS {checks} succeeded and {errors} failed. ")[index]
         if not ok and not errors:
             prefix = (f"选定时段内共有{n}个样本。", f"選択期間に{n}件を測定しました。",
                       f"The selected window contains {n} {samples}. ")[index]
         if w["jumps"]:
             prefix += ("相邻回显时间出现明显变化。", "連続する応答時間に大きな変化がありました。",
                        "Consecutive echo times varied noticeably. ")[index]
-        if w["attempts"] > w["replied"]:
-            prefix += ("部分回显没有回复，这不能证明业务丢包。", "一部の応答はありませんが、実通信の損失は未確認です。",
-                       "Missing echo replies do not establish application packet loss. ")[index]
+        if w["attempts"] and not w["replied"]:
+            prefix += ("有结果的 ICMP 探测均未收到回复，这不能证明业务丢包。",
+                       "結果のある ICMP 測定はすべて無応答でしたが、実通信の損失は未確認です。",
+                       "No ICMP echo replies were observed. This does not establish application packet loss. ")[index]
+        elif w["attempts"] > w["replied"]:
+            prefix += ("部分 ICMP 回显没有回复，这不能证明业务丢包。", "一部の ICMP 測定は無応答でしたが、実通信の損失は未確認です。",
+                       "Some ICMP echo replies were missing. This does not establish application packet loss. ")[index]
         if w["gap_count"] or w["missing"]:
             prefix += ("部分时间或指标缺少观测。", "一部の時間帯または指標に欠測があります。",
                        "Some intervals or measurements are missing. ")[index]

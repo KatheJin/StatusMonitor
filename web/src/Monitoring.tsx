@@ -89,10 +89,15 @@ const words: Record<string, string[]> = {
     "過去の同条件より応答が遅くなりました。",
     "Response time rose above the historical range.",
   ],
-  echoOnly: [
-    "部分回显未收到回复。设备可能限制 ICMP。",
-    "応答のない回がありました。ICMP が制限されている可能性があります。",
-    "Some echo replies were missing. ICMP may be restricted.",
+  noEcho: [
+    "有结果的 ICMP 探测均未收到回复。设备可能限制 ICMP。",
+    "結果のある ICMP 測定はすべて無応答でした。ICMP が制限されている可能性があります。",
+    "No ICMP echo replies were observed. ICMP may be restricted.",
+  ],
+  partialEcho: [
+    "部分 ICMP 探测未收到回复。设备可能限制 ICMP。",
+    "一部の ICMP 測定は無応答でした。ICMP が制限されている可能性があります。",
+    "Some ICMP echo replies were missing. ICMP may be restricted.",
   ],
   hostOnly: [
     "有本机观测记录，未发现达到阈值的资源压力。",
@@ -318,6 +323,29 @@ type View = {
       })
     | null;
 };
+export function monitoringSummary(
+  lang: Lang,
+  scope: string,
+  v: Pick<View, "verdict" | "attempts" | "replied" | "ok" | "errors">,
+) {
+  const index = languages.indexOf(lang);
+  const parts: string[] = [];
+  if (scope === "public" && v.ok + v.errors > 0) {
+    parts.push([
+      `所选时段内，网站 HTTPS 检测成功 ${v.ok} 次，失败 ${v.errors} 次。`,
+      `選択期間中のサイトの HTTPS 確認は成功 ${v.ok} 件、失敗 ${v.errors} 件でした。`,
+      `Website HTTPS checks in this window — ${v.ok} succeeded, ${v.errors} failed.`,
+    ][index]);
+  }
+  if (v.verdict !== "echoOnly" && !(parts.length && ["observed", "mixed"].includes(v.verdict))) {
+    parts.push(words[v.verdict][index]);
+  }
+  if (v.attempts > v.replied) {
+    parts.push(words[v.replied === 0 ? "noEcho" : "partialEcho"][index]);
+  }
+  return parts.join(" ");
+}
+
 type State = {
   sessions: Session[];
   current?: Session;
@@ -732,7 +760,7 @@ export function Monitoring({
               {s.target} {date(v.start)} – {date(v.end)} · {s.cadence} s
             </p>
             <p>
-              <b>{l(v.verdict)}</b>
+              <b>{monitoringSummary(lang, s.scope, v)}</b>
             </p>
             {["cpu", "available_memory", "read_latency", "write_latency"].some(
               (k) => v.issues[k],
