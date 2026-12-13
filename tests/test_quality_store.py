@@ -169,3 +169,71 @@ def test_routes_require_window_and_never_accept_targets(tmp_path,monkeypatch):
         assert client.get(route+"&ip=1.1.1.1",headers=headers).status_code==400
     runs.monitor.close()
     runs.pool.shutdown()
+
+
+def test_interrupted_last_slot_survives_coarse_wall_clock(tmp_path):
+    path=tmp_path/"series.db"
+    m.setup(path)
+    start=time()-100
+    with closing(m.connect(path)) as db,db:
+        sid=archive(db,path,start)
+        writer=store.Writer(db,sid,SPEC,start,path)
+        writer([dict(role="ref1",slot=60,at=start+59.988,ended=start+59.988,status="reply",rtt=20)],181)
+    mon=m.Monitor(path)
+    session=series(mon)["current"]
+    assert session["state"]=="interrupted"
+    assert 60<session["end"]-start<60.01
+    report=store.history(mon,sid)
+    assert report["roles"]["ref1"]["valid"]==61
+    assert report["roles"]["ref1"]["last"][0]==start+59.988
+    mon.close()
+
+
+def test_process_exit_preserves_committed_rows_without_rearming(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    from desktop.quality_export import samples
+
+    path=tmp_path/"series.db"
+    code="""
+import os,sys,time
+from desktop import monitor as m,quality_store as store
+class Host:
+    def sample(self,*args):
+        return dict(values=dict(cpu=12),interfaces=[dict(up=True)])
+    def close(self):
+        pass
+
+def echo(ip):
+    assert ip=='127.0.0.1'
+    return dict(echo='reply',rtt=1)
+m.echo=echo
+mon=m.Monitor(sys.argv[1],Host)
+sid=mon.start(dict(scope='quality',seconds=60,cadence=1,hostStep=5,refs=[],custom='',site='',https=False,
+                   consent=True,label='',budget=180))['session']
+for _ in range(100):
+    time.sleep(.1)
+    if store.history(mon,sid)['roles']['ref1']['valid']>=3:
+        if sys.argv[2]=='abrupt':
+            os._exit(23)
+        mon.close()
+        assert not mon.running()
+        sys.exit(0)
+raise RuntimeError('fixture timeout')
+"""
+    for mode,code_expected,state in (("abrupt",23,"interrupted"),("normal",0,"stopped")):
+        child=subprocess.run([sys.executable,"-B","-c",code,str(path),mode],
+                             cwd=Path(__file__).resolve().parents[1],timeout=20)
+        assert child.returncode==code_expected
+        mon=m.Monitor(path)
+        session=series(mon)["current"]
+        assert session["state"]==state and not mon.running()
+        query=dict(key=session["id"],start=session["start"],end=session["end"],
+                   day="all",begin=0,finish=24,single=True)
+        assert store.history(mon,**query)["roles"]["ref1"]["valid"]>=3
+        assert samples(mon,query).count(b",ref1,")>=3
+        mon.close()
+    with closing(m.connect(path)) as db:
+        assert db.execute("PRAGMA integrity_check").fetchone()==("ok",)
+        assert db.execute("PRAGMA foreign_key_check").fetchall()==[]

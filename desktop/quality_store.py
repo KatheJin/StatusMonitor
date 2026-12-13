@@ -92,7 +92,11 @@ class Writer:
                 self.baselines[row["role"]].mark(row)
             by_minute.setdefault(row["slot"]//60*60,[]).append(row)
         db,key = self.db,self.key
-        latest = max(r["ended"] for r in batch)
+        # Windows wall time may lag the monotonic schedule by a timer tick.
+        # Keep unmodified observations but cover the last committed slot in [start,end).
+        latest = max(max(r["ended"],self.start+r["slot"]+.001) for r in batch)
+        if self.spec["seconds"]:
+            latest = min(latest,self.start+self.spec["seconds"])
         with db:
             db.execute("BEGIN IMMEDIATE")
             if max(by_minute) > self.last_prune:

@@ -947,7 +947,7 @@ function Period({
                 step="1"
                 type="datetime-local"
                 defaultValue={localInput(
-                  k === "from" ? query.start : query.end,
+                  k === "from" ? query.start : Math.ceil(query.end),
                 )}
               />
             </label>

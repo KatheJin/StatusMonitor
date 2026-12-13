@@ -301,7 +301,9 @@ class Monitor:
                     finished = time()
                     if spec["seconds"]:
                         finished = min(finished, start+spec["seconds"])
-                    db.execute("UPDATE sessions SET state=?,end=? WHERE id=?", (state, finished, self.key))
+                    db.execute("UPDATE sessions SET state=?,end=max(?,COALESCE("
+                               "(SELECT latest FROM q_profile WHERE q_profile.id=sessions.id),start)) "
+                               "WHERE id=?", (state, finished, self.key))
             except (OSError, sqlite3.Error):
                 self.error = "storage"
 
