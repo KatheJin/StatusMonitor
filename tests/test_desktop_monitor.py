@@ -124,3 +124,41 @@ def test_gap_without_replay(tmp_path, monkeypatch):
     mon.thread.join(2)
     assert rows(path, "SELECT kind FROM points ORDER BY seq") == [
         ("sample",), ("gap",), ("sample",), ("sample",), ("sample",)]
+
+
+def test_window_alignment_and_baseline(tmp_path):
+    from desktop.timeline import series
+    mon = m.Monitor(tmp_path / "series.db", Fake)
+    t = time() - 200
+    with closing(m.connect(mon.path)) as db, db:
+        db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,0,'complete',?)",
+                   ("b"*32, t, "public", PUBLIC["target"], 10, 200, 60, t+200))
+        for i in range(20):
+            if i in (12, 13):
+                continue
+            at = t + i*10
+            net = dict(path="pin", quality="observed", http_up=i != 11,
+                       outcome="http_status_error" if i == 11 else "http_ok",
+                       status=503 if i == 11 else 200, elapsed_ms=200 if i == 10 else 50,
+                       echo="timeout" if i == 11 else "reply", rtt=None if i == 11 else 2*i)
+            m.point(db, "b"*32, at, "sample", dict(ended=at+1, values={"cpu":90 if i==11 else 2},
+                                                   interfaces=[], network=net))
+    v = series(mon, start=t+100, end=t+160)["view"]
+    assert v["verdict"] == "mixed" and v["ok"] == 3 and v["errors"] == v["overlap"] == 1
+    assert v["attempts"] == 4 and v["unanswered"] == 25 and v["pairs"] == 1 and v["jitter"] == 2
+    assert v["baseline"] == dict(n=10, median_ms=50, limit_ms=100)
+    assert v["issues"] == dict(cpu=1, latency_rise=1, http_issue=1, echo_missed=1)
+    assert v["coverage"] == 66.7 and v["gap_count"] == 1
+    assert [x["samples"] for x in v["comparison"]] == [6,4,4]
+    with pytest.raises(ValueError):
+        series(mon, start=t+300, end=t+320)
+    assert series(mon)["view"]["baseline"]["n"] == 0
+
+
+def test_missing_echo_is_not_loss():
+    from desktop.timeline import analyze
+    rows = [dict(at=i*10, echo="unknown", quality="observed", status=200, outcome="http_ok") for i in range(6)]
+    v = analyze(PUBLIC, rows, [], [], 0, 60, [], [])
+    assert v["attempts"] == 0 and v["unanswered"] is None
+    assert v["verdict"] == "limited" and v["ok"] == 6
+    assert not v["issues"]

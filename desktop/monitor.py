@@ -150,13 +150,14 @@ def probe(spec, route, spend, fixture):
         spend()
         dns = network.resolve_a(urlsplit(spec["target"]).hostname)
         data["dns"] = dns["outcome"]
+        data["dns_ms"] = dns["elapsed_ms"]
         if dns["outcome"] != "resolved":
             return data
-        data["dns_ms"] = dns["elapsed_ms"]
         address = dns["address"]
         if not network.usable_public(address):
             raise End("scope")
         spend(address)
+        data["path"] = sha256(repr((route, address)).encode()).hexdigest()
         data.update(echo(address))
         spend(address)
         sample = network.target_result("site", spec["target"], "external", dns)

@@ -1,4 +1,8 @@
 export const desktopCopy: Record<string, [string, string, string]> = {
+  monitoring: ["持续监测","継続監視","Monitoring"],
+  monitoringIntro: ["查看本机与网络在同一时段的变化。关闭应用将停止监测。","端末と通信の変化を同じ時間軸で確認します。終了すると監視も停止します。","Compare this PC and its connection over time. Closing the app stops monitoring."],
+  seriesHistory: ["查看监测历史与故障时段","監視履歴と障害時間帯を見る","Explore monitoring history"],
+  checkupLink: ["60 秒稳定性体检","60秒の安定性チェック","60-second stability check"],
   targetPlace: ["检测目标与位置","検査対象と測定場所","Target and location"],
   generalSettings: ["常规与语言","一般と言語","General and language"],
   advancedSettings: ["高级设置与 MCP","詳細設定と MCP","Advanced settings and MCP"],
