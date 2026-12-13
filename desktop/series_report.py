@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
 import re
+import struct
 
 from desktop.monitor import APP, connect
 from desktop.timeline import failure, pressure, read
@@ -16,7 +17,10 @@ def stamp(at):
 
 
 def identity(session, view):
-    return "series.%s.%d.%d" % (session["id"], round(view["start"]*1e6), round(view["end"]*1e6))
+    # Preserve each SQLite REAL boundary bit for bit. Rounding a lower bound up
+    # can silently omit the first sample from the separately rebuilt preview.
+    bounds = struct.pack(">dd", view["start"], view["end"]).hex()
+    return "series." + session["id"] + "." + bounds
 
 
 def assessment(session, view, rows):
@@ -76,7 +80,8 @@ def assessment(session, view, rows):
     return dict(version=rules.VERSION, origin="local_fixture" if session["scope"] == "loopback" else "local_observation",
                 profile="monitoring", evidence=catalog, summary=summary, findings=findings, missing=missing,
                 root_cause="unknown", baselines=baselines,
-                window={k:view[k] for k in ("samples","ok","errors","overlap","gap_count","missing","attempts","replied")})
+                window={k:view[k] for k in ("samples","ok","errors","overlap","gap_count","missing","attempts","replied")}
+                | {"jumps": view["issues"].get("rtt_jump", 0)})
 
 
 def enrich(session, view, rows):
@@ -88,10 +93,11 @@ def enrich(session, view, rows):
 
 
 def prepare(path, run, model, language):
-    match = re.fullmatch(r"series\.([0-9a-f]{32})\.([0-9]{1,17})\.([0-9]{1,17})", run)
+    match = re.fullmatch(r"series\.([0-9a-f]{32})\.([0-9a-f]{32})", run)
     if not match or not path.is_file():
         raise ValueError("series_selection")
-    key, start, end = match.groups()
+    key, bounds = match.groups()
+    start, end = struct.unpack(">dd", bytes.fromhex(bounds))
     with closing(connect(path)) as db:
         db.execute("BEGIN")
         if (db.execute("PRAGMA application_id").fetchone()[0] != APP or
@@ -102,7 +108,7 @@ def prepare(path, run, model, language):
         if not row:
             raise ValueError("series_missing")
         session = dict(zip([c[0] for c in cursor.description], row))
-        view, rows = read(db, session, start=int(start)/1e6, end=int(end)/1e6)
+        view, rows = read(db, session, start=start, end=end)
         if not rows or identity(session, view) != run:
             raise ValueError("series_changed")
     preview, local, options = build(sha256(run.encode()).hexdigest()[:32], assessment(session, view, rows), model, language)

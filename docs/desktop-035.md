@@ -45,3 +45,9 @@ Operator qualification remains open for physical Windows 11 performance counters
 ### D review · Empty and interrupted windows
 
 The first PR review found an empty-session return path that could leave Start disabled. The API now returns state before the first reading and after clear. The empty interval has an empty source catalog. Tests also exercise window-only HTTP access, cross-origin rejection and suspension during a simulated DNS operation. Network identity now includes the adapter and Windows network identity, discarded except for the comparison digest. Recheck cancellation and deadlines after recording each reservation. Missing permissions are distinct from a missing reply. Capacity pruning starts before the page ceiling.
+
+### D review · Measurement boundaries
+
+Preserve the two exact SQLite time bounds across preview, approval and reconstruction. Rounding could lose an event at the start of a selection. Tests check the full multilingual projection, cross-check counts and reject altered numbers and evidence after deletion. Consecutive echo times differing by more than both 50 ms and half the smaller time are marked for inspection. No pair is formed across a missing reply or time gap. This is a descriptive flag, not a service-level objective.
+
+A synthetic 8-day replay at 15-second cadence retained 40,320 points across seven sessions (26,787,840 bytes), with 60, 240 and 5,760 points in the three requested views. Explicit clear reduced the database to 28,672 bytes. The replay simulated time. The initial x64 hosted sampler observed six HTTP 200s, six echo replies and five valid disk deltas over 60.02 seconds. The same initial workflow subsequently exposed the empty-window UI failure above. Check the final run for RC measurements.

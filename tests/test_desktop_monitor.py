@@ -129,7 +129,8 @@ def test_gap_without_replay(tmp_path, monkeypatch):
 def test_window_alignment_and_baseline(tmp_path):
     from desktop.timeline import series
     mon = m.Monitor(tmp_path / "series.db", Fake)
-    t = time() - 200
+    # A rounded microsecond would exclude the point at t+100.
+    t = int(time()) - 200 + .0000007152557373
     with closing(m.connect(mon.path)) as db, db:
         db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,0,'complete',?)",
                    ("b"*32, t, "public", PUBLIC["target"], 10, 200, 60, t+200))
@@ -149,6 +150,7 @@ def test_window_alignment_and_baseline(tmp_path):
     preview, local, options = prepare(mon.path, v["reportId"], MODEL, "en-US")
     assert options and preview["max_requests"] == 1
     assert local["bundle"]["window"]["overlap"] == 1
+    assert local["bundle"]["window"]["samples"] == v["samples"] == 4
     assert "K-HOST@1#cpu" in local["bundle"]["knowledge"]
     assert "example.org" not in str(preview["body"]) and "b"*32 not in str(preview["body"])
     assert v["verdict"] == "mixed" and v["ok"] == 3 and v["errors"] == v["overlap"] == 1
@@ -234,3 +236,54 @@ def test_power_stops_public_before_next_dispatch(tmp_path, monkeypatch):
     resume.set()
     mon.thread.join(5)
     assert rows(mon.path, "SELECT state,spent FROM sessions") == [("power",1)]
+
+
+def test_window_report_binds_counts_and_sources(tmp_path):
+    from desktop.timeline import series
+    from desktop.series_report import prepare
+    from reporting.network_advice import MODEL
+    from reporting.network_plan import publish
+    from reporting.provider import OutputRejection
+    mon = m.Monitor(tmp_path / "series.db", Fake)
+    start = int(time()) - 61 + .0000007152557373
+    with closing(m.connect(mon.path)) as db, db:
+        db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,?,?,?)",
+                   ("c"*32, start, "public", PUBLIC["target"], 10, 60, 18, 18, "complete", start+60))
+        for i in range(6):
+            at, ok = start + 10*i, i != 2
+            m.point(db, "c"*32, at, "sample", dict(
+                values=dict(cpu=12 if ok else 93), ended=at+.1, interfaces=[],
+                network=dict(quality="observed", dns="resolved", elapsed_ms=80, status=200 if ok else 503,
+                             http_up=ok, outcome="http_ok" if ok else "http_status_error", echo="reply", rtt=3)))
+    view = series(mon)["view"]
+    for lang in ("zh-CN", "ja-JP", "en-US"):
+        preview, local, options = prepare(mon.path, view["reportId"], MODEL, lang)
+        assert preview["max_requests"] == 1
+        assert local["bundle"]["window"]["samples"] == view["samples"] == 6
+        assert local["bundle"]["window"]["overlap"] == 1
+        assert "example.org" not in str(preview["body"])
+    fields = preview["body"]["text"]["format"]["schema"]["properties"]["report"]["anyOf"][0]["properties"]
+    report = {k:f["enum"][0] for k,f in fields.items() if "enum" in f}
+    report.update(text=("In the selected window of 6 samples, 5 requests succeeded and 1 failed. "
+                        "Network issues and local pressure coincided in 1 sample. "
+                        "During this test, the result was HTTP 503. Another request returned HTTP 200, "
+                        "so a complete outage is unproven."),
+                  advice=("One area to examine is the service or an intermediary. "
+                          "Compare HTTP status codes for the same service around that time."),
+                  limit="For now, these samples cannot establish long-term stability or a root cause.")
+    assert publish(json.dumps(dict(report=report)), local, options)["state"] == "validated"
+    for old, new in (("of 6", "of 9"), ("1 sample.", "2 samples."), ("1 failed.", "1 failed9")):
+        with pytest.raises(OutputRejection, match="report_text"):
+            publish(json.dumps(dict(report=dict(report, text=report["text"].replace(old,new)))), local, options)
+    mon.clear()
+    with pytest.raises(ValueError):
+        prepare(mon.path, view["reportId"], MODEL, "en-US")
+
+
+def test_only_adjacent_replies_contribute_to_variation():
+    from desktop.timeline import analyze
+    rows = [dict(at=t, echo="reply", rtt=rtt, quality="observed", status=200, outcome="http_ok")
+            for t, rtt in ((0,10), (10,98), (20,100), (40,9), (50,10))]
+    v = analyze(PUBLIC, rows, [], [], 0, 60, [], [])
+    assert v["verdict"] == "rtt_jump" and v["issues"] == {"rtt_jump":1}
+    assert v["gap_count"] == 1 and v["pairs"] == 3 and v["jitter"] == 2

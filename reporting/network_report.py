@@ -187,16 +187,28 @@ def clauses(bundle, relation, index):
     if "window" in bundle:
         w = bundle["window"]
         n, ok, errors, overlap = (w[k] for k in ("samples", "ok", "errors", "overlap"))
+        samples = "sample" if n == 1 else "samples"
+        requests = "request" if ok == 1 else "requests"
         prefix = (f"选定时段内共有{n}个样本，其中请求成功{ok}次、失败{errors}次。",
                   f"選択期間の{n}件の測定で、要求の成功は{ok}件、失敗は{errors}件でした。",
-                  f"In the selected window of {n} samples, {ok} requests succeeded and {errors} failed. ")[index]
+                  f"In the selected window of {n} {samples}, {ok} {requests} succeeded and {errors} failed. ")[index]
         if not ok and not errors:
             prefix = (f"选定时段内共有{n}个样本。", f"選択期間に{n}件を測定しました。",
-                      f"The selected window contains {n} samples. ")[index]
+                      f"The selected window contains {n} {samples}. ")[index]
+        if w["jumps"]:
+            prefix += ("相邻回显时间出现明显变化。", "連続する応答時間に大きな変化がありました。",
+                       "Consecutive echo times varied noticeably. ")[index]
+        if w["attempts"] > w["replied"]:
+            prefix += ("部分回显没有回复，这不能证明业务丢包。", "一部の応答はありませんが、実通信の損失は未確認です。",
+                       "Missing echo replies do not establish application packet loss. ")[index]
+        if w["gap_count"] or w["missing"]:
+            prefix += ("部分时间或指标缺少观测。", "一部の時間帯または指標に欠測があります。",
+                       "Some intervals or measurements are missing. ")[index]
         if overlap:
+            count = "sample" if overlap == 1 else "samples"
             prefix += (f"其中{overlap}次网络异常与本机压力同时出现。",
                        f"通信異常と端末負荷が重なったのは{overlap}回です。",
-                       f"Network issues and local pressure coincided in {overlap} samples. ")[index]
+                       f"Network issues and local pressure coincided in {overlap} {count}. ")[index]
         limit = ("观测只覆盖已采样的时段，无法据此判断长期稳定性或确定根因",
                  "測定した範囲だけでは長期的な安定性や原因は分かりません",
                  "these samples cannot establish long-term stability or a root cause")
@@ -221,7 +233,7 @@ def clauses(bundle, relation, index):
                  rf"To (investigate|check) {scope}, (try comparing|compare)) {comparison}"
                  rf"( and look for differences|)\.")
         caveat = rf"(For now|With the evidence available), {limit[2]}\."
-    return prefix + lead.rstrip(), check, caveat
+    return prefix.replace(".", r"\.") + lead.rstrip(), check, caveat
 
 
 def paragraph(bundle, relation, index):

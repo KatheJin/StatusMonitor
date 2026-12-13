@@ -44,11 +44,11 @@ def build(run_id, assessment, model, language=None):
         instructions = network_report.INSTRUCTIONS
         if "window" in assessment:
             window = assessment["window"]
-            if (set(window) != {"samples","ok","errors","overlap","gap_count","missing","attempts","replied"}
+            if (set(window) != {"samples","ok","errors","overlap","gap_count","missing","attempts","replied","jumps"}
                     or any(type(n) is not int or not 0 <= n <= 75000 for n in window.values())
                     or window["ok"] + window["errors"] > window["samples"]
                     or window["replied"] > window["attempts"] or window["attempts"] > window["samples"]
-                    or window["overlap"] > window["samples"]):
+                    or max(window["overlap"], window["jumps"]) > window["samples"]):
                 raise ValueError("Invalid monitoring evidence")
             bundle["window"] = wire["window"] = window
         summary = assessment["summary"]

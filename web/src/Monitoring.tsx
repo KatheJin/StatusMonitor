@@ -203,6 +203,11 @@ const words: Record<string, string[]> = {
     "Proxy settings prevent direct monitoring.",
   ],
   denied: ["Windows 未允许回显测量，未计为丢包。","Windows により応答測定が拒否されました。損失には含めません。","Windows denied the echo measurement. It is excluded from missed replies."],
+  rtt_jump: [
+    "相邻回显时间变化超过 50 毫秒且超过较低值的一半。请对照当时的下载流量。",
+    "連続する応答時間の差が50ミリ秒を超え、短い方の半分を上回りました。同時刻の受信量と比較してください。",
+    "Adjacent echo times differed by over 50 ms and over half the lower value. Compare download traffic at that time.",
+  ],
   unavailable: [
     "未能采集，请检查权限和存储空间。",
     "権限と空き容量を確認してください。",

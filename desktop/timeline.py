@@ -76,12 +76,15 @@ def analyze(session, rows, before, after, lo, hi, events, history):
             flags.append("latency_rise")
         if row.get("echo") in ("timeout", "unreachable"):
             flags.append("echo_missed")
-        if len(flags) > len(pressure(row)) and pressure(row):
-            overlap += 1
         if prev and row["at"] - prev["at"] > 1.5 * step:
             gaps.append([prev["at"] + step, row["at"]])
         elif prev and row.get("rtt") is not None and prev.get("rtt") is not None:
-            deltas.append(abs(row["rtt"] - prev["rtt"]))
+            change = abs(row["rtt"] - prev["rtt"])
+            deltas.append(change)
+            if change > max(50, min(row["rtt"], prev["rtt"]) * .5):
+                flags.append("rtt_jump")
+        if len(flags) > len(pressure(row)) and pressure(row):
+            overlap += 1
         row["issues"] = flags
         issues.update(flags)
         prev = row
@@ -110,6 +113,8 @@ def analyze(session, rows, before, after, lo, hi, events, history):
         verdict = "pressure" if issues else "hostOnly" if measured else "limited"
     elif issues["echo_missed"]:
         verdict = "echoOnly"
+    elif issues["rtt_jump"]:
+        verdict = "rtt_jump"
     elif issues["latency_rise"]:
         verdict = "slower"
     elif missing or gaps or len(rows) < max(3, expected) or any(e[1] == "gap" for e in events):
