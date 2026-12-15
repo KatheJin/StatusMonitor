@@ -149,6 +149,14 @@ const words: Record<string, string[]> = {
   spikes: ["尖峰", "急上昇", "Spikes"],
   missed: ["未应答", "無応答", "No reply"],
   gaps: ["未采样", "欠測", "Missing"],
+  unavailable: ["不可测", "測定不能", "Unavailable"],
+  gapNote: [
+    "未采样或不可测会降低覆盖率，不计入 ICMP 未应答率。空白不代表网络正常。",
+    "欠測・測定不能はカバー率を下げますが、ICMP 無応答率には含めません。空白は正常を意味しません。",
+    "Missing or unavailable samples reduce coverage. They are excluded from the ICMP no-reply rate. Gaps do not prove a healthy connection.",
+  ],
+  weekend11: ["最近一周 · 周末 11–12 时", "過去7日 · 週末11～12時", "7 days · weekends 11–12"],
+  noData: ["此范围没有可用的测量。请检查日期、时段和网络标签。", "測定記録がありません。日時と回線ラベルを確認してください。", "No measurements in this selection. Check dates, hours and connection label."],
   events: ["异常与缺测区间", "異常・欠測区間", "Events and gaps"],
   unreliable: [
     "长期无应答，不适合作参考",
@@ -595,6 +603,7 @@ type Metrics = {
   spikes: number;
   unsuitable: boolean;
   missing: number;
+  unavailable: number;
   counts: Record<string, number>;
   normalMean: number | null;
   spikeMean: number | null;
@@ -664,6 +673,8 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
           {view.incidents} · ≈ {view.duration} s
         </b>
       </p>
+      {!view.series.length && <p role="status">{l("noData")}</p>}
+      <p className="meta">{l("gapNote")}</p>
       {view.excluded > 0 && (
         <p role="alert">
           {l("edge")} · {view.excluded}
@@ -685,6 +696,7 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
                 l("streak"),
                 l("spikes"),
                 l("gaps"),
+                l("unavailable"),
               ].map((k) => (
                 <th key={k}>{k}</th>
               ))}
@@ -708,6 +720,7 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
                 <td>{r.streak}</td>
                 <td>{r.spikes}</td>
                 <td>{r.missing}</td>
+                <td>{r.unavailable}</td>
               </tr>
             ))}
           </tbody>
@@ -825,6 +838,19 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
     </>
   );
 }
+export function qualityPeriod(session: Pick<Session, "id" | "start" | "end">, preset = 0) {
+  const end = session.end ?? Date.now() / 1000;
+  return {
+    key: session.id,
+    start: preset ? end - 7 * 86400 : Math.max(session.start, end - 900),
+    end,
+    begin: [0, 19, 20, 11][preset],
+    finish: [24, 20, 19, 12][preset],
+    day: preset === 3 ? "weekend" : "all",
+    single: preset === 0,
+  };
+}
+
 function Period({
   lang,
   session,
@@ -837,18 +863,8 @@ function Period({
   second?: boolean;
 }) {
   const l = translator(lang);
-  const [query, choose] = useState(() => {
-    const end = session.end ?? Date.now() / 1000;
-    return {
-      key: session.id,
-      start: Math.max(session.start, end - 900),
-      end,
-      begin: second ? 19 : 0,
-      finish: second ? 20 : 24,
-      day: "all",
-      single: true,
-    };
-  });
+  const [query, choose] = useState(() => qualityPeriod(session));
+  const source = sessions.find((x) => x.id === query.key) ?? session;
   const [result, set] = useState<Report>(),
     [status, show] = useState("loading"),
     [saving, save] = useState(false);
@@ -886,22 +902,11 @@ function Period({
     <section className="panel q-panel">
       <h2>{second ? l("window") : l("name")}</h2>
       <div className="q-row">
-        {["refresh", "peak", "other"].map((k, i) => (
+        {["refresh", "peak", "other", "weekend11"].map((k, i) => (
           <button
             disabled={status === "loading"}
             key={k}
-            onClick={() => {
-              const end = session.end ?? Date.now() / 1000;
-              choose({
-                key: session.id,
-                start: i ? end - 7 * 86400 : Math.max(session.start, end - 900),
-                end,
-                day: "all",
-                begin: [0, 19, 20][i],
-                finish: [24, 20, 19][i],
-                single: i === 0,
-              });
-            }}
+            onClick={() => choose(qualityPeriod(source, i))}
           >
             {l(k)}
           </button>
@@ -928,7 +933,10 @@ function Period({
         <div className="q-fields">
           <label>
             {l("sessions")}
-            <select name="key" defaultValue={query.key}>
+            <select name="key" defaultValue={query.key} onChange={(e) => {
+              const selected = sessions.find((x) => x.id === e.target.value);
+              if (selected) choose(qualityPeriod(selected));
+            }}>
               {sessions
                 .filter((x) => x.scope === "quality")
                 .map((x) => (

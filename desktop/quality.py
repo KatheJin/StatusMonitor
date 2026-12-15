@@ -165,6 +165,25 @@ def measure(role, spec, guard, budget):
                 outcome=result["outcome"], timings=result["timings"])
 
 
+class SamplingWindow:
+    """A monotonic [origin, cutoff) with a separate UTC anchor for evidence."""
+    def __init__(self, requested, seconds):
+        self.origin = monotonic()
+        self.start = time()
+        self.setup_ms = (self.origin-requested)*1000
+        # Initialization must never extend a finite authorization.
+        self.deadline = requested+seconds if seconds else float("inf")
+        self.active = 0.
+
+    def close(self, requested_stop):
+        stop = monotonic() if requested_stop is None else requested_stop
+        self.active = max(0., min(self.deadline,stop)-self.origin)
+
+    def finish(self, db, key):
+        drain = max(0., monotonic()-self.origin-self.active)
+        db.execute("UPDATE q_timing SET active=?,drain_ms=? WHERE id=?", (self.active,drain*1000,key))
+
+
 def next_slot(slot, elapsed, step):
     # Missed deadlines are holes. A slow completion never queues another round.
     return max(slot + step, (int(elapsed // step) + 1) * step)
@@ -174,14 +193,23 @@ def run_lane(role, step, spec, origin, start, guard, sink, host=None):
     budget = m.RollingBudget((3600 // step) * (2 if role == "web" and spec["https"] else 1))
     slot, previous = 0, None
     while not spec["seconds"] or slot < spec["seconds"]:
-        if guard.stop.wait(max(0, origin + slot - monotonic())):
-            return
-        began, at = monotonic(), time()
-        if began >= guard.deadline:
+        # A timer may wake before the requested monotonic boundary.
+        while True:
+            if guard.stop.wait(max(0, origin + slot - monotonic())):
+                return
+            began, at = monotonic(), time()
+            if began >= origin + slot:
+                break
+        if began >= guard.deadline or (guard.cancelled and guard.cancelled.is_set()):
             return
         if abs(at - start - (began - origin)) > 3:
             guard.blocked.set()
             raise m.End("clock")
+        # A long scheduler hiatus can be a missed Windows power notification.
+        # Keep local counters, but never send a catch-up burst on an unconfirmed path.
+        if role != "host" and guard.pin != REHEARSAL and began-origin-slot >= 6:
+            guard.blocked.set()
+        due = slot
         if began - origin - slot >= step:
             slot = int((began - origin) // step) * step
         try:
@@ -198,36 +226,49 @@ def run_lane(role, step, spec, origin, start, guard, sink, host=None):
             row = dict(status="permission")
         except (ValueError, OSError):
             row = dict(status="unknown")
-        end = time()
-        row.update(role=role, slot=slot, at=at, ended=end, elapsed=round((monotonic() - began)*1000, 2))
+        end, done = time(), monotonic()
+        next_due = next_slot(slot, done-origin, step)
+        row.update(role=role,slot=slot,at=at,ended=end,elapsed=round((done-began)*1000,2),
+                   lag_ms=round((began-origin-slot)*1000,2))
+        if due < slot:
+            row["late_from"] = due
+        if next_due > slot+step:
+            row["overrun_until"] = next_due
+        # Never send another echo just to fill a hole left by a late wake-up.
+        if role != "host" and origin+next_due-began < .8*step:
+            row["spacing_skip"] = next_due
+            next_due += step
         sink.put_nowait(row)
-        previous = began
-        slot = next_slot(slot, monotonic() - origin, step)
-        if role != "host" and origin+slot-began < .8*step:
-            slot += step
+        previous, slot = began, next_due
 
 
-def collect(mon, spec, host, start, pin, write):
+def collect(mon, spec, host, pin, write):
     """Only this consumer writes SQLite. Abort rather than lose evidence on overload."""
-    origin = monotonic() - max(0, time() - start)
-    end = origin + spec["seconds"] if spec["seconds"] else float("inf")
-    # A token is never reused by a later session, even if a DNS call is still unwinding.
-    guard = Guard(pin, Event(), mon.reset, end)
+    # Prepare counters, storage and workers before the first scheduled slot.
+    ready = Event()
+    guard = Guard(pin, Event(), mon.reset, float("inf"))
     guard.cancelled = mon.stop
     inbox = queue.Queue(256)
     errors = queue.SimpleQueue()
 
     def worker(role, step):
         try:
-            run_lane(role, step, spec, origin, start, guard, inbox, host if role == "host" else None)
+            ready.wait()
+            if not guard.stop.is_set():
+                run_lane(role, step, spec, window.origin, window.start, guard, inbox, host if role == "host" else None)
         except Exception as error:
             errors.put(error)
             guard.stop.set()
 
     threads = [Thread(target=worker, args=pair, daemon=True) for pair in lanes(spec).items()]
+    window = None
     try:
         for t in threads:
             t.start()
+        window = mon.schedule = SamplingWindow(mon.requested_at,spec["seconds"])
+        end = guard.deadline = window.deadline
+        ready.set()
+        write.arm(window)
         while not mon.stop.is_set() and monotonic() < end and errors.empty():
             mon.stop.wait(min(1, max(0, end-monotonic())))
             batch = [inbox.get_nowait() for _ in range(inbox.qsize())]
@@ -236,7 +277,10 @@ def collect(mon, spec, host, start, pin, write):
             if guard.blocked.is_set():
                 mon.error = "reconfirm"
     finally:
+        if window is not None:
+            window.close(mon.stop.requested)
         guard.stop.set()
+        ready.set()
         for t in threads:
             if t.ident is not None:
                 t.join(1)

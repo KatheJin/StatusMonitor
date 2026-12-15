@@ -136,7 +136,7 @@ internal sealed partial class DesktopWindow
 
     async void RecordPower(int change)
     {
-        if(engine==null || origin==null || closing || (change!=4 && change!=18)) return;
+        if(engine==null || origin==null || closing || (change!=4 && change!=7 && change!=18)) return;
         await commands.WaitAsync();
         try {
             if(!closing) await Pipe(new {action="monitorPower",value=change==4?"suspend":"resume"});

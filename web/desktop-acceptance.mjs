@@ -149,6 +149,27 @@ async function measureTree(){
     const echo=rows.filter(r=>r.role!=="host");
     const replies=echo.filter(r=>r.status==="reply").length;
     const skew=echo.map(r=>Math.abs(r.at-run.start-r.slot)*1000);
+    const timing=db.prepare("SELECT setup_ms,active,drain_ms FROM q_timing WHERE id=?").get(run.id);
+    assert.ok(timing.active>0 && Math.abs(run.end-run.start-timing.active)<.001);
+    const expected=Math.ceil(timing.active);
+    const lanes={};
+    for(const role of ["gateway","ref1","ref2"]){
+      const lane=echo.filter(r=>r.role===role).sort((a,b)=>a.slot-b.slot);
+      const seen=new Set(lane.map(r=>r.slot));
+      assert.equal(seen.size,lane.length);
+      assert.ok(lane.every(r=>r.slot>=0 && r.slot<timing.active));
+      const holes=Array.from({length:expected},(_,i)=>i).filter(i=>!seen.has(i));
+      lanes[role]={
+        first:lane[0]?.slot,last:lane.at(-1)?.slot,observed:lane.length,
+        first_lag_ms:lane[0]?.lag_ms,max_lag_ms:Math.max(...lane.map(r=>r.lag_ms)),
+        missing:holes.map(i=>[i,
+          lane.some(r=>r.spacing_skip===i)?"spacing":
+          lane.some(r=>r.late_from<=i && i<r.slot)?"late wake":
+          lane.some(r=>r.slot<i && i<r.overrun_until)?"overrun":
+          i>lane.at(-1)?.slot?"stop boundary":"unexplained"]),
+        no_reply:lane.filter(r=>["timeout","unreachable"].includes(r.status)).length,
+      };
+    }
     const names=new Set(snapshots.flatMap(s=>s.rows.map(r=>r.Name.toLowerCase())));
     const result={
       seconds,logical_processors:availableParallelism(),cpu_seconds:cpu,cpu_percent:100*cpu/seconds/availableParallelism(),
@@ -158,10 +179,16 @@ async function measureTree(){
       tree_io_write:writes,tree_io_read:reads,refreshes:refresh.length,
       refresh_p95_ms:p95(refresh.map(r=>r.ms)),live_http_transfer_bytes:refresh.reduce((s,r)=>s+r.bytes,0),
       echo_sent:run.spent,echo_replies:replies,icmp_payload_bytes:(run.spent+replies)*32,
-      duration:run.end-run.start,echo_observed:echo.length,due:Math.ceil(run.end-run.start)*3,
+      duration:timing.active,setup_ms:timing.setup_ms,drain_ms:timing.drain_ms,
+      echo_observed:echo.length,due:expected*3,lanes,monotonic_p95_ms:p95(echo.map(r=>r.lag_ms)),
       start_error_p95_ms:p95(skew),host_samples:rows.length-echo.length
     };
     console.log("QUALITY_TREE "+JSON.stringify(result));
+    const gaps=Object.values(lanes).flatMap(v=>v.missing);
+    assert.equal(echo.length+gaps.length,result.due);
+    assert.ok(!gaps.some(([,cause])=>cause==="unexplained"));
+    assert.equal(echo.length,run.spent);
+    assert.equal(replies,echo.length);
     measures.quality=result;
     assert.ok(result.webview && result.engine && result.host_samples>=3);
     assert.ok(refresh.length>=3 && replies>=30 && run.spent<=180);

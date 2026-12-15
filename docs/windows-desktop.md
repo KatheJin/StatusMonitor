@@ -39,6 +39,14 @@ Run `python -m pytest -q tests/test_quality_lifetime.py tests/test_quality_lanes
 
 The Windows job prints `QUALITY_TREE` from the packaged native executable. It samples the window, engine and WebView2 descendants by PID and creation time. CPU uses adjacent matched processes and logical CPU capacity. Short-lived children between samples can be missed. Summed working sets can count shared pages more than once. The private tree growth and series database growth are separate from total read/write counters. Loopback echo payload and WebView resource transfer sizes cover the measured application exchanges only. They exclude network headers, browser background traffic and engine pipe messages. Refresh latency runs from the live request through two animation frames. No comparison with another product or resource advantage follows from this experiment.
 
+### Measurement boundaries
+
+The multi-target clock starts after counter initialization and worker creation. The first stop request closes the interval immediately, even when an in-flight operation or a database flush takes longer. A finite grant still expires relative to the original authorization. Setup and drain time are reported separately. A crash can recover only committed data, with no automatic restart. Windows shutdown can interrupt the final batch.
+
+**Missing** counts scheduled slots with no row. **Unavailable** counts recorded slots without a usable result, such as permission restrictions or a missing route. Both lower coverage. Neither contributes to ICMP non-replies. A gap interrupts a streak. The Windows rehearsal logs per-lane slot boundaries, monotonic start error and skipped slots. A late wake, an overrun or the minimum spacing rule can create real gaps. No probe is sent to make up for one.
+
+Run `python -m pytest -q tests/test_quality_boundaries.py` to replay the two original CI durations with controlled setup, drain and wake-up delays. The original aggregate counts cannot identify which slots were absent. Use the new per-lane evidence to distinguish the mechanisms.
+
 ### Development measurements
 
 With the seeded workload above, the SQLite file reached 4,276,224 bytes on day one, 16,232,448 on day seven, 52,891,648 on day thirty and 52,989,952 on day thirty-two. The last thirty days contained 43,200 minute blocks and all 720 injected incidents. One local 30-day query took 6.09 seconds. These results depend on symptom density, interface count, compressibility and available capacity.

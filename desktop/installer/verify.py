@@ -181,6 +181,9 @@ def verify(directory, source):
             or len(portable_paths) != receipt["portable_build"]["files"]
             or any(receipt["sha256"].get(name) != expected[name] for name in (PORTABLE, SETUP))):
         raise ValueError("Release provenance differs")
+    # Compare these verified raw bytes with each archive:false artifact digest.
+    for name in sorted(ASSETS | {"SHA256SUMS.txt"}):
+        print("VERIFIED_FILE", hashlib.sha256((directory / name).read_bytes()).hexdigest(), name)
     print("Distribution privacy checks passed for Setup, portable files, metadata and nested archives")
     print(f"Verified {len(expected)} release assets and {len(internal)} portable file hashes at {source}")
 

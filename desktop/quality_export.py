@@ -9,7 +9,7 @@ from desktop.quality import ECHOES, targets
 from desktop.monitor import connect
 from desktop.quality_store import history, include, unpack
 
-COLUMNS = ("expected","valid","missing","coverage","median","p95","maximum","jitter","spikes",
+COLUMNS = ("expected","valid","missing","unavailable","coverage","median","p95","maximum","jitter","spikes",
            "normalMean","spikeMean","streak","noReply","unsuitable","https","resolved")
 DIRECTIONS = {
     "local": ("Check the PC and LAN first","优先检查本机和局域网","端末と LAN を優先して確認"),
@@ -70,6 +70,9 @@ def render(view, language, csv_only):
     detail=t("Times in UTC. RTT and jitter in ms. Ratios range from 0 to 1. Gaps and unknown bounds are not recoveries.",
              "时间为 UTC，延迟和波动单位为毫秒，比率范围 0 至 1。空白和缺测不表示恢复。",
              "時刻は UTC、RTT と変動は ms、比率は 0～1 です。欠測や空欄を回復と見なしません。")
+    detail += " " + t("Unscheduled or unavailable samples are excluded from ICMP no-reply ratios. A missing slot is a gap in evidence.",
+                      "未采样和不可测不计入 ICMP 未应答率。缺测仅表示证据缺口。",
+                      "欠測・測定不能は ICMP 無応答率から除外します。欠測は記録の空白です。")
     title += " · LOOPBACK" if view["config"].get("rehearsal") else ""
     html = ['<!doctype html><meta charset="utf-8"><title>'+title+'</title>',
             '<style>body{font:15px system-ui;margin:3%;color:#17304a}table{border-collapse:collapse;margin:18px 0;font-size:12px}'
@@ -113,7 +116,7 @@ def samples(mon, query):
     view=history(mon,**query)
     buf=StringIO(newline="")
     writer=csv.writer(buf)
-    writer.writerow(("session","target","role","scheduled UTC","start UTC","end UTC","result",
+    writer.writerow(("session","target","role","scheduled UTC","start UTC","end UTC","result","scheduler lag ms",
                      "RTT ms","baseline ms","threshold ms","spike","DNS","DNS ms","HTTP","HTTPS success",
                      "CPU %","memory B","read ms","write ms","RX B/s","TX B/s","links up"))
     names=targets(view["config"])
@@ -133,7 +136,7 @@ def samples(mon, query):
                         continue
                     role=r["role"]
                     target="loopback" if view["config"].get("rehearsal") and role in ECHOES else names[role]
-                    writer.writerow((i+1,target,role,stamp(scheduled),stamp(r["at"]),stamp(r["ended"]),r["status"],
+                    writer.writerow((i+1,target,role,stamp(scheduled),stamp(r["at"]),stamp(r["ended"]),r["status"],r.get("lag_ms"),
                         *(r.get(k) for k in ("rtt","baseline","threshold","spike","dns","dns_ms","http","ok")),
                         *(r.get("values",{}).get(k) for k in ("cpu","available_memory","read_latency","write_latency","rx","tx")),
                         sum(x["up"] for x in r["interfaces"]) if r.get("interfaces") else None))

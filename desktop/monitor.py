@@ -207,6 +207,25 @@ def probe(spec, route, spend, fixture):
     return data
 
 
+class StopSignal(threading.Event):
+    """The first cancellation closes the sampling window, before any flush or joins."""
+    def __init__(self):
+        super().__init__()
+        self._stamp_lock = threading.Lock()
+        self.requested = None
+
+    def set(self):
+        with self._stamp_lock:
+            if self.requested is None:
+                self.requested = monotonic()
+            super().set()
+
+    def clear(self):
+        with self._stamp_lock:
+            self.requested = None
+            super().clear()
+
+
 class Monitor:
     def __init__(self, path, counters=None):
         self.path = Path(path)
@@ -214,7 +233,7 @@ class Monitor:
         self.lock = threading.Lock()
         self.thread = None
         self.closed = False
-        self.stop = threading.Event()
+        self.stop = StopSignal()
         self.reset = threading.Event()
         self.counters = counters
         self.error = None
@@ -238,12 +257,15 @@ class Monitor:
             self.reset.clear()
             self.error = None
             self.key = uuid4().hex
+            self.schedule = None
+            self.requested_at = monotonic()
             start = time()
             with closing(connect(self.path)) as db, db:
-                prune(db, start)
                 db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,0,'running',NULL)",
                            (self.key, start, spec["scope"], spec.get("target",spec.get("label","")), spec["cadence"],
                             spec["seconds"], spec["budget"]))
+                # Enforce the session cap in the same transaction as insertion.
+                prune(db, start)
                 if multi:
                     quality_store.register(db,self.key,spec,self.pin,start)
             self.thread = threading.Thread(target=self.run, args=(spec, start), daemon=True)
@@ -286,7 +308,7 @@ class Monitor:
                 if spec["scope"]=="quality":
                     from desktop import quality, quality_store
                     writer = quality_store.Writer(db,self.key,spec,start,self.path)
-                    quality.collect(self,spec,host,start,self.pin,writer)
+                    quality.collect(self,spec,host,self.pin,writer)
                 else:
                     self.collect(db, spec, host, url, start)
         except End as why:
@@ -298,12 +320,17 @@ class Monitor:
         finally:
             try:
                 with closing(connect(self.path)) as db, db:
-                    finished = time()
-                    if spec["seconds"]:
-                        finished = min(finished, start+spec["seconds"])
-                    db.execute("UPDATE sessions SET state=?,end=max(?,COALESCE("
-                               "(SELECT latest FROM q_profile WHERE q_profile.id=sessions.id),start)) "
-                               "WHERE id=?", (state, finished, self.key))
+                    if self.schedule is not None:
+                        # Replies already in flight can complete after the stop boundary.
+                        self.schedule.finish(db, self.key)
+                        finished = self.schedule.start + self.schedule.active
+                        db.execute("UPDATE sessions SET state=?,end=? WHERE id=?", (state, finished, self.key))
+                    else:
+                        finished = time()
+                        if spec["seconds"]:
+                            finished = min(finished, start+spec["seconds"])
+                        db.execute("UPDATE sessions SET state=?,end=max(?,start) WHERE id=?",
+                                   (state, finished, self.key))
             except (OSError, sqlite3.Error):
                 self.error = "storage"
 

@@ -32,6 +32,8 @@ def unpack(data):
 def schema(db):
     db.execute("CREATE TABLE IF NOT EXISTS q_profile(id TEXT PRIMARY KEY REFERENCES sessions(id) "
                "ON DELETE CASCADE, cohort TEXT, config TEXT, latest REAL, seeds BLOB, evidence_until INTEGER)")
+    db.execute("CREATE TABLE IF NOT EXISTS q_timing(id TEXT PRIMARY KEY REFERENCES sessions(id) "
+               "ON DELETE CASCADE, setup_ms REAL, active REAL, drain_ms REAL)")
     db.execute("CREATE TABLE IF NOT EXISTS q_live(id TEXT REFERENCES sessions(id) ON DELETE CASCADE,"
                "slot INTEGER, at REAL, incidents BLOB, PRIMARY KEY(id,slot))")
     db.execute("CREATE INDEX IF NOT EXISTS q_live_age ON q_live(at)")
@@ -84,6 +86,13 @@ class Writer:
         recent = unpack(seeds) if seeds else {}
         self.baselines = {k:q.Baseline(recent.get(k,())) for k in q.ECHOES}
         self.last_prune = -1
+
+    def arm(self, schedule):
+        self.start = schedule.start
+        with self.db:
+            self.db.execute("UPDATE sessions SET start=? WHERE id=?", (self.start,self.key))
+            self.db.execute("UPDATE q_profile SET latest=? WHERE id=?", (self.start,self.key))
+            self.db.execute("INSERT INTO q_timing(id,setup_ms) VALUES(?,?)",(self.key,schedule.setup_ms))
 
     def __call__(self, batch, spent):
         by_minute = {}

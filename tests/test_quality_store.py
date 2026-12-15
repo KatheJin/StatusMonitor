@@ -66,7 +66,7 @@ def test_long_session_recovery_and_cross_session(tmp_path):
     assert prior["roles"]["ref1"]["expected"]==180 and not prior["excluded"]
     mon.clear()
     with closing(m.connect(path)) as db:
-        for table in ("q_minute","q_raw","q_profile","q_refresh","q_live"):
+        for table in ("q_minute","q_raw","q_profile","q_refresh","q_live","q_timing"):
             assert not db.execute("SELECT 1 FROM "+table).fetchone()
 
 
@@ -93,6 +93,14 @@ def test_isolated_lanes_and_manual_stop(tmp_path,monkeypatch):
     assert result["config"]["rehearsal"] and result["roles"]["ref1"]["valid"]>=1
     assert series(mon)["current"]["state"]=="stopped"
     assert not result["votes"].get("clear")
+    with closing(m.connect(mon.path)) as db:
+        setup,active,drain=db.execute("SELECT setup_ms,active,drain_ms FROM q_timing").fetchone()
+        assert setup>=0 and drain>=0 and active>0
+        assert active==pytest.approx(mon.stop.requested-mon.schedule.origin)
+        assert result["end"]-result["start"]==pytest.approx(active,abs=.00001)
+    mon.clear()
+    with closing(m.connect(mon.path)) as db:
+        assert not db.execute("SELECT 1 FROM q_timing").fetchone()
 
 
 def test_capacity_pressure_and_rolling_tiers(tmp_path,monkeypatch):

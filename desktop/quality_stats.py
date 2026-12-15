@@ -200,6 +200,7 @@ class Totals:
             unsuitable |= muted
             normal = counts["reply"]-a["spikes"]
             output[role] = dict(counts=counts,expected=a["n"],valid=valid,missing=missing,
+                unavailable=sum(counts.values())-valid,
                 coverage=round(valid/a["n"],4) if a["n"] else None,unsuitable=muted,
                 median=quantile(rtt,.5),p95=quantile(rtt,.95),maximum=max(rtt,default=None),
                 jitter=quantile(a["delta"],.5),spikes=a["spikes"],streak=a["longest"],

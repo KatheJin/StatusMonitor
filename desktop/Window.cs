@@ -58,7 +58,12 @@ internal sealed partial class DesktopWindow : Form
         InitCaption();
         Shown += async delegate { await Open(); };
         FormClosing += async (sender, e) => {
-            if (closeReady || browserStopped == null) { closing = true; return; }
+            // Never veto Windows shutdown or logoff to wait for WebView. OnFormClosed
+            // closes the engine pipe. An interrupted exit recovers committed batches.
+            if (e.CloseReason == CloseReason.WindowsShutDown || closeReady || browserStopped == null) {
+                closing = true;
+                return;
+            }
             e.Cancel = true;
             if (closing) return;
             closing = true;
