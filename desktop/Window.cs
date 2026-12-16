@@ -55,6 +55,7 @@ internal sealed partial class DesktopWindow : Form
         status.Text = Words("Opening local diagnostics…", "正在打开本地诊断…", "ローカル診断を開いています…");
         Controls.Add(browser); Controls.Add(status);
         Theme.Apply(this);
+        Resize += delegate { UpdateBrowserVisibility(); };
         Shown += async delegate { await Open(); };
         FormClosing += async (sender, e) => {
             // Never veto Windows shutdown or logoff to wait for WebView. OnFormClosed
@@ -215,6 +216,7 @@ internal sealed partial class DesktopWindow : Form
             browserStopped = new TaskCompletionSource<bool>();
             env.BrowserProcessExited += (s, e) => browserStopped.TrySetResult(true);
             var core = browser.CoreWebView2;
+            UpdateBrowserVisibility();
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
@@ -271,6 +273,25 @@ internal sealed partial class DesktopWindow : Form
             case "storage_full": status.Text = Words("Disk space is insufficient. Free space, then reopen the app.", "可用空间不足。请释放磁盘空间后重新打开。", "空き容量が不足しています。容量を確保してから開いてください。"); break;
         }
         Console.Error.WriteLine("Desktop startup status: " + reason);
+    }
+
+    bool? lastMinimized;
+    void UpdateBrowserVisibility()
+    {
+        if (closing || browser.IsDisposed || browser.CoreWebView2 == null) return;
+        bool minimized = WindowState == FormWindowState.Minimized;
+        if (lastMinimized == minimized) return;
+        lastMinimized = minimized;
+        // Hide only the renderer. Pipe commands and the independently scheduled engine stay live.
+        browser.Visible = !minimized;
+        try {
+            browser.CoreWebView2.MemoryUsageTargetLevel = minimized
+                ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+        catch (NotImplementedException) { } // Older Evergreen runtime
+        catch (NotSupportedException) { }
+        catch (COMException) { }
+        catch (InvalidOperationException) { }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

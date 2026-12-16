@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame','park','unpark','save-quality')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -105,7 +105,7 @@ public static class ProductWindow {
                     var current=new StringBuilder(128);
                     ReadText(child,0x000d,(IntPtr)current.Capacity,current);
                     if (System.Text.RegularExpressions.Regex.IsMatch(current.ToString(),
-                        @"^StatusMonitor-report-[0-9a-f]{8}(\.json)?$") || current.ToString()==path) edit=child;
+                        @"^(StatusMonitor-report-[0-9a-f]{8}(\.json)?|Network-quality-[0-9]{8}-[0-9]{6}(\.html)?)$") || current.ToString()==path) edit=child;
                 }
                 if (kind=="Button" || kind=="Edit") controls.Add(kind+"#"+id);
                 return true;
@@ -140,6 +140,10 @@ public static class ProductWindow {
     static IntPtr ScreenPoint(IntPtr h,int x,int y) {
         var p=new Pt{x=x,y=y}; if(!ClientToScreen(h,ref p)) throw new InvalidOperationException("Client bounds unavailable");
         return new IntPtr((p.y<<16)|(p.x&0xffff));
+    }
+    public static bool Park(IntPtr h,bool minimize) {
+        EditMessage(h,0x112,(IntPtr)(minimize?0xf020:0xf120),IntPtr.Zero);
+        return IsIconic(h)==minimize;
     }
     public static void CheckFrame(IntPtr h) {
         Rect r,outer;
@@ -196,9 +200,18 @@ do {
     Start-Sleep -Milliseconds 200
 } while ([datetime]::UtcNow -lt $deadline)
 if ($handle -eq [IntPtr]::Zero) {throw 'No visible product window owned by the acceptance process'}
+if ($Action -in 'park','unpark') {
+    if (![ProductWindow]::Park($handle,($Action -eq 'park'))) { throw 'Window state mismatch' }
+    exit 0
+}
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
-if ($Action -eq 'export-file') {
+if ($Action -in 'export-file','save-quality') {
     $output = Join-Path $env:RUNNER_TEMP 'desktop-report-export.json'
+    if ($Action -eq 'save-quality') {
+        if ($Value -notin @('before','after')) { throw 'Invalid quality test' }
+        $output = Join-Path $env:RUNNER_TEMP ("quality-" + $Value + ".html")
+        $Value = $output
+    }
     if ($Value -ne $output -or (Test-Path -LiteralPath $output)) { throw 'Unexpected export destination' }
     $until = [DateTime]::UtcNow.AddSeconds(30)
     do {

@@ -125,7 +125,12 @@ export function DesktopApp() {
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
     if (!h || h.available_after * 1000 <= Date.now()) return;
-    const timer = window.setInterval(() => setClock(Date.now()), 500);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        setClock(Date.now());
+        if (h.available_after * 1000 <= Date.now()) window.clearInterval(timer);
+      }
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [h?.available_after]);
   const secondsLeft = Math.max(0, Math.ceil((h?.available_after ?? 0) - clock / 1000));

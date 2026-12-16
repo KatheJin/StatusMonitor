@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Activity, Play, Square } from "lucide-react";
 import { languages, type Lang } from "./i18n";
-import { QualityHistory } from "./Quality";
+import { QualityHistory, useForeground } from "./Quality";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { native, request } from "./desktopData";
 
@@ -473,7 +473,9 @@ export function Monitoring({
   )[scope];
   const budget = ((duration || 3600) / cadence) * cost;
   const scopes = ["host", "loopback", "gateway", "public"];
+  const foreground=useForeground();
   useEffect(() => {
+    if (!foreground) return;
     const ctrl = new AbortController();
     let timer: number;
     async function update() {
@@ -503,7 +505,7 @@ export function Monitoring({
       ctrl.abort();
       window.clearTimeout(timer);
     };
-  }, [key, span, custom, refresh]);
+  }, [key, span, custom, refresh, foreground]);
   async function action(name: string, value = "") {
     if (busy) return;
     wait(true);

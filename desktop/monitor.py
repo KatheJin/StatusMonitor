@@ -250,6 +250,7 @@ class Monitor:
                 raise ValueError("busy")
             if shutil.disk_usage(self.path.parent).free < CAP:
                 raise OSError("free_space")
+            self.last_report = None
             self.rehearsal = bool(spec.get("rehearsal"))
             if multi:
                 self.pin = quality.REHEARSAL if spec.get("rehearsal") else quality.initial_route()
@@ -287,6 +288,7 @@ class Monitor:
             with closing(connect(self.path)) as db:
                 with db:
                     db.execute("DELETE FROM sessions")
+                    self.last_report = None
                 db.execute("VACUUM")
         return {"cleared": True}
 

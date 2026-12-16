@@ -245,3 +245,21 @@ raise RuntimeError('fixture timeout')
     with closing(m.connect(path)) as db:
         assert db.execute("PRAGMA integrity_check").fetchone()==("ok",)
         assert db.execute("PRAGMA foreign_key_check").fetchall()==[]
+
+
+def test_closed_report_reuse_is_scoped_and_clear_invalidates(tmp_path):
+    path = tmp_path/"series.db"
+    m.setup(path)
+    at = time()-180
+    with closing(m.connect(path)) as db,db:
+        key=archive(db,path,at)
+        db.execute("UPDATE sessions SET state='stopped',end=? WHERE id=?",(at+60,key))
+    mon=m.Monitor(path)
+    first=store.history(mon,key,at,at+60,single=True)
+    assert store.history(mon,key,at,at+60,single=True) is first
+    assert store.history(mon,key,at,at+60,single=False) is not first
+    assert store.history(mon,key,at+20,at+30,single=True)["roles"]["ref1"]["valid"]==10
+    mon.clear()
+    assert mon.last_report is None
+    with pytest.raises(ValueError):
+        store.history(mon,key,at,at+60,single=True)

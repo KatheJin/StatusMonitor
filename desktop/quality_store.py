@@ -8,6 +8,7 @@ import re
 import shutil
 from time import time
 import zlib
+import time as time_module
 
 from desktop import monitor as m
 from desktop import quality as q
@@ -26,7 +27,7 @@ def unpack(data):
     block = decoder.decompress(data, 2**20)
     if not decoder.eof or decoder.unused_data:
         raise ValueError("block")
-    return json.loads(block)
+    return json.loads(block.decode("utf-8"))
 
 
 def schema(db):
@@ -160,6 +161,15 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
         start = start if start is not None else max(origin,end-900)
         if not (0<=start<end<=time()+60 and end-start<=TREND+DAY):
             raise ValueError("time")
+        # Cache only a single immutable, closed time window on its owning Monitor.
+        # Running reports can change at any instant. Never reuse them for exports.
+        cacheable = single and stop is not None and isinstance(mon,m.Monitor) and not mon.running()
+        if cacheable:
+            token = (key,start,end,day,begin,finish,mon.path.stat().st_mtime_ns,
+                     time_module.tzname,time_module.daylight)
+            saved = getattr(mon,"last_report",None)
+            if saved and saved[0] == token:
+                return saved[1]
         totals = Totals(spec)
         runs = db.execute("SELECT id,start,COALESCE(end,?),state FROM sessions JOIN q_profile USING(id) "
                           "WHERE cohort=? AND start<? AND (end IS NULL OR end>?) ORDER BY start",
@@ -242,6 +252,10 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
                     start=start,end=end,day=day,begin=begin,finish=finish,excluded=len(boundaries),
                     rawFrom=raw_from,rawTo=raw_to)
         report["diagnosis"] = {lang:narrative(report,lang) for lang in LANGUAGES}
+        if cacheable and mon.path.stat().st_mtime_ns == token[6]:
+            with mon.lock:
+                if not mon.running() and mon.path.stat().st_mtime_ns == token[6]:
+                    mon.last_report = token,report
         return report
 
 

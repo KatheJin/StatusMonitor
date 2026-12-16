@@ -247,3 +247,80 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 30
+  windows-comparison:
+    if: github.event_name == 'pull_request' && github.head_ref == 'feature/024-desktop-diagnosis' && github.repository == 'KatheJin/StatusMonitor'
+    needs: windows-x64-build
+    runs-on: windows-2025
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          path: ${{ runner.temp }}/comparison
+      - uses: actions/download-artifact@v4
+        with:
+          name: StatusMonitor-Windows-distribution
+          run-id: 49485665759
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/previous
+      - name: Verify both inputs before starting a window
+        run: |
+          $old = "$env:RUNNER_TEMP/previous/StatusMonitor-Portable-x64.zip"
+          if ((Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash -ne '4d0ee9eac76dfe0f822e268c6cec6b8c52fb5af89a2a57dc8c5291ae80d212cb') { throw 'Baseline mismatch' }
+          python desktop/installer/verify.py "$env:RUNNER_TEMP/comparison/distribution" (git rev-parse HEAD)
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $old -DestinationPath "$env:RUNNER_TEMP/baseline"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/comparison/distribution/StatusMonitor-Portable-x64.zip" -DestinationPath "$env:RUNNER_TEMP/portable"
+      - name: Verify the Windows WebView2 prerequisite on the disposable Server image
+        shell: powershell
+        run: |
+          $pkg = "$env:RUNNER_TEMP/portable/StatusMonitor"
+          Add-Type -Path "$pkg/Microsoft.Web.WebView2.Core.dll"
+          [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::SetLoaderDllFolderPath($pkg)
+          try { $version = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString($null) }
+          catch { $version = $null }
+          if (!$version) {
+            $installer = "$env:RUNNER_TEMP/WebView2Bootstrapper.exe"
+            Invoke-WebRequest -UseBasicParsing 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $sig = Get-AuthenticodeSignature -FilePath $installer
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WebView2 publisher verification failed' }
+            $install = Start-Process -FilePath $installer -ArgumentList '/silent','/install' -WindowStyle Hidden -PassThru -Wait
+            if ($install.ExitCode -ne 0) { throw "WebView2 setup failed: $($install.ExitCode)" }
+            $version = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString($null)
+          }
+          Write-Output "Runner WebView2: $version"
+      - uses: actions/checkout@v4
+        with:
+          ref: 84a3202ec4cc5a13a8438e985743296f2165357a
+          path: baseline-source
+          persist-credentials: false
+      - name: Measure cold storage queries with identical seeded workloads
+        run: |
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location baseline-source
+          Write-Output "Before 024"
+          python -B -m scripts.measure_quality_store
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          Write-Output "After 024"
+          python -B -m scripts.measure_quality_store
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Compare six phases on one disposable machine
+        run: |
+          python scripts/desktop_standard_user.py performance "$env:RUNNER_TEMP/baseline/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/portable/StatusMonitor/StatusMonitor.exe" "$env:RUNNER_TEMP/paired"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-before-after
+          path: ${{ runner.temp }}/paired
+          retention-days: 30

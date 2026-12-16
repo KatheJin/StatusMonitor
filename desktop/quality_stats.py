@@ -136,6 +136,7 @@ def extend(groups, episode, step, key):
 
 class Totals:
     def __init__(self, spec):
+        self.rates = lanes(spec)
         self.findings = Findings(spec)
         self.spec = spec
         self.roles = {k:dict(n=0,counts=Counter(),rtt=Counter(),delta=Counter(),spikes=0,
@@ -150,7 +151,8 @@ class Totals:
 
     def add(self, summary, key, at=None):
         self.findings.add(summary,key,at)
-        self.votes.update(summary["votes"])
+        for k,n in summary["votes"].items():
+            self.votes[k] += n
         for group, data in summary["host"].items():
             totals = self.host.setdefault(group,{})
             for k,(n,total,low,high) in data.items():
@@ -170,13 +172,16 @@ class Totals:
                 self.short += 1
             self.latest[1] = end
             self.duration += end-start+1
-        for role, step in lanes(self.spec).items():
+        for role, step in self.rates.items():
             a, b = self.roles[role], summary["roles"][role]
-            a["counts"].update(b["counts"])
+            for k,n in b["counts"].items():
+                a["counts"][k] += n
             for k in ("n","ok","dns","spikes","raised"):
                 a[k] += b.get(k,0)
             for k in ("delta","rtt"):
-                a[k].update(dict(b.get(k,[])))
+                hist = a[k]
+                for value,n in b.get(k,()):
+                    hist[value] += n
             if "last" in b:
                 a["last"] = b["last"]
             if "first" in b:

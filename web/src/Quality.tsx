@@ -249,6 +249,17 @@ export function hourlyCost(
     3600 + ((custom ? 3 : 2) * 3600) / cadence + (site ? (https ? 120 : 60) : 0)
   );
 }
+export function useForeground() {
+  const [visible,set]=useState(()=>!document.hidden);
+  useEffect(()=>{
+    const refresh=()=>set(!document.hidden);
+    document.addEventListener("visibilitychange",refresh);
+    refresh();
+    return ()=>document.removeEventListener("visibilitychange",refresh);
+  },[]);
+  return visible;
+}
+
 export function QualityHome({
   lang,
   history,
@@ -272,8 +283,10 @@ export function QualityHome({
     [hostStep, host] = useState(10),
     [seconds, duration] = useState(0),
     [consent, allow] = useState(false);
+  const visible=useForeground();
   const budget = hourlyCost(cadence, custom, site, https);
   useEffect(() => {
+    if(!visible) return;
     const ctrl = new AbortController();
     let timer: number;
     async function read() {
@@ -318,7 +331,7 @@ export function QualityHome({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [rev, lang]);
+  }, [rev, lang, visible]);
   async function action(name: string, data?: object) {
     if (busy) return;
     wait(true);
@@ -397,7 +410,7 @@ export function QualityHome({
           {live.scope==="quality" && <span>{l("recentRate")} <b>{percent(live.recentCoverage ?? null)}</b></span>}
           {samples.map(([k, v]) => (
             <span key={k}>
-              {l(k)} {live.addresses?.[k]}{" "}
+              {l(k)} {live.rehearsal?"":live.addresses?.[k]}{" "}
               <b>{v?.[2] != null ? v[2] + " ms" : l(v?.[1] ?? "unknown")}</b>
             </span>
           ))}

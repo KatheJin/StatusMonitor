@@ -50,7 +50,8 @@ class Findings:
         if at is not None:
             hour = int(datetime.fromtimestamp(at).hour == 19)
             for k, groups in self.hourly.items():
-                groups[hour].update(dict(block["roles"][k].get("rtt",())))
+                for value,n in block["roles"][k].get("rtt",()):
+                    groups[hour][value] += n
         info = block.get("diagnostic")
         if info is None:
             self.legacy += 1

@@ -15,6 +15,8 @@ def main():
     target, *args = sys.argv[1:]
     if target == "portable" and len(args) == 2:
         command = [shutil.which("node"), "web/desktop-acceptance.mjs", *args]
+    elif target == "performance" and len(args) == 3:
+        command = [shutil.which("node"), "web/desktop-performance.mjs", *args]
     elif target == "setup" and not args:
         command = [sys.executable, "desktop/installer/acceptance.py"]
     else:
