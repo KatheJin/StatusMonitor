@@ -30,7 +30,7 @@ def tables(view):
     names=targets(spec)
     if spec.get("rehearsal"):
         names.update({k:"loopback" for k in ECHOES})
-    yield ("UTC start","UTC end","local days","hours from","until","sessions","episodes","estimated seconds","excluded edges"), [
+    yield ("UTC start","UTC end","local days","hours from","until","sessions","fluctuation intervals","sampled span s (not downtime)","excluded edges"), [
         (stamp(view["start"]),stamp(view["end"]),view["day"],view["begin"],view["finish"],len(view["sessions"]),
          view["incidents"],view["duration"],view["excluded"])]
     yield ("session","start UTC","end UTC","state"), [(i+1,stamp(s["fromTime"]),stamp(s["toTime"]),s["state"])
@@ -55,9 +55,11 @@ def render(view, language, csv_only):
         return items[idx]
     directions = [(t(*DIRECTIONS[k]),v) for k,v in view["votes"].items()]
     sections = [((t("Investigation","排查方向","調査対象"),t("Rounds","轮次","回数")),directions), *tables(view)]
+    lines = view.get("diagnosis",{}).get(language,[])
     if csv_only:
         buf=StringIO(newline="")
         writer=csv.writer(buf)
+        writer.writerows([[line] for line in lines])
         for columns, rows in sections:
             writer.writerow(columns)
             writer.writerows(rows)
@@ -75,10 +77,11 @@ def render(view, language, csv_only):
                       "欠測・測定不能は ICMP 無応答率から除外します。欠測は記録の空白です。")
     title += " · LOOPBACK" if view["config"].get("rehearsal") else ""
     html = ['<!doctype html><meta charset="utf-8"><title>'+title+'</title>',
-            '<style>body{font:15px system-ui;margin:3%;color:#17304a}table{border-collapse:collapse;margin:18px 0;font-size:12px}'
+            '<style>body{font:15px system-ui;margin:3%;color:#17304a}table{border-collapse:collapse;margin:18px 0;font-size:12px;max-width:100%}body{max-width:1100px;margin:auto;padding:20px;line-height:1.5}td,th{overflow-wrap:anywhere}'
             'td,th{padding:5px;border:1px solid #ccd5df}th{background:#eef5fb}svg{max-width:860px;display:block}</style>',
             f'<h1>{title}</h1><p>{note}</p><p>{detail}</p>',
             '<p>CPU % · available memory B · disk ms · RX/TX B/s · links up · latest 100 events/gaps per role</p>']
+    html[4:4] = ["<p>"+escape(line)+"</p>" for line in lines]
     for role in ECHOES:
         values=[(p["bucket"],p["peak"][role]) for p in view["series"] if role in p["peak"]]
         if not values:
@@ -89,8 +92,15 @@ def render(view, language, csv_only):
         for i,v in values:
             h=70*v/max(1,peak)
             html.append(f'<rect x="{i*790/n:.1f}" y="{74-h:.1f}" width="{max(1,750/n):.1f}" height="{h+1:.1f}" fill="#137d88"/>')
-        html.append("</svg>")
+        html.append("</svg><small>"+stamp(view["start"])+" — "+stamp(view["end"])+" · "+str(view["step"])+" s</small>")
     for columns, rows in sections:
+        if len(columns)>8:
+            for row in rows:
+                html.append("<table><tr><th colspan='2'>"+escape(str(row[1]))+"</th></tr>")
+                for title,value in zip(columns,row):
+                    html.append("<tr><th>"+escape(title)+"</th><td>"+escape(str(value) if value is not None else "—")+"</td></tr>")
+                html.append("</table>")
+            continue
         html.append("<table><tr>"+"".join("<th>"+escape(str(x))+"</th>" for x in columns)+"</tr>")
         for row in rows:
             html.append("<tr>"+"".join("<td>"+escape(str(x) if x is not None else "—")+"</td>" for x in row)+"</tr>")

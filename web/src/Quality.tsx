@@ -4,6 +4,7 @@ import { languages, type Lang } from "./i18n";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  evidence: ["查看依据、反例及限制","根拠・反証と制約","Evidence, counterexamples and limits"],
   full: ["完整会话", "セッション全体", "Full session"],
   hour: ["最近 1 小时", "直近1時間", "Last hour"],
   dayNow: ["今天", "今日", "Today"],
@@ -634,6 +635,7 @@ type Metrics = {
   resolved: number;
 };
 type Report = {
+  diagnosis?: Record<string,string[]>;
   roles: Record<string, Metrics>;
   host: Record<string, Record<string, { avg: number }>>;
   votes: Record<string, number>;
@@ -692,6 +694,18 @@ function LatencyChart({view, lang, role, peak}: {view:Report;lang:Lang;role:stri
   </figure>
 }
 
+function Diagnosis({view,lang,brief=false}:{view:Report;lang:Lang;brief?:boolean}) {
+  const l=translator(lang);
+  const lines=view.diagnosis?.[lang]??[];
+  if(!lines.length) return null;
+  return <div className="q-diagnosis"><strong>{lines[0]}</strong>
+    {lines.slice(1,4).map((line,i)=><p key={i}>{line}</p>)}
+    {!brief&&lines.length>4&&<details><summary>{l("evidence")}</summary>
+      {lines.slice(4).map((line,i)=><p key={i}>{line}</p>)}</details>}
+    {brief&&!view.config.rehearsal&&<small>{l("limits")}</small>}
+  </div>;
+}
+
 function Evidence({ lang, view }: { lang: Lang; view: Report }) {
   const l = translator(lang),
     cfg = view.config;
@@ -708,6 +722,7 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
   const count = Math.max(1, (view.end - view.start) / view.step);
   return (
     <>
+      <Diagnosis view={view} lang={lang}/>
       {cfg.rehearsal && <p className="notice">{l("fixture")}</p>}
       <p>
         {cfg.label} · {date(view.start, lang)} – {date(view.end, lang)}
@@ -895,7 +910,7 @@ function Period({
   const statusLine=status && <p role="status">{l(status)}</p>;
   if(compact) return <div className="q-recap"><h3>{l("recentResult")}</h3>
     {statusLine}
-    {result && <><p>{date(result.start,lang)} – {date(result.end,lang)} · {timeText(Math.round(result.end-result.start))}</p>
+    {result && <><Diagnosis view={result} lang={lang} brief/><p>{date(result.start,lang)} – {date(result.end,lang)} · {timeText(Math.round(result.end-result.start))}</p>
       <div className="q-row">{Object.entries(result.roles).filter(([k])=>!["host","web"].includes(k)).map(([k,r])=>
         <span key={k}>{l(k)} <b>{r.median??"—"} ms</b> · {l("coverage")} {percent(r.coverage)}</span>)}</div>
     </>}

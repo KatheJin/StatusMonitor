@@ -213,7 +213,11 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
                                 block = summarize([],spec,epoch,left,right)
                     else:
                         block = unpack(blocks[slot])
-                    totals.add(block,sid)
+                    if "diagnostic" not in block:
+                        old = db.execute("SELECT data FROM q_raw WHERE id=? AND slot=?", (sid,slot)).fetchone()
+                        if old:
+                            block = summarize(unpack(old[0]),spec,epoch,left,right)
+                    totals.add(block,sid,max(start,stamp))
                     if slot not in blocks:
                         continue
                     bucket = int((max(stamp,start)-start)//stride)
@@ -233,9 +237,12 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
             cursor = max(cursor,session["toTime"])
         if cursor < end:
             inactive.append([cursor,end])
-        return dict(totals.finish(),sessions=sessions,inactive=inactive,series=series,step=stride,config=spec,
+        from desktop.quality_diagnosis import LANGUAGES, narrative
+        report = dict(totals.finish(),sessions=sessions,inactive=inactive,series=series,step=stride,config=spec,
                     start=start,end=end,day=day,begin=begin,finish=finish,excluded=len(boundaries),
                     rawFrom=raw_from,rawTo=raw_to)
+        report["diagnosis"] = {lang:narrative(report,lang) for lang in LANGUAGES}
+        return report
 
 
 def current(mon):

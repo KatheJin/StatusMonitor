@@ -2,6 +2,7 @@
 from collections import Counter, deque
 from math import ceil
 
+from desktop.quality_diagnosis import Findings, describe_minute
 from desktop.quality import ECHOES, NO_REPLY, VALID, lanes
 
 HOST = ("cpu", "available_memory", "read_latency", "write_latency", "rx", "tx", "links")
@@ -120,7 +121,7 @@ def summarize(rows, spec, origin, lo, hi):
         if samples:
             host[group] = {k:[len(v),round(sum(v),2),min(v),max(v)] for k in HOST
                            if (v:=numeric(x.get(k) for x in samples))}
-    return dict(roles=result, votes=dict(votes), host=host,
+    return dict(roles=result, votes=dict(votes), host=host, diagnostic=describe_minute(index),
                 incidents=runs(((i,origin+i) for i in sorted(incident) if i < hi),1))
 
 
@@ -135,6 +136,7 @@ def extend(groups, episode, step, key):
 
 class Totals:
     def __init__(self, spec):
+        self.findings = Findings(spec)
         self.spec = spec
         self.roles = {k:dict(n=0,counts=Counter(),rtt=Counter(),delta=Counter(),spikes=0,
                             raised=0,ok=0,dns=0,events=deque(maxlen=100),gaps=deque(maxlen=100),
@@ -142,11 +144,12 @@ class Totals:
                       for k in lanes(spec)}
         self.votes = Counter()
         self.host = {}
-        self.incidents = 0
+        self.incidents = self.short = self.length = 0
         self.duration = 0
         self.latest = None
 
-    def add(self, summary, key):
+    def add(self, summary, key, at=None):
+        self.findings.add(summary,key,at)
         self.votes.update(summary["votes"])
         for group, data in summary["host"].items():
             totals = self.host.setdefault(group,{})
@@ -159,6 +162,12 @@ class Totals:
             if not self.latest or self.latest[:2] != [key,start-1]:
                 self.incidents += 1
                 self.latest = [key,end,at]
+                self.length = 0
+            if 0 < self.length <= 3:
+                self.short -= 1
+            self.length += end-start+1
+            if self.length <= 3:
+                self.short += 1
             self.latest[1] = end
             self.duration += end-start+1
         for role, step in lanes(self.spec).items():
@@ -211,6 +220,6 @@ class Totals:
                 https=a["ok"]/counts["https"] if counts["https"] else None,resolved=a["dns"])
         host = {g:{k:dict(n=n,avg=round(total/n,2),low=low,high=high) for k,(n,total,low,high) in data.items()}
                 for g,data in self.host.items()}
-        return dict(roles=output,host=host,votes={"uncertain":sum(self.votes.values())}
+        return dict(roles=output,host=host,findings=self.findings.finish(quantile),shortIntervals=self.short,votes={"uncertain":sum(self.votes.values())}
                     if unsuitable or self.spec.get("rehearsal") else self.votes, incidents=self.incidents,
                     duration=self.duration,latest=self.latest[2] if self.latest else None)
