@@ -38,12 +38,12 @@ jobs:
       - name: Identify the field-test portable build
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'StatusMonitor-0.4.0-Field-x64.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'StatusMonitor-0.4.1-Field-x64.zip'
           Copy-Item -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -Destination $archive
           Write-Output ("FIELD_BUILD " + (git rev-parse HEAD) + " " + (Get-FileHash -LiteralPath $archive).Hash)
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          path: ${{ runner.temp }}/StatusMonitor-0.4.0-Field-x64.zip
+          path: ${{ runner.temp }}/StatusMonitor-0.4.1-Field-x64.zip
           archive: false
           retention-days: 30
           if-no-files-found: error
@@ -139,7 +139,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.4.0') return false;
+            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.4.1') return false;
             try {
               const {data} = await github.rest.actions.getArtifact({...context.repo, artifact_id: 16677072980});
               if (data.expired) return false;

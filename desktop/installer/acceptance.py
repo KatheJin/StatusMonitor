@@ -357,9 +357,8 @@ def run():
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
         ui(child, "wait", "Not measured")
-        ui(child, "wait", "Maximize")
         ui(child, "frame", "")
-        record("Caption names, double-click, maximize and restore buttons, system menu and resize hit tests")
+        record("Single system caption, double-click, minimize, restore, menu and resize hit tests")
         ui(child, "capture", evidence / "desktop-installed.png")
         ui(child, "invoke", "Settings")
         for control in ("Create backup","Restore backup","Open maintenance tool","Uninstall app"):
@@ -406,7 +405,8 @@ def run():
         ui(child, "wait", "Stop monitoring")
         ui(child, "wait", "Trends")
         # Capture several actual CPU deltas after the first counter snapshot.
-        time.sleep(32)
+        ui(child, "frame", "")
+        time.sleep(28)
         ui(child, "focus", "Trends")
         ui(child, "capture", evidence / "desktop-installed-monitoring.png")
         ui(child, "invoke", "Stop monitoring")
