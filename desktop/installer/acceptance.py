@@ -248,7 +248,7 @@ def run():
     record("Downgrade rejection and internal same-version file repair")
     child = subprocess.Popen([app])
     try:
-        ui(child, "wait", "Open report")
+        ui(child, "wait", "One-time test history")
     finally:
         close(child)
 
@@ -356,7 +356,7 @@ def run():
     record("User-selected new folder on a fixed drive outside the profile")
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
-        ui(child, "wait", "Not measured")
+        ui(child, "wait", "Review targets")
         ui(child, "frame", "")
         record("Single system caption, double-click, minimize, restore, menu and resize hit tests")
         ui(child, "capture", evidence / "desktop-installed.png")
@@ -393,7 +393,7 @@ def run():
         ui(child, "wait", "Review local checks")
         ui(child, "capture", evidence / "desktop-installed-guidance.png")
         for page, marker, name in (("History", "Browse the last 20 tests saved on this device.", "history"),
-                                   ("Overview", "Latest observation", "overview")):
+                                   ("Overview", "One-time test history", "overview")):
             ui(child, "invoke", page)
             ui(child, "wait", marker)
             ui(child, "capture", evidence / ("desktop-installed-" + name + ".png"))
@@ -401,6 +401,7 @@ def run():
         ui(child, "wait", "Monitoring off")
         series = desktop / "Monitoring/series.db"
         assert sql(series, "SELECT count(*) FROM sessions") == [(0,)]
+        ui(child, "invoke", "Other modes and local checks")
         ui(child, "invoke", "60-second checkup")
         ui(child, "wait", "Stop monitoring")
         ui(child, "wait", "Trends")

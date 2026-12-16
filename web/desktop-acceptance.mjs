@@ -230,8 +230,8 @@ try {
   assert.deepEqual(before8770.items,[]);
   const start=clock();
   launch();
-  nativeAction("wait","No tests recorded yet.");
-  nativeAction("wait","Not measured");
+  nativeAction("wait","Review targets");
+  nativeAction("wait","Run offline rehearsal");
   nativeAction("wait","Choose a test");
   measures.ready_ms=Math.round(clock()-start);
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
@@ -255,7 +255,7 @@ try {
   nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
   for(const [name,file,content] of [
     ["History","history","Browse the last 20 tests saved on this device."],
-    ["Overview","overview","Latest observation"],
+    ["Overview","overview","One-time test history"],
     ["Remote tests","reference","Manage nodes"],
     ["Settings","settings","Configure key"],
   ]) {
@@ -267,7 +267,7 @@ try {
   const originalBounds = nativeAction("size","");
   assert.match(originalBounds,/^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$/);
   nativeAction("narrow","");
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   nativeAction("capture",path.join(evidence,"desktop-compact.png"));
   nativeAction("restore",originalBounds);
   measures.window_bounds = originalBounds;
@@ -298,10 +298,11 @@ try {
   } finally { saved.close(); }
   const reopen=clock();
   launch();
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   measures.reopen_ms=Math.round(clock()-reopen);
   nativeAction("invoke","Monitoring");
   nativeAction("wait","Monitoring off");
+  nativeAction("invoke","Other modes and local checks");
   nativeAction("invoke","60-second checkup");
   nativeAction("wait","Stop monitoring");
   nativeAction("wait","Trends");
@@ -311,7 +312,7 @@ try {
   await close(true);
   // Initialize the separate simulation journal through the same native private-store setup.
   launch(true);
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   await close();
   const series = new DatabaseSync(path.join(base,"Monitoring","series.db"),{readOnly:true});
   try {
@@ -324,7 +325,7 @@ try {
   launch();
   nativeAction("wait","Run offline rehearsal");
   await measureTree();
-  nativeAction("invoke","History and evidence");
+  nativeAction("invoke","Full report and history");
   nativeAction("wait","Report with charts");
   await close();
   // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
@@ -338,6 +339,7 @@ try {
     archive.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?,?)").run(fixtureId,"lab","synthetic",at,0,"completed",JSON.stringify(evidenceRow));
   } finally { archive.close(); }
   const origin=await openBrowserReport();
+  await page.getByText("One-time test history",{exact:true}).click();
   const readings = page.locator(".readings");
   await expect(readings).toContainText("503");
   await expect(readings).toContainText("200");
@@ -418,7 +420,7 @@ try {
   testEngine.stdin.end();
   assert.equal((await ended)[0],0); testEngine=undefined;
   launch(true);
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   nativeAction("invoke","Troubleshooting");
   nativeAction("invoke","Preview one request");
   nativeAction("wait","Usage below comes from a test receipt. External requests and actual charges are zero.");
@@ -463,7 +465,7 @@ try {
   assert.equal(off.stdout.length,0);
   assert.equal(off.stderr.toString().trim(),"status-monitor-mcp sharing_disabled");
   nativeAction("invoke","Overview");
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   await close();
   const liveLedger = new DatabaseSync(path.join(base,"AI","runs.db"),{readOnly:true});
   try { assert.equal(liveLedger.prepare("SELECT count(*) AS n FROM runs").get().n,0); }

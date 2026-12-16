@@ -4,6 +4,19 @@ import { languages, type Lang } from "./i18n";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  full: ["完整会话", "セッション全体", "Full session"],
+  hour: ["最近 1 小时", "直近1時間", "Last hour"],
+  dayNow: ["今天", "今日", "Today"],
+  week: ["最近 7 天", "過去7日間", "Last 7 days"],
+  filters: ["自选时间、网络和高峰时段", "期間・回線・混雑時間を指定", "Custom dates, network and peak hours"],
+  recentResult: ["最近一次监测结果","直近の監視結果","Latest monitoring result"],
+  tech: ["技术详情和异常区间", "技術情報と変動区間", "Technical details and intervals"],
+  trend: ["每个时间段的最高往返延迟，单位为毫秒。移动指针或用方向键查看时间和数值。","区間ごとの最大往復時間（ミリ秒）。ポインターまたは矢印キーで確認できます。","Maximum round-trip time per interval in milliseconds. Hover or use arrow keys to inspect a time."],
+  rangeLimit: ["完整会话仅包含仍保留的最近 30 天。","保存されている直近30日分が対象です。","Full session shows up to 30 retained days."],
+  noMeasure: ["此间隔缺少读数","測定値なし","No reading in this interval"],
+  overviewHelp: ["先确认目标与时长。最小化可继续监测，关闭程序将停止。","宛先と期間を確認します。最小化しても監視は続き、終了すると停止します。","Review targets and duration. Minimize to keep monitoring. Closing stops monitoring."],
+  recentRate: ["近期回显覆盖率","直近の測定率","Recent echo coverage"],
+  earlier: ["上次会话已中断，仅显示已保存数据。","前回は中断されました。保存済みの測定のみ表示します。","Interrupted session. Only saved observations are available."],
   refresh: ["最近 15 分钟", "直近15分", "Latest 15 min"],
   peak: ["最近一周 · 19–20 时", "過去7日 · 19～20時", "7 days · 19–20"],
   other: [
@@ -30,7 +43,7 @@ const words: Record<string, string[]> = {
     "観測経路に異常なし",
     "Sampled paths look stable",
   ],
-  issue: ["检测到异常", "異常を検出", "Anomaly observed"],
+  issue: ["近期读数有变化", "直近の測定値に変動", "Recent readings changed"],
   uncertain: [
     "可比证据不足",
     "比較データ不足",
@@ -52,8 +65,8 @@ const words: Record<string, string[]> = {
     "指定先と経路を確認",
     "Check the selected target or path",
   ],
-  today: ["今天的异常", "本日の異常", "Incidents today"],
-  latest: ["最近异常", "直近の異常", "Last incident"],
+  today: ["今天的波动区间及采样覆盖", "本日の変動区間と対象秒数", "Today's fluctuations and sampled span"],
+  latest: ["最近波动", "直近の変動", "Last fluctuation"],
   elapsed: ["运行时间", "経過時間", "Elapsed"],
   gateway: ["本地网关", "ゲートウェイ", "Gateway"],
   ref1: ["参考目标 1", "参照先 1", "Reference 1"],
@@ -69,7 +82,7 @@ const words: Record<string, string[]> = {
   config: ["确认监测目标", "監視先を確認", "Review targets"],
   start: ["授权并开始监测", "許可して監視を開始", "Authorize and start"],
   stop: ["停止监测", "監視を停止", "Stop monitoring"],
-  history: ["查看历史和证据", "履歴と記録を見る", "History and evidence"],
+  history: ["查看完整报告与历史", "詳細レポートと履歴", "Full report and history"],
   rehearsal: [
     "离线演练 60 秒",
     "オフラインで60秒間試す",
@@ -139,7 +152,7 @@ const words: Record<string, string[]> = {
     "Combine sessions with matching label, route, targets and rates",
   ],
   sessions: ["监测时段", "セッション", "Sessions"],
-  incident: ["异常", "異常", "Incidents"],
+  incident: ["波动区间", "変動区間", "Fluctuation intervals"],
   median: ["中位数", "中央値", "Median"],
   max: ["最大", "最大", "Max"],
   jitter: ["波动", "変動", "Jitter"],
@@ -205,6 +218,10 @@ type Sample = [number, string, number | null, number | null, boolean];
 type Live = {
   running: boolean;
   key?: string;
+  end?: number;
+  state?: string;
+  addresses?: Record<string, string>;
+  recentCoverage?: number | null;
   start: number;
   scope: string;
   label: string;
@@ -372,13 +389,14 @@ export function QualityHome({
           ["issue", "reconfirm", "offline"].includes(status) ? "notice" : "meta"
         }
       >
-        {l(status)} {live?.label}
+        {l(status)} {live?.label} {live?.state === "interrupted" && l("earlier")}
       </p>
       {live?.running && (
         <div className="q-row">
+          {live.scope==="quality" && <span>{l("recentRate")} <b>{percent(live.recentCoverage ?? null)}</b></span>}
           {samples.map(([k, v]) => (
             <span key={k}>
-              {l(k)}{" "}
+              {l(k)} {live.addresses?.[k]}{" "}
               <b>{v?.[2] != null ? v[2] + " ms" : l(v?.[1] ?? "unknown")}</b>
             </span>
           ))}
@@ -392,6 +410,7 @@ export function QualityHome({
           </span>
         </div>
       )}
+      {!live?.running && !editing && <p className="meta">{l("overviewHelp")}</p>}
       {live?.samples && (
         <p>
           {l("today")}{" "}
@@ -451,10 +470,6 @@ export function QualityHome({
                   />
                 </label>
               ))}
-            </div>
-            <details>
-              <summary>{l("options")}</summary>
-              <div className="q-fields">
                 <label>
                   {l("duration")}
                   <select
@@ -468,6 +483,10 @@ export function QualityHome({
                     ))}
                   </select>
                 </label>
+            </div>
+            <details>
+              <summary>{l("options")}</summary>
+              <div className="q-fields">
                 <label>
                   {l("rate")}
                   <select
@@ -548,7 +567,7 @@ export function QualityHome({
         </form>
       )}
       <div className="q-row">
-        <button onClick={history}>{l("history")}</button>
+        <button className="q-history-link" onClick={history}>{l("history")}</button>
         {!live?.running && !editing && (
           <button
             disabled={!live || busy}
@@ -572,6 +591,8 @@ export function QualityHome({
           </button>
         )}
       </div>
+      {!editing && !live?.running && live?.key && live.end && live.scope==="quality" && live.end > live.start ?
+        <Period key={live.key} compact lang={lang} session={{id:live.key,start:live.start,end:live.end,target:live.label,scope:live.scope,state:live.state??""}} sessions={[]} /> : null}
     </section>
   );
 }
@@ -647,6 +668,30 @@ export function localInput(t: number) {
 function percent(x: number | null) {
   return x === null ? "—" : +(100 * x).toFixed(2) + "%";
 }
+function LatencyChart({view, lang, role, peak}: {view:Report;lang:Lang;role:string;peak:number}) {
+  const l=translator(lang);
+  const count=Math.max(1,Math.ceil((view.end-view.start)/view.step));
+  const [index,select]=useState(0);
+  const selected=Math.min(count-1,index);
+  const marker=view.series.find(p=>p.bucket===selected);
+  const label=(i:number)=>date(view.start+i*view.step,lang);
+  const value=marker?.peak[role];
+  const detail=label(selected)+" · "+(value==null?l("noMeasure"):value+" ms");
+  return <figure className="q-chart">
+    <div className="q-axis"><span>{peak} ms</span><output>{detail}</output></div>
+    <svg role="slider" aria-label={l(role)+" RTT (ms)"} aria-valuemin={0} aria-valuemax={count-1}
+      aria-valuenow={selected} aria-valuetext={detail} tabIndex={0} viewBox="0 0 800 80" preserveAspectRatio="none"
+      onPointerMove={e=>{const r=e.currentTarget.getBoundingClientRect();select(Math.max(0,Math.min(count-1,Math.floor(count*(e.clientX-r.left)/r.width))))}}
+      onKeyDown={e=>{if(["ArrowRight","ArrowLeft","End","Home"].includes(e.key)){e.preventDefault();
+        select(e.key==="Home"?0:e.key==="End"?count-1:Math.max(0,Math.min(count-1,selected+(e.key==="ArrowRight"?1:-1))))}}}>
+      {view.series.map(p=>p.peak[role]!=null&&<rect key={p.bucket} x={800*p.bucket/count} y={78-75*p.peak[role]/peak}
+        width={Math.max(1,760/count)} height={2+75*p.peak[role]/peak} fill="var(--accent)"/>)}
+      <path d={"M"+800*(selected+.5)/count+" 0v80"} stroke="var(--ink)" strokeWidth="2"/>
+    </svg>
+    <figcaption className="q-axis"><span>0 ms · {label(0)}</span><span>{date(view.end,lang)}</span></figcaption>
+  </figure>
+}
+
 function Evidence({ lang, view }: { lang: Lang; view: Report }) {
   const l = translator(lang),
     cfg = view.config;
@@ -680,52 +725,20 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
           {l("edge")} · {view.excluded}
         </p>
       )}
-      <div className="q-scroll">
-        <table>
-          <thead>
-            <tr>
-              {[
-                l("name"),
-                l("valid"),
-                l("coverage"),
-                l("median"),
-                "P95",
-                l("max"),
-                l("jitter"),
-                l("missed"),
-                l("streak"),
-                l("spikes"),
-                l("gaps"),
-                l("unavailable"),
-              ].map((k) => (
-                <th key={k}>{k}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(view.roles).map(([k, r]) => (
-              <tr key={k}>
-                <th>
-                  {l(k)}
-                  <small>{target[k]}</small>
-                </th>
-                <td>
-                  {r.valid} / {r.expected}
-                </td>
-                <td>{percent(r.coverage)}</td>
-                {[r.median, r.p95, r.maximum, r.jitter].map((n, i) => (
-                  <td key={i}>{n ?? "—"}</td>
-                ))}
-                <td>{percent(r.noReply)}</td>
-                <td>{r.streak}</td>
-                <td>{r.spikes}</td>
-                <td>{r.missing}</td>
-                <td>{r.unavailable}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="q-cards">
+        {Object.entries(view.roles).map(([k,r])=><article key={k}>
+          <strong>{l(k)} <small>{target[k]}</small></strong>
+          <div>{l("coverage")} <b>{percent(r.coverage)}</b> · {r.valid}/{r.expected}</div>
+          {["host","web"].includes(k) ? null : <>
+            <div>{l("median")} <b>{r.median??"—"} ms</b> · P95 {r.p95??"—"} ms</div>
+            <div>{l("max")} {r.maximum??"—"} ms · {l("jitter")} {r.jitter??"—"} ms</div>
+            <div>{l("missed")} {percent(r.noReply)} · {l("streak")} {r.streak}</div>
+            <div>{l("spikes")} {r.spikes}</div>
+          </>}
+          <small>{l("gaps")} {r.missing} · {l("unavailable")} {r.unavailable}</small>
+        </article>)}
       </div>
+      <p className="meta">{l("trend")} · {view.step} s</p>
       {Object.entries(view.roles).map(([k, r]) => (
         <div key={k}>
           {r.unsuitable && (
@@ -739,28 +752,7 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
                 {l(k)} · {l("max")} {r.maximum} ms · {l("normal")}{" "}
                 {r.normalMean ?? "—"} ms · {l("spikes")} {r.spikeMean ?? "—"} ms
               </small>
-              <svg
-                viewBox="0 0 800 52"
-                role="img"
-                aria-label={l(k) + " · " + l("max") + " ms"}
-              >
-                {view.series.map((p) =>
-                  p.peak[k] != null ? (
-                    <rect
-                      key={p.bucket}
-                      x={(790 * p.bucket) / count}
-                      y={48 - (44 * p.peak[k]) / peak}
-                      width={Math.max(1, 740 / count)}
-                      height={1 + (44 * p.peak[k]) / peak}
-                      fill="var(--accent)"
-                    >
-                      <title>
-                        {date(p.at, lang)} · {p.peak[k]} ms
-                      </title>
-                    </rect>
-                  ) : null,
-                )}
-              </svg>
+              <LatencyChart key={view.start+"-"+view.end} view={view} lang={lang} role={k} peak={peak} />
             </>
           )}
           {k === "web" && (
@@ -770,7 +762,7 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
           )}
         </div>
       ))}
-      <h3>{l("lead")}</h3>
+      <details><summary>{l("tech")}</summary><h3>{l("lead")}</h3>
       {Object.entries(view.votes)
         .filter(([, v]) => v > 0)
         .map(([k, n]) => (
@@ -834,21 +826,21 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
             {l("outside")} {date(a, lang)} – {date(b, lang)}
           </p>
         ))}
-      </details>
+      </details></details>
     </>
   );
 }
-export function qualityPeriod(session: Pick<Session, "id" | "start" | "end">, preset = 0) {
-  const end = session.end ?? Date.now() / 1000;
-  return {
-    key: session.id,
-    start: preset ? end - 7 * 86400 : Math.max(session.start, end - 900),
-    end,
-    begin: [0, 19, 20, 11][preset],
-    finish: [24, 20, 19, 12][preset],
-    day: preset === 3 ? "weekend" : "all",
-    single: preset === 0,
-  };
+export function qualityPeriod(session: Pick<Session,"id"|"start"|"end">,preset=0,now=Date.now()/1000) {
+  const end=session.end??now;
+  const today=new Date(now*1000);
+  today.setHours(0,0,0,0);
+  const seven=[1,2,3,7].includes(preset);
+  return {key:session.id,
+    start:preset===6?today.getTime()/1000:seven?end-7*86400:
+      Math.max(session.start,end-(preset===4?900:preset===5?3600:30*86400)),
+    end:preset===6?now:end,
+    begin:[0,19,20,11][preset]??0,finish:[24,20,19,12][preset]??24,
+    day:preset===3?"weekend":"all",single:!seven&&preset!==6};
 }
 
 function Period({
@@ -856,11 +848,13 @@ function Period({
   session,
   sessions,
   second = false,
+  compact = false,
 }: {
   lang: Lang;
   session: Session;
   sessions: Session[];
   second?: boolean;
+  compact?: boolean;
 }) {
   const l = translator(lang);
   const [query, choose] = useState(() => qualityPeriod(session));
@@ -898,19 +892,26 @@ function Period({
       save(false);
     }
   }
+  const statusLine=status && <p role="status">{l(status)}</p>;
+  if(compact) return <div className="q-recap"><h3>{l("recentResult")}</h3>
+    {statusLine}
+    {result && <><p>{date(result.start,lang)} – {date(result.end,lang)} · {timeText(Math.round(result.end-result.start))}</p>
+      <div className="q-row">{Object.entries(result.roles).filter(([k])=>!["host","web"].includes(k)).map(([k,r])=>
+        <span key={k}>{l(k)} <b>{r.median??"—"} ms</b> · {l("coverage")} {percent(r.coverage)}</span>)}</div>
+    </>}
+  </div>;
   return (
     <section className="panel q-panel">
       <h2>{second ? l("window") : l("name")}</h2>
       <div className="q-row">
-        {["refresh", "peak", "other", "weekend11"].map((k, i) => (
-          <button
-            disabled={status === "loading"}
-            key={k}
-            onClick={() => choose(qualityPeriod(source, i))}
-          >
-            {l(k)}
-          </button>
-        ))}
+        {([["full",0],["refresh",4],["hour",5],["dayNow",6],["week",7]] as const).map(([k,i]) =>
+          <button disabled={status==="loading"} key={k} onClick={()=>choose(qualityPeriod(source,i))}>{l(k)}</button>)}
+      </div>
+      {(source.end??Date.now()/1000)-source.start>30*86400&&<p>{l("rangeLimit")}</p>}
+      <details><summary>{l("filters")}</summary>
+      <div className="q-row">
+        {["peak","other","weekend11"].map((k,i) =>
+          <button disabled={status==="loading"} key={k} onClick={()=>choose(qualityPeriod(source,i+1))}>{l(k)}</button>)}
       </div>
       <form
         key={JSON.stringify(query)}
@@ -1004,11 +1005,10 @@ function Period({
           </label>
           <button disabled={status === "loading"}>{l("apply")}</button>
         </div>
-      </form>
+      </form></details>
       {status && <p role="status">{l(status)}</p>}
       {result && (
         <>
-          <Evidence lang={lang} view={result} />
           <p>{l("note")}</p>
           <div className="q-row">
             <button disabled={saving} onClick={() => download("qualityCsv")}>
@@ -1024,6 +1024,7 @@ function Period({
               {l("report")}
             </button>
           </div>
+          <Evidence lang={lang} view={result} />
         </>
       )}
     </section>
@@ -1037,7 +1038,6 @@ export function QualityHistory(props: {
   const [compare, toggle] = useState(false);
   return (
     <>
-      <Period {...props} />
       <label>
         <input
           type="checkbox"
@@ -1046,6 +1046,7 @@ export function QualityHistory(props: {
         />{" "}
         {translator(props.lang)("compare")}
       </label>
+      <Period {...props} />
       {compare && <Period {...props} second />}
     </>
   );

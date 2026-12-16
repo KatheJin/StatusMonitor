@@ -21,3 +21,12 @@ it("uses the chosen connection and its own time bounds for every comparison", ()
   expect(qualityPeriod(s, 2)).toMatchObject({begin:20, finish:19});
   expect(qualityPeriod(s, 3)).toMatchObject({day:"weekend", begin:11, finish:12, start:s.end-604800});
 });
+
+it("uses the full retained session by default, with explicit relative windows",()=>{
+  const s={id:"fixture",start:10000,end:70000};
+  expect(qualityPeriod(s)).toMatchObject({start:10000,end:70000,single:true});
+  expect([4,5,7].map(i=>qualityPeriod(s,i).start)).toEqual([69100,66400,70000-604800]);
+  const now=new Date(2026,4,6,11).getTime()/1000;
+  expect(qualityPeriod(s,6,now)).toMatchObject({start:new Date(2026,4,6).getTime()/1000,end:now,single:false});
+  expect(qualityPeriod({...s,end:4000000}).start).toBe(4000000-30*86400);
+});

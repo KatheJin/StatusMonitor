@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
   ChevronRight,
   Database,
   FileDown,
@@ -358,7 +357,7 @@ export function DesktopApp() {
             <p>{t(intro[page])}</p>
           </div>
           {page === "overview" && (
-            <button className="primary" onClick={() => go("diagnostics")}>
+            <button onClick={() => go("diagnostics")}>
               <ScanLine size={15} />
               {t("choose")}
             </button>
@@ -377,9 +376,9 @@ export function DesktopApp() {
         {page === "overview" && (
           <>
             <QualityHome lang={lang} history={()=>go("monitoring")}/>
-            <section className="observation panel">
+            <details className="observation panel">
+              <summary>{t("lastTitle")}</summary>
               <div className="section-title">
-                <h2>{t("lastTitle")}</h2>
                 {latest && (
                   <button onClick={() => open(latest, "diagnostics")}>
                     {t("report")}
@@ -430,20 +429,10 @@ export function DesktopApp() {
               {latest?.profile.startsWith("lab") || !latest ? (
                 <p className="scope-note">{t("offlineLimit")}</p>
               ) : null}
-            </section>
-            <section className="panel">
-              <div className="section-title">
-                <h2>{t("recent")}</h2>
-                <button className="text-link" onClick={() => go("historyPage")}>
-                  {t("all")}
-                  <ArrowUpRight size={16} />
-                </button>
-              </div>
-              {table(h?.items.slice(0, 4) ?? [])}
-            </section>
+            </details>
           </>
         )}
-        {page === "monitoring" && <Monitoring lang={lang} t={t} />}
+        {page === "monitoring" && <Monitoring lang={lang} t={t} overview={()=>go("overview")} />}
         {page === "historyPage" && <div className="back-actions"><button onClick={() => go("monitoring")}>{t("seriesHistory")}</button></div>}
         {page === "historyPage" && (
           <section className="panel">

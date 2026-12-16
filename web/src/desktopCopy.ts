@@ -61,9 +61,9 @@ export const desktopCopy: Record<string, [string, string, string]> = {
   localWorkspace: ["本机工作区", "ローカルワークスペース", "Local workspace"],
   onDevice: ["本机存储", "端末内に保存", "On-device storage"],
   overviewIntro: [
-    "查看本机已记录的检测，或开始一次新的观测。",
-    "この端末の検査記録を確認し、新しい測定を開始できます。",
-    "Review observations from this device or start a new test.",
+    "监测连接质量，查找反复出现的延迟与中断。",
+    "回線の状態を記録し、繰り返す遅延や途切れを確認します。",
+    "Monitor connection quality and investigate recurring delays.",
   ],
   diagIntro: [
     "先选择要检查的路径，再查看本次请求范围。",
@@ -87,7 +87,7 @@ export const desktopCopy: Record<string, [string, string, string]> = {
     "Manage language, credentials and report sharing for this device.",
   ],
   firstTitle: ["从本机检测开始", "まず端末内の検査から", "Start with this device"],
-  lastTitle: ["最近一次检测", "直近の検査", "Latest observation"],
+  lastTitle: ["单次检测记录", "単発テストの記録", "One-time test history"],
   firstText: [
     "在电脑内部运行一次回环演示。它可以验证本地请求与响应，公网是否可达仍需单独检测。",
     "端末内で通信を試します。外部接続の可否は別の検査で確認できます。",

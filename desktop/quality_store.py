@@ -242,13 +242,13 @@ def current(mon):
     if mon is None:
         raise ValueError("unavailable")
     with closing(m.connect(mon.path)) as db:
-        row = db.execute("SELECT s.id,s.start,s.scope,s.state,p.config FROM sessions s LEFT JOIN "
+        row = db.execute("SELECT s.id,s.start,s.scope,s.state,p.config,s.end FROM sessions s LEFT JOIN "
                          "q_profile p USING(id) ORDER BY s.rowid DESC LIMIT 1").fetchone()
         result = dict(running=mon.running(),problem=mon.error)
         if not row:
             return result
-        key,start,scope,state,config = row
-        result.update(key=key,start=start,scope=scope,state=state)
+        key,start,scope,state,config,stop = row
+        result.update(key=key,start=start,scope=scope,state=state,end=stop)
         if not config:
             return result
         spec = json.loads(config)
@@ -268,11 +268,21 @@ def current(mon):
                 seconds += b-a+1
                 tail = (sid,b)
         samples = dict.fromkeys(q.lanes(spec))
-        blocks = db.execute("SELECT data FROM q_minute WHERE id=? ORDER BY slot DESC LIMIT 2",(key,)).fetchall()
-        for (data,) in reversed(blocks):
+        blocks = db.execute("SELECT slot,data FROM q_minute WHERE id=? ORDER BY slot DESC LIMIT 2",(key,)).fetchall()
+        valid = 0
+        for slot,data in reversed(blocks):
             for role,summary in unpack(data)["roles"].items():
+                if role in q.ECHOES:
+                    valid += sum(summary["counts"].get(k,0) for k in q.VALID)
                 if "last" in summary:
                     samples[role] = summary["last"]
+        first = blocks[-1][0] if blocks else 0
+        observed_until = stop if stop is not None else db.execute(
+            "SELECT latest FROM q_profile WHERE id=?", (key,)).fetchone()[0]
+        scheduled = sum(max(0, math.ceil((observed_until-start-first)/step))
+                        for k,step in q.lanes(spec).items() if k in q.ECHOES)
+        result.update(recentCoverage=min(valid/scheduled,1) if scheduled else None,
+                      addresses={k:v for k,v in q.targets(spec).items() if k in ("ref1","ref2","custom")})
         result.update(label=spec["label"],rehearsal=spec.get("rehearsal",False),
                       incidents=count,duration=seconds,latest=latest,samples=samples)
         return result

@@ -326,7 +326,7 @@ do {
                     if ($candidate.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
                         $pattern.Invoke(); $handled = $true; break
                     }
-                    if ($Value -eq 'Advanced settings and MCP' -and $candidate.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)) {
+                    if ($Value -in @('Advanced settings and MCP','Other modes and local checks') -and $candidate.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)) {
                         if ($pattern.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $pattern.Expand() }
                         $handled = $true; break
                     }

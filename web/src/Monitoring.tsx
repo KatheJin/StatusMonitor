@@ -6,6 +6,8 @@ import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  legacy: ["其他模式 · 仅本机、回环、单目标","その他のモード · 端末、ループバック、単一宛先","Other modes and local checks"],
+  home: ["在概览开始网络监测", "概要から監視を開始", "Start network monitoring on Overview"],
   quality: ["网络质量", "ネットワーク品質", "Network quality"],
   reconfirm: ["路径或电源变化。停止后重新授权。","経路・電源の変更。停止して再度許可してください。","Path or power changed. Stop and authorize again."],
   manual: ["直到手动停止", "手動で停止するまで", "Until stopped"],
@@ -426,11 +428,13 @@ function Trend({ v, k, label }: { v: View; k: string; label: string }) {
 }
 
 export function Monitoring({
+  overview,
   lang,
   t,
 }: {
   lang: Lang;
   t: (k: string) => string;
+  overview: () => void;
 }) {
   const l = (k: string) =>
     words[k]?.[languages.indexOf(lang)] ??
@@ -586,6 +590,8 @@ export function Monitoring({
           </p>
         ) : (
           <>
+            <button className="primary" onClick={overview}>{l("home")}</button>
+            <details><summary>{l("legacy")}</summary>
             <button type="button" disabled={!data || busy} onClick={() =>
               action("monitorStart", JSON.stringify({scope:"loopback", target:"", cadence:10,
                 seconds:60, budget:12, consent:true}))}>{l("check")}</button>
@@ -680,7 +686,7 @@ export function Monitoring({
               {scope === "gateway" || scope === "public"
                 ? l("grant")
                 : l("start")}
-            </button>
+            </button></details>
           </>
         )}
       </section>
