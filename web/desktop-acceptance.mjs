@@ -237,6 +237,8 @@ try {
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
   measures.window_dpi=Number(nativeAction("dpi","")); assert.ok(measures.window_dpi>=96);
   nativeAction("capture",path.join(evidence,"desktop-first-run.png"));
+  nativeAction("frame","");
+  nativeAction("wait","Run offline rehearsal");
   const second=spawnSync(exe,[],{env:clean,cwd:path.dirname(exe),timeout:5000});
   assert.equal(second.status,0);
   nativeAction("invoke","Choose a test");

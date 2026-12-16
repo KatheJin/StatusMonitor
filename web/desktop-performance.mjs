@@ -83,6 +83,9 @@ async function compare(build,exe){
     ui("park");
     await delay(1500);
     await phase("minimized");
+    // Keep the first short window for comparability. Observe the same active
+    // rehearsal after the initial WebView working-set transition as well.
+    await phase("background",()=>delay(18000));
     ui("unpark");
     ui("wait","Stop monitoring");
     ui("invoke","Stop monitoring");ui("wait","Run offline rehearsal");
@@ -115,7 +118,12 @@ async function compare(build,exe){
           lag95:errors[Math.ceil(errors.length*.95)-1]??null,
           payload:measured.reduce((s,r)=>s+(r.status==="reply"?64:32),0)});
         delete item.from; delete item.to;
-        if(["sampling","minimized"].includes(item.mode)) assert.ok(item.replies>=15);
+        if(["sampling","minimized","background"].includes(item.mode)){
+          assert.ok(item.replies>=15);
+          assert.equal(item.observed,item.due,"Missing scheduled echo in "+item.mode);
+          // Attribute replies to scheduled slots. A reply may cross the phase boundary.
+          assert.ok(planned.every(r=>r.status==="reply"),"Missing loopback reply in "+item.mode);
+        }
         console.log("TREE_PHASE "+JSON.stringify(item));
       }
       console.log("TREE_TOTAL "+JSON.stringify({build,refreshes:ref.n,liveBytes:ref.bytes,echoes:rows.length,replies:rows.filter(r=>r.status==="reply").length}));

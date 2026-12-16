@@ -341,6 +341,7 @@ def run():
 
     dest = fresh_install(launch=True)
     assert sql(hist, "SELECT count(*) FROM runs") == [(0,)]
+    assert sql(desktop / "Monitoring/series.db", "SELECT count(*) FROM sessions") == [(0,)]
     record("Finish launched the selected installation without starting a measurement")
     same = subprocess.Popen([exe])
     try:
