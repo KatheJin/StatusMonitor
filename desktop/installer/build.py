@@ -113,7 +113,8 @@ def wix_source(app, work, version, fail):
                          "desktop-aisVzoV6.js", "desktop-DRpEhVCf.css",  # 0.3.3
                          "desktop-B8msc4Il.js", "desktop-7DDR0Mq0.css",  # 0.3.4
                          "desktop-DFjNflLT.js", "desktop-DjivBQBU.css",  # 0.3.5 and 0.3.6 CSS
-                         "desktop-Bnumys7z.js"):  # 0.3.6
+                         "desktop-Bnumys7z.js",  # 0.3.6
+                         "desktop-CRd31lzY.css", "desktop-xTfK_GLu.js"):  # 0.4.0 candidate
                 if not (folder / name).exists():
                     child(comp, "RemoveFile", Id=ident("Old", name), Name=name, On="install")
         for file in sorted(folder.iterdir()):

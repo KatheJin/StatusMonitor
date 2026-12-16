@@ -2,6 +2,8 @@
 
 **Start here for the Windows product.** The installed-runtime evidence in this handover was recorded on 2026-12-09 following [PR #48](https://github.com/KatheJin/StatusMonitor/pull/48), merge `bc987027701521c8c481d9236f9f45a7b50dccf9`. Recheck runtime health before operational work. The [roadmap](development-plan.md) defines the next deliverables. [Contributor instructions](../AGENTS.md) define change and authorization boundaries.
 
+**Task 024.** Candidate 0.4.1 builds on the unmerged [PR #64](https://github.com/KatheJin/StatusMonitor/pull/64) at `84a3202`. Start with the [operator guide](windows-desktop.md) and [review notes](task-024.md). No production changes or release are part of this work.
+
 **Task 023.** The development base is PR #63, `e075ada3827fca587305d3977b2b1f2a374c73c8`. Desktop 0.4.0 is a candidate only. See the [operator guide and reproducible experiments](windows-desktop.md). No production change, service, external measurement, paid analysis, merge or release is part of this branch. The Windows acceptance run uses a restricted user and a disposable profile.
 
 **Task 022B.** [Public beta qualification](beta-checklist.md) starts at #61, `03a93aa334200731874187e0f9ce05bb860609e5`. The operator verified a one-hour 0.3.5 public session and a V3 report using observed counts. Retrieved knowledge stayed local. The corrected desktop is 0.3.6 to allow an in-place update. Use the [draft notes](beta-notes.md) and the [three-language guide](windows-desktop.md). The [published beta](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1) points at PR #62, `821a7aaf5432d17df047bddeeb18eeec81ac37bb`. The subsequent README change is separate.

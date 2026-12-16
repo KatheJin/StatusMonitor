@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Task 024 · Desktop usability, network diagnosis and performance
+
+Review candidate 0.4.1 against [the interpretation rules and test matrix](task-024.md). Check native caption behavior and the monitoring workflow, deterministic offline reports, paired whole-tree measurements and the product comparison. Keep public 0.3.6 intact. Physical Windows checks and operator approval are separate from CI.
+
 ## Task 023 · Long-term network quality monitoring
 
 The desktop candidate is 0.4.0 on top of PR #63. The [operator guide](windows-desktop.md) describes what is available in this branch. The public download remains 0.3.6 Public Beta 1. Merge and publication are separate operator decisions.
