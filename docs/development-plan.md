@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Task 025 · Monitoring, review and symptom-based checks
+
+Review candidate 0.4.2 using [the acceptance criteria](task-025.md) and [Windows guide](windows-desktop.md). The starting point is PR #65 with #64 included. Scope covers 025A–E. Download entry points, About and README changes (025F) remain separate. Keep the public beta unchanged.
+
 ## Task 024 · Desktop usability, network diagnosis and performance
 
 Review candidate 0.4.1 against [the interpretation rules and test matrix](task-024.md). Check native caption behavior and the monitoring workflow, deterministic offline reports, paired whole-tree measurements and the product comparison. Keep public 0.3.6 intact. Physical Windows checks and operator approval are separate from CI.

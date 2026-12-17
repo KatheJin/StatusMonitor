@@ -1,5 +1,17 @@
 # Status Monitor for Windows
 
+## 0.4.2 candidate · Five-minute offline review
+
+Use an isolated Windows 11 user profile or disposable VM with WebView2. A separate portable folder still shares the signed-in user's application data. Keep the daily account and its history untouched. Verify the portable archive against the candidate SHA-256 list before extracting to a new local directory. The installer can upgrade an existing installation. Reserve it for a separate disposable environment.
+
+1. **Minute 1.** Open the portable app and check the native caption, resize, minimize, restore and maximize. Continuous monitoring opens idle. **Start continuous monitoring** leads to a review of references, interval, duration and rolling hourly budget. Leave consent unchecked and cancel.
+2. **Minute 2.** Choose **Run offline rehearsal**. Check elapsed time, current readings and the shared timeline. Minimize and restore. Use **Stop monitoring** or wait for the 60-second limit. A rehearsal stays on the computer and gives no evidence about its internet connection.
+3. **Minute 3.** In **Report history**, select the saved session. Compare its full duration with the last 15 minutes. Hover over any lane, drag, or use the arrow keys with Shift. Escape clears the selection. Zoom into a selection and return to **Full session**. Longer sessions use retained minute summaries. Missing data stays unknown.
+4. **Minute 4.** Change an hour filter. Confirm exports are disabled until **Analyze** or a preset applies. Reopen the full session. Save summary CSV, the static chart report and samples CSV to new local files. Samples require retained raw rows and a window of at most one hour. UI times are local. Export timestamps use UTC. Review targets and times before sharing any export.
+5. **Minute 5.** Review the six symptoms in **Quick checks**. Follow a setup or history link without authorizing any connections. Find one-time tests, local monitoring, remote tests and troubleshooting in **Advanced tools**. Change language and check the compact window. Close and reopen to confirm the rehearsal remains visible and monitoring stays idle.
+
+For anomaly examples use the [synthetic review](task-025.md). A clean rehearsal can legitimately have no marked events. A public measurement always requires separate approval.
+
 ## 0.4.1 candidate · Windows 11 x64
 
 The [public 0.3.6 beta](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1) is unchanged. The instructions in this section apply only to the 0.4.1 candidate. The multilingual 0.3.6 guide below documents the published version.
