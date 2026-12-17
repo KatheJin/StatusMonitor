@@ -143,6 +143,50 @@ def include(at, day, begin, finish):
         begin <= dt.hour < finish if begin < finish else dt.hour >= begin or dt.hour < finish)
 
 
+def timeline_point(series, at, until, roles, stride, source, session):
+    """Use true session boundaries. Never shift a minute into another wall-time bin."""
+    previous = series[-1] if series else None
+    if (not previous or previous["session"] != session or previous["until"] != at
+            or previous["source"] != source or until - previous["at"] > stride):
+        series.append(dict(bucket=len(series), at=at, session=session, source=source,
+                           peak={}, lanes={}))
+    point = series[-1]
+    point["until"] = until
+    for role, block in roles.items():
+        if role not in q.ECHOES:
+            continue
+        lane = point["lanes"].setdefault(role, dict(expected=0, valid=0, reply=0, timeout=0,
+            unreachable=0, missing=0, unavailable=0, spikes=0))
+        counts = block["counts"]
+        valid = sum(counts.get(k, 0) for k in q.VALID)
+        recorded = sum(counts.values())
+        for key in q.VALID:
+            lane[key] += counts.get(key, 0)
+        lane["valid"] += valid
+        lane["expected"] += block["n"]
+        lane["missing"] += max(0, block["n"] - recorded)
+        lane["unavailable"] += recorded - valid
+        lane["spikes"] += block.get("spikes", 0)
+        if block.get("rtt"):
+            point["peak"][role] = max(point["peak"].get(role, 0), max(x for x, _ in block["rtt"]))
+
+
+def seconds(series, rows, spec, epoch, left, right, session):
+    index = {(r["role"], r["slot"]): r for r in rows}
+    rates = q.lanes(spec)
+    for slot in range(math.floor(left), math.ceil(right)):
+        roles = {}
+        for role in q.ECHOES:
+            if role not in rates:
+                continue
+            due = slot >= left and slot % rates[role] == 0
+            row = index.get((role, slot)) if due else None
+            roles[role] = dict(n=int(due), counts={row["status"]:1} if row else {},
+                spikes=int(bool(row and row.get("spike"))),
+                rtt=[(row["rtt"],1)] if row and row["status"] == "reply" else [])
+        timeline_point(series, epoch+max(slot,left), epoch+min(slot+1,right), roles, 1, "raw", session)
+
+
 def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, single=False):
     if (mon is None or not isinstance(key,str) or not re.fullmatch("[a-f0-9]{32}",key)
             or day not in ("all","weekday","weekend") or type(single) is not bool
@@ -176,6 +220,7 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
                           (end,group,end,start)).fetchall()
         series, boundaries, sessions = [],[],[]
         stride = max(60,math.ceil((end-start)/600/60)*60)
+        detail = end - start <= 600
         for sid,epoch,last,state in runs:
             if single and sid != key:
                 continue
@@ -193,12 +238,16 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
                     if not include(max(start,stamp),day,begin,finish):
                         continue
                     left,right = max(lo,slot),min(hi,slot+60)
+                    rows = None
+                    source = "minute"
                     if slot not in blocks:
+                        source = "missing"
                         block = summarize([],spec,epoch,left,right)
                     elif left>slot or right<slot+60:
                         raw = db.execute("SELECT data FROM q_raw WHERE id=? AND slot=?",(sid,slot)).fetchone()
                         if raw:
-                            block = summarize(unpack(raw[0]),spec,epoch,left,right)
+                            rows = unpack(raw[0])
+                            block = summarize(rows,spec,epoch,left,right)
                         else:
                             if left==slot and epoch+right>=last and last<end+0.001 and state!="running":
                                 # A closed session can end partway through its final block.
@@ -220,24 +269,22 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
                             else:
                                 # Never leak out-of-window evidence from a rounded minute.
                                 boundaries.append(stamp)
+                                source = "excluded"
                                 block = summarize([],spec,epoch,left,right)
                     else:
                         block = unpack(blocks[slot])
-                    if "diagnostic" not in block:
+                    legacy = "losses" not in block.get("diagnostic", {})
+                    if rows is None and source == "minute" and (detail or legacy):
                         old = db.execute("SELECT data FROM q_raw WHERE id=? AND slot=?", (sid,slot)).fetchone()
                         if old:
-                            block = summarize(unpack(old[0]),spec,epoch,left,right)
+                            rows = unpack(old[0])
+                            if legacy:
+                                block = summarize(rows,spec,epoch,left,right)
                     totals.add(block,sid,max(start,stamp))
-                    if slot not in blocks:
-                        continue
-                    bucket = int((max(stamp,start)-start)//stride)
-                    if not series or series[-1]["bucket"]!=bucket:
-                        series.append(dict(bucket=bucket,at=max(stamp,start),peak={},fail=0))
-                    point = series[-1]
-                    for k,b in block["roles"].items():
-                        if b.get("rtt"):
-                            point["peak"][k] = max(point["peak"].get(k,0),max(x for x,_ in b["rtt"]))
-                        point["fail"] += sum(b["counts"].get(k2,0) for k2 in q.NO_REPLY)
+                    if detail and rows is not None:
+                        seconds(series, rows, spec, epoch, left, right, len(sessions))
+                    else:
+                        timeline_point(series, epoch+left, epoch+right, block["roles"], stride, source, len(sessions))
         raw_from,raw_to = db.execute("SELECT min(at),max(at) FROM q_raw WHERE id=?",(key,)).fetchone()
         inactive = []
         cursor = start
@@ -248,7 +295,7 @@ def history(mon, key="", start=None, end=None, day="all", begin=0, finish=24, si
         if cursor < end:
             inactive.append([cursor,end])
         from desktop.quality_diagnosis import LANGUAGES, narrative
-        report = dict(totals.finish(),sessions=sessions,inactive=inactive,series=series,step=stride,config=spec,
+        report = dict(totals.finish(),sessions=sessions,inactive=inactive,series=series,step=1 if series and all(p["source"]=="raw" for p in series) else stride,config=spec,
                     start=start,end=end,day=day,begin=begin,finish=finish,excluded=len(boundaries),
                     rawFrom=raw_from,rawTo=raw_to)
         report["diagnosis"] = {lang:narrative(report,lang) for lang in LANGUAGES}

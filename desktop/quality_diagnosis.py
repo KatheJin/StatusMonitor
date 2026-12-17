@@ -1,10 +1,72 @@
 """Local descriptions of observations. Never infer application loss or assign blame."""
-from collections import Counter
+from collections import Counter, deque
 from datetime import datetime, timezone
 
-from desktop.quality import ECHOES, VALID
+from desktop.quality import ECHOES, NO_REPLY, VALID
 
 LANGUAGES = ("en-US", "zh-CN", "ja-JP")
+
+
+def unanswered(index):
+    """Only store scheduled failures. A gateway *reply* can itself be slow."""
+    result = {}
+    for role in ECHOES:
+        for slot, row in sorted(index.get(role, {}).items()):
+            if row["status"] not in NO_REPLY:
+                continue
+            gateway = index["gateway"].get(slot, {}).get("status", "missing")
+            result.setdefault(role, []).append([slot, row["at"], row["status"], gateway])
+    return result
+
+
+class Silences:
+    """Join adjacent failed slots within a session. Bound detail independently per path."""
+    def __init__(self, cadence):
+        self.cadence = cadence
+        self.runs = {}
+        self.tail = {}
+        self.rounds, self.groups = Counter(), Counter()
+        self.longest = {}
+        self.unknown = 0
+
+    def record(self, key, role, slot, at, status, gateway):
+        step = 1 if role == "gateway" else self.cadence
+        runs = self.runs.setdefault(role, deque(maxlen=100))
+        if self.tail.get(role) != (key, slot-step):
+            runs.append(dict(first=at, count=0, gateway=Counter(), outcomes=Counter()))
+        self.tail[role] = key, slot
+        r = runs[-1]
+        r["last"] = at
+        r["count"] += 1
+        r["span"] = (r["count"]-1)*step
+        r["coverage"] = r["count"]*step
+        r["gateway"][gateway] += 1
+        r["outcomes"][status] += 1
+        self.rounds[role] += 1
+        if r["count"] == 2:
+            self.groups[role] += 1
+        if r["count"] >= self.longest.get(role, {}).get("count", 0):
+            self.longest[role] = r
+
+    def add(self, block, key):
+        losses = block.get("diagnostic", {}).get("losses")
+        if losses is None:
+            # Old summaries retain individual streak lengths, but may lack
+            # gateway status at a precise instant. Never pair minute counts.
+            self.unknown += 1
+            self.tail.clear()
+            return
+        for role, rows in losses.items():
+            for row in rows:
+                self.record(key, role, *row)
+        second = {r[0]: r[2] for r in losses.get("ref2", ())}
+        for slot, at, status, gateway in losses.get("ref1", ()):
+            if slot in second:
+                self.record(key, "both", slot, at, status + "/" + second[slot], gateway)
+
+    def finish(self):
+        return dict(rounds=self.rounds, groups=self.groups, longest=self.longest,
+                    runs={k:list(v) for k,v in self.runs.items()}, unknown=self.unknown)
 
 
 def describe_minute(index):
@@ -32,7 +94,7 @@ def describe_minute(index):
     for slot in raised["gateway"].keys() & raised["ref1"].keys() & raised["ref2"].keys():
         readings = [raised[k][slot] for k in ECHOES[:3]]
         sync.append([index["gateway"][slot]["at"], [v for v,_ in readings], all(b for _,b in readings)])
-    return dict(paths=paths, together=len(sync), strong=sum(r[2] for r in sync),
+    return dict(losses=unanswered(index), paths=paths, together=len(sync), strong=sum(r[2] for r in sync),
                 peak=max(sync,key=lambda r:(min(r[1]),-r[0]),default=None))
 
 
@@ -45,6 +107,7 @@ class Findings:
         self.together = self.strong = self.significant = self.classified = 0
         self.hourly = {k:[Counter(), Counter()] for k in ("ref1","ref2")}
         self.legacy = 0
+        self.loss = Silences(spec["cadence"])
 
     def add(self, block, key, at):
         if at is not None:
@@ -52,6 +115,7 @@ class Findings:
             for k, groups in self.hourly.items():
                 for value,n in block["roles"][k].get("rtt",()):
                     groups[hour][value] += n
+        self.loss.add(block, key)
         info = block.get("diagnostic")
         if info is None:
             self.legacy += 1
@@ -83,19 +147,23 @@ class Findings:
         for k,(off,peak) in self.hourly.items():
             if min(sum(off.values()),sum(peak.values()))>=30:
                 hours[k] = [quantile(peak,.5),quantile(off,.5)]
-        return dict(significant=self.significant, mild=self.classified-self.significant,
+        return dict(loss=self.loss.finish(), significant=self.significant, mild=self.classified-self.significant,
                     sustained=self.longest, peak=self.peak, simultaneous=self.together,
                     simultaneousStrong=self.strong, syncPeak=self.sync, peakHours=hours, legacy=self.legacy)
 
 
-def narrative(view,lang):
+def narrative(view,lang, *, utc=False):
     """One translation choice per sentence, shared by the desktop and static report."""
     i = LANGUAGES.index(lang)
     def t(en,zh,ja):
         return (en,zh,ja)[i]
 
     def stamp(value):
-        return datetime.fromtimestamp(value,timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        d = datetime.fromtimestamp(value, timezone.utc)
+        if utc:
+            return d.strftime("%Y-%m-%d %H:%M:%S UTC")
+        local = d.astimezone()
+        return local.strftime("%Y-%m-%d %H:%M:%S UTC%z")
 
     def name(k):
         return (("gateway","reference 1","reference 2","custom target"),
@@ -120,12 +188,18 @@ def narrative(view,lang):
     weak = quiet or any(r["valid"]<10 or (r["coverage"] or 0)<.9 for r in paths.values())
     strong, mild = info["significant"], info["mild"]
     longest = info["sustained"]
-    if offline:
+    loss = info["loss"]
+    paired = loss["groups"].get("both", 0)
+    if paired:
+        title = t(f"Both references missed consecutive replies in {paired} intervals.",
+                  f"两个公网参考目标有 {paired} 段同轮连续未应答。",
+                  f"両参照先が同じ回に連続して無応答となった区間が {paired} 件あります。")
+    elif streak >= 2:
+        title = t("Several consecutive echoes went unanswered.","曾出现连续未应答。","連続して応答がない区間があります。")
+    elif offline:
         title = t("The PC temporarily had no usable route.","曾检测到本机无可用路由。","端末で利用可能な経路がない時間がありました。")
     elif weak:
         title = t("Too little comparable evidence to judge stability.","可比证据不足，暂时无法评价稳定性。","比較できる測定が不足しています。")
-    elif streak>=2:
-        title = t("Several consecutive echoes went unanswered.","曾出现连续未应答。","連続して応答がない区間があります。")
     elif longest:
         title = t("Delay stayed above the learned range for part of the test.","部分时段的延迟持续高于平时。","通常より遅い状態が続いた区間があります。")
     elif valid!=replied:
@@ -137,6 +211,34 @@ def narrative(view,lang):
     lines = [title+t(f" Replies {replied}/{valid}. Longest unanswered run {streak}.",
                      f" 共应答 {replied}/{valid} 次，最长连续未应答 {streak} 次。",
                      f" 応答 {replied}/{valid} 回、最大連続無応答 {streak} 回。")]
+    candidates = loss["longest"]
+    if candidates:
+        k = "both" if paired else max(candidates, key=lambda p: candidates[p]["count"])
+        run = candidates[k]
+        n, span, cover = run["count"], run["span"], run["coverage"]
+        when = stamp(run["first"])+" – "+stamp(run["last"])
+        subject = t("Both references","两个公网参考目标","両参照先") if k=="both" else name(k)
+        lines.append(t(f"{subject} · {when} · {n} missed rounds. Scheduled span {span} s, nominal sampling coverage {cover} s. Outage duration unknown.",
+                       f"{subject} · {when} · 未应答 {n} 轮。计划首尾跨度 {span} 秒，估算采样覆盖 {cover} 秒，故障时长未知。",
+                       f"{subject} · {when} · 無応答 {n} 回。予定間隔の合計 {span} 秒、推定観測範囲 {cover} 秒。障害時間は不明です。"))
+        if k != "gateway":
+            g = run["gateway"]
+            yes, no = g["reply"], sum(g[v] for v in NO_REPLY)
+            lines.append(t(f"In these rounds the gateway replied {yes} times, missed {no}, with {n-yes-no} unknown.",
+                           f"这些轮次中网关应答 {yes} 次，未应答 {no} 次，证据不足 {n-yes-no} 次。",
+                           f"同じ回のゲートウェイは応答 {yes} 回、無応答 {no} 回、不明 {n-yes-no} 回です。"))
+    if loss["unknown"]:
+        lines.append(t("Some minutes lack matched outcomes. Their per-target totals cannot establish coincidence.",
+                       "部分分钟缺少同轮明细，无法根据各目标汇总判断是否同时未应答。",
+                       "一部の分には同時刻の記録がなく、集計から同時無応答を判断できません。"))
+    if valid != replied:
+        for role,r in paths.items():
+            timeout, unreachable = (r["counts"].get(code, 0) for code in NO_REPLY)
+            if timeout or unreachable:
+                detail = f"{name(role)} · {timeout + unreachable}/{r['valid']}"
+                lines.append(t(f"{detail} unanswered (timeout {timeout}, unreachable {unreachable}). Longest run {r['streak']}.",
+                               f"{detail} 未应答（超时 {timeout}、不可达 {unreachable}），最长连续 {r['streak']} 轮。",
+                               f"{detail} 無応答（時間切れ {timeout}、到達不能 {unreachable}）、最大連続 {r['streak']} 回。"))
     if gaps or unavailable:
         lines.append(t(f"{gaps} missing slots and {unavailable} unavailable readings reduce coverage. Neither counts as an unanswered echo.",
                        f"漏采 {gaps} 次，另有 {unavailable} 次不可测。两者均降低覆盖率，不计入未应答。",
@@ -189,10 +291,19 @@ def narrative(view,lang):
                 f"最近一次标记区间从 {stamp(at)} 开始，涉及{name(k)}。请核对该时段的逐项结果。",
                 f"直近の変動は {stamp(at)} の{name(k)}です。個別の結果を確認してください。"))
     votes = view["votes"]
-    if weak:
+    mixed = votes.get("local") and (votes.get("shared") or votes.get("mixed") or votes.get("target"))
+    if mixed:
+        next_step=t("The affected paths vary. Compare another device on the same network and check gateway and shared-path records at those times. Cause unknown.",
+                    "不同轮次涉及的路径不一致，原因未定。请对照同网另一台设备，并核查同一时段的网关和共同上游记录。",
+                    "影響を受けた経路は一定せず、原因は不明です。同じ回線の別端末とゲートウェイ・共通上流の記録を同時刻で比較してください。")
+    elif paired and candidates["both"]["gateway"]["reply"] == candidates["both"]["count"]:
+        next_step=t("The gateway answered throughout the highlighted run. Compare another device and the shared upstream path at that time.",
+                    "所示连续区间内网关同轮均有应答。请对照同网另一台设备，并核查该时段共同上游路径。",
+                    "この区間はゲートウェイが毎回応答しました。同時刻の別端末と共通上流の経路を比較してください。")
+    elif weak:
         next_step=t("Repeat with the same settings and two responsive, independent references.",
                     "用相同设置和两个能应答的独立参考复测。","同じ設定で応答する独立した参照先 2 件を使って再測定してください。")
-    elif votes.get("local"):
+    elif votes.get("local", 0) >= 2:
         next_step=t("The gateway also changed. Compare this PC on cable and Wi-Fi before investigating the upstream path.",
                     "网关也有异常，优先对照本机负荷、无线和有线连接，再排查上游。",
                     "ゲートウェイも変動しました。端末負荷と有線・無線の違いを先に確認してください。")
@@ -206,7 +317,7 @@ def narrative(view,lang):
     else:
         next_step=t("Record the symptom time and compare another window under matching conditions.",
                     "记下症状时间，选择相同条件下的另一时段作对照。","症状の時刻を記録し、同じ条件の別の時間帯と比較してください。")
-    lines.insert(1,next_step)
+    lines.insert(3 if candidates else 1,next_step)
     if not weak and votes.get("shared") and votes.get("local"):
         n = votes["shared"]
         lines.append(t(f"The gateway remained within range in {n} other rounds with both references affected. Also check the common upstream path.",

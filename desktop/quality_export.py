@@ -6,13 +6,14 @@ from html import escape
 from io import StringIO
 
 from desktop.quality import ECHOES, targets
+from desktop.quality_diagnosis import narrative
 from desktop.monitor import connect
 from desktop.quality_store import history, include, unpack
 
 COLUMNS = ("expected","valid","missing","unavailable","coverage","median","p95","maximum","jitter","spikes",
            "normalMean","spikeMean","streak","noReply","unsuitable","https","resolved")
 DIRECTIONS = {
-    "local": ("Check the PC and LAN first","优先检查本机和局域网","端末と LAN を優先して確認"),
+    "local": ("Gateway and both references affected","网关及两个参考均异常","ゲートウェイと両参照先に変動"),
     "shared": ("Check the shared path beyond the gateway","检查网关之后的共同路径","ゲートウェイ以降の共通経路を確認"),
     "target": ("Check the selected target or its path","检查指定目标或路径","指定先とその経路を確認"),
     "clear": ("No anomaly on sampled paths","受测路径未见明显异常","観測経路に明らかな異常なし"),
@@ -45,8 +46,15 @@ def tables(view):
         for k,r in view["roles"].items() for f in ("events","gaps") for e in r[f]]
     yield ("host","metric","n","mean","min","max"),[(g,k,r["n"],r["avg"],r["low"],r["high"])
         for g,v in view["host"].items() for k,r in v.items()]
-    yield ("bucket UTC","width s",*ECHOES,"no reply"),[(stamp(p["at"]),view["step"],*(p["peak"].get(k) for k in ECHOES),p["fail"])
-                                                       for p in view["series"]]
+    columns = ("reply","timeout","unreachable","valid","missing","unavailable","expected","spikes")
+    yield ("bucket UTC","until UTC","resolution","role","max reply ms",*columns), [
+        (stamp(p["at"]),stamp(p["until"]),p["source"],k,p["peak"].get(k),*(v[c] for c in columns))
+        for p in view["series"] for k,v in p["lanes"].items()]
+    loss = view["findings"]["loss"]
+    yield ("unanswered","first UTC","last UTC","rounds","scheduled span s","nominal coverage s","gateway replies","outcomes"), [
+        (role,stamp(run["first"]),stamp(run["last"]),run["count"],run["span"],run["coverage"],
+         run["gateway"].get("reply",0),", ".join(f"{k} {v}" for k,v in run["outcomes"].items()))
+        for role, runs in loss["runs"].items() for run in runs]
 
 
 def render(view, language, csv_only):
@@ -55,7 +63,7 @@ def render(view, language, csv_only):
         return items[idx]
     directions = [(t(*DIRECTIONS[k]),v) for k,v in view["votes"].items()]
     sections = [((t("Investigation","排查方向","調査対象"),t("Rounds","轮次","回数")),directions), *tables(view)]
-    lines = view.get("diagnosis",{}).get(language,[])
+    lines = narrative(view, language, utc=True)
     if csv_only:
         buf=StringIO(newline="")
         writer=csv.writer(buf)
@@ -82,29 +90,41 @@ def render(view, language, csv_only):
             f'<h1>{title}</h1><p>{note}</p><p>{detail}</p>',
             '<p>CPU % · available memory B · disk ms · RX/TX B/s · links up · latest 100 events/gaps per role</p>']
     html[4:4] = ["<p>"+escape(line)+"</p>" for line in lines]
+    html.append("<p>"+t("Teal shows replies, amber shows spikes, red ticks show unanswered echoes. Gray marks gaps.",
+        "青色为应答，橙色为尖峰，红色刻度为未应答，灰色为缺测。",
+        "青緑は応答、橙は急上昇、赤い目盛は無応答、灰色は欠測です。")+"</p>")
+    width = 790/(view["end"]-view["start"])
     for role in ECHOES:
-        values=[(p["bucket"],p["peak"][role]) for p in view["series"] if role in p["peak"]]
-        if not values:
+        if role not in view["roles"]:
             continue
-        peak=max(v for _,v in values)
-        n=max(1,(view["end"]-view["start"])/view["step"])
-        html.append(f'<b>{role} · max {peak} ms</b><svg viewBox="0 0 800 78">')
-        for i,v in values:
-            h=70*v/max(1,peak)
-            html.append(f'<rect x="{i*790/n:.1f}" y="{74-h:.1f}" width="{max(1,750/n):.1f}" height="{h+1:.1f}" fill="#137d88"/>')
-        html.append("</svg><small>"+stamp(view["start"])+" — "+stamp(view["end"])+" · "+str(view["step"])+" s</small>")
+        peak=view["roles"][role]["maximum"]
+        html.append(f'<b>{role} · max {peak if peak is not None else "—"} ms</b><svg viewBox="0 0 800 88">')
+        for point in view["series"]:
+            v = point["peak"].get(role)
+            lane = point["lanes"][role]
+            x = (point["at"]-view["start"])*width
+            w = max(.6,(point["until"]-point["at"])*width*.95)
+            if v is not None:
+                h=62*v/max(1,peak)
+                color = "#b87500" if lane["spikes"] else "#137d88"
+                html.append(f'<rect x="{x:.2f}" y="{66-h:.1f}" width="{w:.2f}" height="{h+2:.1f}" fill="{color}"/>')
+            if lane["missing"] or lane["unavailable"]:
+                html.append(f'<rect x="{x:.2f}" y="70" width="{w:.2f}" height="5" fill="#8491a2"/>')
+            if lane["valid"] > lane["reply"]:
+                html.append(f'<rect x="{x:.2f}" y="77" width="{w:.2f}" height="9" fill="#c34622"/>')
+        html.append("</svg><small>"+stamp(view["start"])+" — "+stamp(view["end"])+" · ≤ "+str(view["step"])+" s</small>")
     for columns, rows in sections:
-        if len(columns)>8:
+        if len(columns)>8 and columns[0]=="role":
             for row in rows:
                 html.append("<table><tr><th colspan='2'>"+escape(str(row[1]))+"</th></tr>")
                 for title,value in zip(columns,row):
                     html.append("<tr><th>"+escape(title)+"</th><td>"+escape(str(value) if value is not None else "—")+"</td></tr>")
                 html.append("</table>")
             continue
-        html.append("<table><tr>"+"".join("<th>"+escape(str(x))+"</th>" for x in columns)+"</tr>")
+        html.append('<div style="overflow-x:auto"><table><tr>'+"".join("<th>"+escape(str(x))+"</th>" for x in columns)+"</tr>")
         for row in rows:
             html.append("<tr>"+"".join("<td>"+escape(str(x) if x is not None else "—")+"</td>" for x in row)+"</tr>")
-        html.append("</table>")
+        html.append("</table></div>")
     return "".join(html).encode()
 
 
