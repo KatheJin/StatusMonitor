@@ -1,40 +1,61 @@
 # <img src="docs/images/desktop/mark.png" width="32" height="32" alt=""> Status Monitor
 
-**Windows 11 x64 · [0.3.6 Public Beta 1](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1) · Unsigned / コード署名なし**
+**Find out what happened when a call cut out or a game stalled.** Status Monitor records your gateway, two public references and PC load on one timeline. Select a moment in a saved session to see which paths slowed down, which probes went unanswered and where evidence is missing.
 
-| Download / ダウンロード | Installer (.exe) | Portable (.zip) |
+## Download for Windows 11 x64
+
+**[0.4.2 Public Beta 2](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.4.2-beta.2)** · Unsigned · English, 日本語, 简体中文
+
+| | Installer · recommended | Portable |
 | --- | --- | --- |
-| English | **[Download installer](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Setup-x64.exe)** | **[Download portable ZIP](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Portable-x64.zip)** |
-| 日本語 | **[インストーラーをダウンロード](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Setup-x64.exe)** | **[ポータブル版をダウンロード](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/StatusMonitor-Portable-x64.zip)** |
+| English | **[Download installer (.exe)](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Setup-x64.exe)** | [Download ZIP](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Portable-x64.zip) |
+| 日本語 | **[インストーラーをダウンロード](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Setup-x64.exe)** | [ポータブル版をダウンロード](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Portable-x64.zip) |
+| 简体中文 | **[下载安装程序](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Setup-x64.exe)** | [下载便携版](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Portable-x64.zip) |
 
-[SHA-256](https://github.com/KatheJin/StatusMonitor/releases/download/v0.3.6-beta.1/SHA256SUMS.txt) · [Release notes / リリースノート](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1) · [日本語ガイド](docs/windows-desktop.md#日本語ガイド) · [English guide](docs/windows-desktop.md#english-guide) · [简体中文](docs/windows-desktop.md#中文使用指南)
+[SHA-256 checksums](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/SHA256SUMS.txt) · [Build details](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/build-source.json) · [Third-party notices](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/Third-Party-Notices.zip) · [Previous beta](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1)
 
-When a call breaks up or a site feels slow, check what happened on this PC and on the route to the site at the same time. **Status Monitor for Windows** runs independently. The original **HTTP monitoring stack** records scheduled service checks on a server. You can use either on its own.
+Check the SHA-256 of your download before opening it. Both packages are unsigned. Keep Windows protections enabled and stop if the hash differs or Windows blocks the app. Both editions need the WebView2 Evergreen Runtime. The desktop app includes Python and runs without Docker, a database server or an API key.
+
+![The Windows app opens with monitoring off and offers a 60-second offline rehearsal or a review of monitoring targets](docs/images/desktop/042-home.png)
 
 ## Start on Windows
 
-1. Verify the download against the SHA-256 list above. Keep Windows protections enabled. Run **StatusMonitor-Setup-x64.exe** to install for your Windows account, or extract the entire portable ZIP and open **StatusMonitor.exe**. Both editions use the installed WebView2 Evergreen Runtime.
-2. Try **Monitoring → Offline loopback → 60-second checkup**. The local check can succeed even when the internet is unreachable. Choose **This PC only** for resource counters without network probes. Monitoring starts only on request and ends when the app closes.
-3. For a site you are authorized to test, use **Diagnostics → Check a website** for a single check or **Monitoring → Public website** for repeated measurements. Review the target, interval, duration and maximum operations first.
-4. Select a session and the time of the symptom. Compare HTTPS results with DNS, TCP, TLS, echo timing, CPU, free memory, disk and physical network interfaces. Missing samples stay unknown. A server can answer HTTPS while ignoring every ICMP echo.
+1. **Install or extract.** Run `StatusMonitor-Setup-x64.exe` for the current Windows user. Before upgrading, export important sessions and close the app and its readers. Use the existing installation folder. For portable use, extract the entire ZIP into a new folder and open `StatusMonitor.exe`. Both editions use the same Windows user's history.
+2. **Try it offline.** Choose **Run offline rehearsal** for a 60-second check on this PC. It does not test your internet connection.
+3. **Record a session.** Choose **Start continuous monitoring**. Review the destinations, intervals, duration and hourly request limit. Only authorize targets you have permission to probe. Minimize to keep recording. Closing the app stops monitoring.
+4. **Review the symptom.** Note the time of the problem. In **Report history**, select the session, then open an event or drag over the timeline to zoom in. Choose **Full session** to return to the entire retained recording.
 
-![Status Monitor desktop showing a real offline check on an isolated Windows runner](docs/images/desktop/036-overview.png)
+| What happened? | What to check |
+| --- | --- |
+| Audio cut out during a call | Compare gateway and public replies at that moment with PC load and the meeting app's audio statistics. |
+| The connection slows down in the evening | Compare the same network and targets at 19:00–20:00 and at other hours. Collect more sessions if coverage is sparse. |
+| One website will not open | Open **Quick checks** and choose the website symptom to examine name resolution, connection setup and the HTTP response. |
 
 ## Read a result
 
-**History** shows the latest 20 one-time checks. **Monitoring** shows a separate timeline, with 15-minute, 1-hour, 24-hour and incident windows. A checkup describes only its sample window. The app compares successful measurements with earlier observations for the same target, sampling interval and path. Median-based latency limits, changes in adjacent echo times and local resource thresholds flag periods worth inspecting. Simultaneous events alone cannot identify a cause.
+![Synthetic example of ten unanswered probes on both public paths while the gateway continued to reply](docs/images/desktop/042-timeline.png)
 
-![Live monitoring trends from a loopback session on the extracted Windows app](docs/images/desktop/036-monitoring.png)
+In this **synthetic example**, both public targets missed 10 of 30 probes in the same ten rounds. The gateway replied to all 60. The highest successful public round-trip time was just 12 ms. Reading only the delay would hide the missing replies.
 
-[Capture provenance, installed screenshots and test boundaries](docs/beta-checklist.md#screenshots). Both images use isolated fixtures. The first CPU sample establishes a reference, so the early trend shows one valid delta from two samples.
+- **Coverage** tells you how many scheduled probes produced a usable result. A timeout is a usable result, so 100% coverage can still include unanswered probes.
+- **Peak RTT** uses replies only. Peaks in the same minute can occur at different times. Missing evidence stays unknown.
+- **Unanswered ICMP probes** help locate a period to investigate. They cannot establish the length of an outage, prove an audio or game packet was lost, or identify the responsible provider.
+
+Reports open on the full retained session. Export a summary CSV or a self-contained HTML report with charts. For a selection of up to one hour, samples CSV includes retained raw observations. The UI uses local time and exports use UTC. Review destinations and timestamps before sharing.
+
+## Data and optional tools
 
 | Feature | What stays local and what can leave the PC |
 | --- | --- |
-| Deterministic diagnosis and retrieval (RAG) | Local rules and indexed guidance work offline. Expand the evidence, limitations and sources. A retrieved article can stay local even when a report is requested. |
-| Optional LLM report | Preview the exact evidence and linked knowledge. Approve one potentially billable OpenAI request with your own key. The desktop checks V3 text, measurements, contrary evidence and citations. Rejection leaves the local assessment in place. Extra diagnostic accuracy is unproven. |
-| Optional MCP | A read-only stdio server exposes selected views of at most eight shared reports. Grants are checked on each call. Client software can retain or transmit what it reads. |
-| Remote comparison | A separately configured [owner-managed node](docs/self-hosted-node.md) provides a second observation point. Compare timestamps and path evidence before drawing conclusions. |
-| Backup and recovery | Installed and portable copies share the same per-user store. The logical backup excludes continuous monitoring, credentials and grants. Retain data when moving or reinstalling. Exports and backups may contain sensitive details. |
+| Continuous monitoring | The multi-target report uses local rules. Network probes go to the approved targets. The app does not send this timeline to an AI model. |
+| Troubleshooting | Under **Advanced tools**, eligible reports can retrieve relevant local guidance. Preview the evidence, selected references and cost before authorizing a single optional OpenAI request with your own key. Local results remain available if the model response fails validation. |
+| Optional MCP | A read-only stdio server exposes up to eight explicitly shared one-time reports. A client can retain or forward the information it reads. |
+| Remote comparison | An [owner-managed node](docs/self-hosted-node.md) provides a second observation point when configured separately. |
+| Backup and recovery | The logical backup excludes monitoring sessions, credentials and grants. Keep exports and backups private. |
+
+[Report an issue](https://github.com/KatheJin/StatusMonitor/issues/new)
+
+When reporting an issue, include the app version, Windows version, language and steps to reproduce it. Remove addresses, network names, keys, user paths and private reports.
 
 ## Architecture
 
@@ -45,7 +66,7 @@ flowchart TB
     API --> Engine["Windows counters and approved tests"]
     Engine --> Local["Per-user SQLite history and time series"]
     Local --> Rules["Window comparison and deterministic rules"]
-    Rules --> Guide["Local knowledge and guidance"]
+    Rules -->|Eligible reports| Guide["Local knowledge and guidance"]
     Guide -->|One approved request| Model["Optional checked V3 report"]
     Local -->|Granted one-time reports| Reader["Read-only MCP"]
   end
@@ -58,9 +79,9 @@ flowchart TB
   end
 ```
 
-The Windows app bundles its Python runtime. It needs no Docker, PostgreSQL, cloud account or API key. It installs no service or startup task. The server stack uses a scheduled worker, service history and a separate host monitor. The experimental HTTP model uses service-level features and shadow records. The desktop uses its own deterministic analysis and never trains or runs that model.
+The Windows app installs no service or startup task. The server stack uses a scheduled worker, service history and a separate host monitor. The experimental HTTP model uses service-level features and shadow records. The desktop uses its own deterministic analysis and never trains or runs that model.
 
-[Windows installation and recovery](docs/windows-desktop.md) · [Monitoring design](docs/desktop-035.md) · [AI evidence contract](docs/network-product-ai.md) · [Controlled study](docs/ml-controlled-study.md) · [Operator runbook](docs/windows-runtime.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+[Windows installation and recovery](docs/windows-desktop.md) · [Multi-target monitoring](docs/task-025.md) · [Single-target monitoring](docs/desktop-035.md) · [AI evidence contract](docs/network-product-ai.md) · [Controlled study](docs/ml-controlled-study.md) · [Operator runbook](docs/windows-runtime.md) · [MIT](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
 
 The instructions below apply to a separate developer or operator installation.
 
