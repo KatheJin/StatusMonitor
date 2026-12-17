@@ -1,9 +1,24 @@
 import { useEffect, useState } from "react";
-import { Activity, Play, Square } from "lucide-react";
+import { ReviewTimeline, type TimelineData } from "./ReviewTimeline";
+import { Activity, Play, Square, History, Timer, FlaskConical, ArrowRight, X } from "lucide-react";
 import { languages, type Lang } from "./i18n";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  launch:["开始持续监测","継続監視を開始","Start continuous monitoring"],
+  cancel:["取消","キャンセル","Cancel"],
+  welcome:["下次卡顿时，回看发生了什么","遅くなった瞬間を振り返る","See what happened when your connection slowed down"],
+  empty:["还没有监测记录","監視履歴はまだありません","No monitoring history yet"],
+  guide:["对照同一时间的网关、两个公网目标和电脑负载。先核对目标、频率和时长，再授权开始。","ゲートウェイと2つの参照先、端末負荷を同時に比較します。宛先・頻度・期間を確認してから許可します。","Compare your gateway, two public references and PC load. Review targets, rates and duration before authorizing."],
+  practice:["只想试用？离线演练仅访问本机。","試すだけなら、端末内のテストを利用できます。","Try a rehearsal that stays on this PC."],
+  now:["本次监测 · 最近 5 分钟","今回の監視・直近5分間","Current session · last 5 min"],
+  stopped:["已停止","停止済み","Stopped"],
+  pending:["筛选条件尚未生效。请先点击「分析」，再导出。","条件は未適用です。分析してから出力してください。","Filters have changed. Apply them before exporting."],
+  back:["返回完整会话","セッション全体に戻る","Back to full session"],
+  previous:["上次监测","前回の監視","Last session"],
+  firstStep:["本地网关","ゲートウェイ","Gateway"],
+  secondStep:["两个公网目标","2つの公開宛先","Two references"],
+  thirdStep:["电脑负载","端末負荷","PC load"],
   evidence: ["查看依据、反例及限制","根拠・反証と制約","Evidence, counterexamples and limits"],
   full: ["完整会话", "セッション全体", "Full session"],
   hour: ["最近 1 小时", "直近1時間", "Last hour"],
@@ -40,9 +55,9 @@ const words: Record<string, string[]> = {
   ready: ["未在监测", "監視停止中", "Monitoring off"],
   active: ["正在监测", "監視中", "Monitoring active"],
   clear: [
-    "受测路径暂无异常",
-    "観測経路に異常なし",
-    "Sampled paths look stable",
+    "最新一轮均有应答，近期变化见时间轴。",
+    "直近は全経路が応答しました。推移はグラフで確認できます。",
+    "The latest readings are replies. Check the timeline for earlier changes.",
   ],
   issue: ["近期读数有变化", "直近の測定値に変動", "Recent readings changed"],
   uncertain: [
@@ -52,9 +67,9 @@ const words: Record<string, string[]> = {
   ],
   mixed: ["各路径表现不一", "経路ごとに差あり", "Mixed results across paths"],
   local: [
-    "优先排查本机及局域网",
-    "端末と LAN を確認",
-    "Check this PC and LAN first",
+    "网关与两个参考均异常",
+    "ゲートウェイと両参照先に変動",
+    "Gateway and both references affected",
   ],
   shared: [
     "排查网关之后的共同路径",
@@ -262,17 +277,18 @@ export function useForeground() {
 
 export function QualityHome({
   lang,
-  history,
+  history, setup=false,
 }: {
   lang: Lang;
-  history: () => void;
+  history: (window?:[number,number]) => void;
+  setup?:boolean;
 }) {
   const l = translator(lang);
   const [live, set] = useState<Live>(),
     [rev, bump] = useState(0),
     [busy, wait] = useState(false),
     [error, fail] = useState(false);
-  const [editing, edit] = useState(false),
+  const [editing, edit] = useState(setup),
     [first, a] = useState("1.1.1.1"),
     [second, b] = useState("8.8.8.8"),
     [custom, c] = useState(""),
@@ -295,6 +311,7 @@ export function QualityHome({
         const r = await request<Live>("live", ctrl.signal);
         if (ctrl.signal.aborted) return;
         set(r);
+        if(r.running) edit(false);
         if (r.running) {
           if (r.rehearsal)
             requestAnimationFrame(() =>
@@ -372,41 +389,28 @@ export function QualityHome({
                 ? "uncertain"
                 : "active";
   return (
-    <section className="panel q-panel">
-      <div className="section-title">
-        <h2>
-          <Activity size={17} />
-          {l("name")}
-        </h2>
+    <section className="q-panel home-panel">
+      <div className="home-header">
+        <div>
+          <div className="home-title"><h1>{editing?l("config"):["持续监测","継続監視","Continuous monitoring"][languages.indexOf(lang)]}</h1>
+            <span role="status" className={"signal-state "+(live?.running?"recording":"")}><i/>{l(live?.running?"active":live?.end?"stopped":"ready")}</span>
+          </div>
+          <p>{live?.running? l(status): l("overviewHelp")} {live?.state==="interrupted" && l("earlier")}</p>
+        </div>
         {live?.running ? (
-          <button disabled={busy} onClick={() => action("monitorStop")}>
-            <Square size={13} />
-            {l("stop")}
+          <button className="stop" disabled={busy} onClick={() => action("monitorStop")}>
+            <Square size={14} fill="currentColor"/>{l("stop")}
           </button>
         ) : (
-          <button
-            className="primary"
-            disabled={!live || busy}
-            onClick={() => {
-              edit(!editing);
-              allow(false);
-            }}
-          >
-            <Play size={14} />
-            {l("config")}
+          <button className={editing?"":"primary"} disabled={!live||busy}
+            onClick={()=>{ edit(!editing);allow(false); }}>
+            {editing?<X size={16}/>:<Play size={15} fill="currentColor"/>}{l(editing?"cancel":"launch")}
           </button>
         )}
       </div>
-      <p
-        role="status"
-        className={
-          ["issue", "reconfirm", "offline"].includes(status) ? "notice" : "meta"
-        }
-      >
-        {l(status)} {live?.label} {live?.state === "interrupted" && l("earlier")}
-      </p>
+      <div className="panel home-body">
       {live?.running && (
-        <div className="q-row">
+        <div className="q-row live-readings">
           {live.scope==="quality" && <span>{l("recentRate")} <b>{percent(live.recentCoverage ?? null)}</b></span>}
           {samples.map(([k, v]) => (
             <span key={k}>
@@ -424,14 +428,13 @@ export function QualityHome({
           </span>
         </div>
       )}
-      {!live?.running && !editing && <p className="meta">{l("overviewHelp")}</p>}
-      {live?.samples && (
+      {live?.samples && live.running && (
         <p>
           {l("today")}{" "}
           <b>
             {live.incidents} · {live.duration} s
           </b>
-          　{l("latest")} {date(live.latest, lang)}
+          {" · "}{l("latest")} {date(live.latest, lang)}
         </p>
       )}
       {error && (
@@ -580,8 +583,20 @@ export function QualityHome({
           </p>
         </form>
       )}
-      <div className="q-row">
-        <button className="q-history-link" onClick={history}>{l("history")}</button>
+      {!editing && live && <>
+        {live.scope==="quality"&&live.key&&(live.running||!!live.end&&live.end>live.start)?
+          <Period key={live.key+live.state} compact lang={lang} history={history}
+            session={{id:live.key,start:live.start,end:live.end??null,target:live.label,scope:live.scope,state:live.state??""}} sessions={[]}
+            rolling={live.running?Math.floor(Date.now()/5000):undefined} />
+          :!live.running&&!live.key?<div className="welcome">
+            <div className="welcome-icon"><Activity size={25}/></div>
+            <div><small>{l("empty")}</small><h2>{l("welcome")}</h2><p>{l("guide")}</p></div>
+            <div className="welcome-track">{["firstStep","secondStep","thirdStep"].map((k,i)=>
+              <div key={k}><b>{l(k)}</b><span>{["1 s","2 s","10 s"][i]}</span></div>)}</div>
+          </div>:<p>{live.label} · {date(live.start,lang)} — {date(live.end,lang)}</p>}
+      </>}
+      {!editing&&<div className="home-links">
+        <button className="q-history-link" onClick={()=>history()}><History size={16}/>{l("history")}<ArrowRight size={14}/></button>
         {!live?.running && !editing && (
           <button
             disabled={!live || busy}
@@ -601,12 +616,12 @@ export function QualityHome({
               })
             }
           >
-            {l("rehearsal")}
+            <FlaskConical size={15}/>{l("rehearsal")}
           </button>
         )}
+      </div>}
+      {!editing&&!live?.running&&!live?.key&&<small>{l("practice")}</small>}
       </div>
-      {!editing && !live?.running && live?.key && live.end && live.scope==="quality" && live.end > live.start ?
-        <Period key={live.key} compact lang={lang} session={{id:live.key,start:live.start,end:live.end,target:live.label,scope:live.scope,state:live.state??""}} sessions={[]} /> : null}
     </section>
   );
 }
@@ -647,7 +662,7 @@ type Metrics = {
   https: number | null;
   resolved: number;
 };
-type Report = {
+type Report = TimelineData & {
   diagnosis?: Record<string,string[]>;
   roles: Record<string, Metrics>;
   host: Record<string, Record<string, { avg: number }>>;
@@ -666,13 +681,6 @@ type Report = {
   };
   start: number;
   end: number;
-  step: number;
-  series: {
-    bucket: number;
-    at: number;
-    peak: Record<string, number>;
-    fail: number;
-  }[];
 };
 export function localInput(t: number) {
   const d = new Date(Math.floor(t) * 1000);
@@ -683,43 +691,22 @@ export function localInput(t: number) {
 function percent(x: number | null) {
   return x === null ? "—" : +(100 * x).toFixed(2) + "%";
 }
-function LatencyChart({view, lang, role, peak}: {view:Report;lang:Lang;role:string;peak:number}) {
-  const l=translator(lang);
-  const count=Math.max(1,Math.ceil((view.end-view.start)/view.step));
-  const [index,select]=useState(0);
-  const selected=Math.min(count-1,index);
-  const marker=view.series.find(p=>p.bucket===selected);
-  const label=(i:number)=>date(view.start+i*view.step,lang);
-  const value=marker?.peak[role];
-  const detail=label(selected)+" · "+(value==null?l("noMeasure"):value+" ms");
-  return <figure className="q-chart">
-    <div className="q-axis"><span>{peak} ms</span><output>{detail}</output></div>
-    <svg role="slider" aria-label={l(role)+" RTT (ms)"} aria-valuemin={0} aria-valuemax={count-1}
-      aria-valuenow={selected} aria-valuetext={detail} tabIndex={0} viewBox="0 0 800 80" preserveAspectRatio="none"
-      onPointerMove={e=>{const r=e.currentTarget.getBoundingClientRect();select(Math.max(0,Math.min(count-1,Math.floor(count*(e.clientX-r.left)/r.width))))}}
-      onKeyDown={e=>{if(["ArrowRight","ArrowLeft","End","Home"].includes(e.key)){e.preventDefault();
-        select(e.key==="Home"?0:e.key==="End"?count-1:Math.max(0,Math.min(count-1,selected+(e.key==="ArrowRight"?1:-1))))}}}>
-      {view.series.map(p=>p.peak[role]!=null&&<rect key={p.bucket} x={800*p.bucket/count} y={78-75*p.peak[role]/peak}
-        width={Math.max(1,760/count)} height={2+75*p.peak[role]/peak} fill="var(--accent)"/>)}
-      <path d={"M"+800*(selected+.5)/count+" 0v80"} stroke="var(--ink)" strokeWidth="2"/>
-    </svg>
-    <figcaption className="q-axis"><span>0 ms · {label(0)}</span><span>{date(view.end,lang)}</span></figcaption>
-  </figure>
-}
-
 function Diagnosis({view,lang,brief=false}:{view:Report;lang:Lang;brief?:boolean}) {
   const l=translator(lang);
   const lines=view.diagnosis?.[lang]??[];
   if(!lines.length) return null;
+  const first = view.findings.loss.longest;
+  const paired = first?.both;
+  const end = paired ? 3 : 2;
   return <div className="q-diagnosis"><strong>{lines[0]}</strong>
-    {lines.slice(1,4).map((line,i)=><p key={i}>{line}</p>)}
-    {!brief&&lines.length>4&&<details><summary>{l("evidence")}</summary>
-      {lines.slice(4).map((line,i)=><p key={i}>{line}</p>)}</details>}
+    {lines.slice(1,end).map((line,i)=><p key={i}>{line}</p>)}
+    {!brief&&lines.length>end&&<details><summary>{l("evidence")}</summary>
+      {lines.slice(end).map((line,i)=><p key={i}>{line}</p>)}</details>}
     {brief&&!view.config.rehearsal&&<small>{l("limits")}</small>}
   </div>;
 }
 
-function Evidence({ lang, view }: { lang: Lang; view: Report }) {
+function Evidence({ lang, view, zoom }: { lang: Lang; view: Report; zoom:(a:number,b:number)=>void }) {
   const l = translator(lang),
     cfg = view.config;
   const target: Record<string, string> = {
@@ -728,14 +715,10 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
     custom: cfg.custom,
     web: cfg.site,
   };
-  const peak = Math.max(
-    1,
-    ...view.series.flatMap((p) => Object.values(p.peak)),
-  );
-  const count = Math.max(1, (view.end - view.start) / view.step);
   return (
     <>
       <Diagnosis view={view} lang={lang}/>
+      <ReviewTimeline view={view} lang={lang} zoom={zoom}/>
       {cfg.rehearsal && <p className="notice">{l("fixture")}</p>}
       <p>
         {cfg.label} · {date(view.start, lang)} – {date(view.end, lang)}
@@ -746,7 +729,7 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
           {view.incidents} · ≈ {view.duration} s
         </b>
       </p>
-      {!view.series.length && <p role="status">{l("noData")}</p>}
+      {(!view.series.length || !view.series.some(p=>Object.values(p.lanes).some(r=>r.valid))) && <p role="status">{l("noData")}</p>}
       <p className="meta">{l("gapNote")}</p>
       {view.excluded > 0 && (
         <p role="alert">
@@ -760,13 +743,14 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
           {["host","web"].includes(k) ? null : <>
             <div>{l("median")} <b>{r.median??"—"} ms</b> · P95 {r.p95??"—"} ms</div>
             <div>{l("max")} {r.maximum??"—"} ms · {l("jitter")} {r.jitter??"—"} ms</div>
-            <div>{l("missed")} {percent(r.noReply)} · {l("streak")} {r.streak}</div>
+            <div>{l("missed")} <b>{r.valid?(r.valid-(r.counts.reply??0))+" / "+r.valid:"—"}</b> · {percent(r.noReply)} · {l("streak")} {r.streak}</div>
+            <small>{l("timeout")} {r.counts.timeout??0} · {l("unreachable")} {r.counts.unreachable??0}</small>
             <div>{l("spikes")} {r.spikes}</div>
           </>}
           <small>{l("gaps")} {r.missing} · {l("unavailable")} {r.unavailable}</small>
         </article>)}
       </div>
-      <p className="meta">{l("trend")} · {view.step} s</p>
+
       {Object.entries(view.roles).map(([k, r]) => (
         <div key={k}>
           {r.unsuitable && (
@@ -780,7 +764,7 @@ function Evidence({ lang, view }: { lang: Lang; view: Report }) {
                 {l(k)} · {l("max")} {r.maximum} ms · {l("normal")}{" "}
                 {r.normalMean ?? "—"} ms · {l("spikes")} {r.spikeMean ?? "—"} ms
               </small>
-              <LatencyChart key={view.start+"-"+view.end} view={view} lang={lang} role={k} peak={peak} />
+
             </>
           )}
           {k === "web" && (
@@ -876,26 +860,33 @@ function Period({
   session,
   sessions,
   second = false,
-  compact = false,
+  compact = false, rolling, history, initial, findTime, preset=0,
 }: {
   lang: Lang;
   session: Session;
   sessions: Session[];
   second?: boolean;
   compact?: boolean;
+  rolling?:number;history?:(span:[number,number])=>void;
+  initial?:[number,number]; findTime?:boolean; preset?:number;
 }) {
   const l = translator(lang);
-  const [query, choose] = useState(() => qualityPeriod(session));
+  const [query, update] = useState(() => ({...qualityPeriod(session,preset),...(initial?{start:initial[0],end:initial[1]}:{})}));
+  const [dirty, mark] = useState(false);
+  const [revision,reset] = useState(0);
+  function choose(next:typeof query){mark(false);set(undefined);reset(i=>i+1);update(next)}
+  function zoom(start:number,end:number){choose({...query,start,end})}
   const source = sessions.find((x) => x.id === query.key) ?? session;
   const [result, set] = useState<Report>(),
     [status, show] = useState("loading"),
     [saving, save] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
-    set(undefined);
-    show("loading");
+    if(rolling===undefined){set(undefined);show("loading");}
+    const end=Date.now()/1000;
+    const windowQuery=rolling===undefined?query:{...query,start:Math.max(session.start,end-300),end};
     const params = new URLSearchParams(
-      Object.entries(query).map(([k, v]) => [k, String(v)]),
+      Object.entries(windowQuery).map(([k, v]) => [k, String(v)]),
     );
     request<Report>("quality?" + params, ctrl.signal)
       .then((value) => {
@@ -908,8 +899,9 @@ function Period({
         if (!ctrl.signal.aborted) show("error");
       });
     return () => ctrl.abort();
-  }, [query]);
+  }, [query,rolling]);
   async function download(name: string) {
+    if(dirty||!result||saving) return;
     save(true);
     try {
       const res = await native(name, lang, JSON.stringify(query));
@@ -921,28 +913,32 @@ function Period({
     }
   }
   const statusLine=status && <p role="status">{l(status)}</p>;
-  if(compact) return <div className="q-recap"><h3>{l("recentResult")}</h3>
+  if(compact) return <div className="q-recap">
+    <div className="recap-heading"><b><Timer size={15}/> {l(rolling!==undefined?"now":"previous")} {session.target}</b>
+      {result&&<small>{date(result.start,lang)} – {date(result.end,lang)} · {timeText(Math.round(result.end-result.start))}</small>}</div>
     {statusLine}
-    {result && <><Diagnosis view={result} lang={lang} brief/><p>{date(result.start,lang)} – {date(result.end,lang)} · {timeText(Math.round(result.end-result.start))}</p>
-      <div className="q-row">{Object.entries(result.roles).filter(([k])=>!["host","web"].includes(k)).map(([k,r])=>
-        <span key={k}>{l(k)} <b>{r.median??"—"} ms</b> · {l("coverage")} {percent(r.coverage)}</span>)}</div>
+    {result && <>
+      <Diagnosis view={result} lang={lang} brief/>
+      <ReviewTimeline key={rolling===undefined?"closed":String(result.start)} compact view={result} lang={lang} zoom={(a,b)=>history?.([a,b])}/>
     </>}
   </div>;
   return (
-    <section className="panel q-panel">
-      <h2>{second ? l("window") : l("name")}</h2>
+    <section className="panel q-panel period">
+      {second&&<h2>{l("window")}</h2>}
       <div className="q-row">
         {([["full",0],["refresh",4],["hour",5],["dayNow",6],["week",7]] as const).map(([k,i]) =>
           <button disabled={status==="loading"} key={k} onClick={()=>choose(qualityPeriod(source,i))}>{l(k)}</button>)}
       </div>
       {(source.end??Date.now()/1000)-source.start>30*86400&&<p>{l("rangeLimit")}</p>}
-      <details><summary>{l("filters")}</summary>
+      {!query.single && <p><b>{query.begin===19 && query.finish===20?l("peak"):query.begin===20 && query.finish===19?l("other"):l("hours")+" "+query.begin+"–"+query.finish}</b> · {l("same")}</p>}
+      <details open={findTime}><summary>{l("filters")}</summary>
       <div className="q-row">
         {["peak","other","weekend11"].map((k,i) =>
           <button disabled={status==="loading"} key={k} onClick={()=>choose(qualityPeriod(source,i+1))}>{l(k)}</button>)}
       </div>
       <form
-        key={JSON.stringify(query)}
+        onChange={(e)=>{if(e.target.getAttribute("name")!=="key")mark(true)}}
+        key={revision}
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -960,7 +956,7 @@ function Period({
         }}
       >
         <div className="q-fields">
-          <label>
+          {second?<label>
             {l("sessions")}
             <select name="key" defaultValue={query.key} onChange={(e) => {
               const selected = sessions.find((x) => x.id === e.target.value);
@@ -974,7 +970,7 @@ function Period({
                   </option>
                 ))}
             </select>
-          </label>
+          </label>:<input type="hidden" name="key" value={query.key}/>}
           {(["from", "to"] as const).map((k) => (
             <label key={k}>
               {l(k)}
@@ -1034,11 +1030,13 @@ function Period({
           <button disabled={status === "loading"}>{l("apply")}</button>
         </div>
       </form></details>
+      {dirty && <p role="alert">{l("pending")}</p>}
       {status && <p role="status">{l(status)}</p>}
       {result && (
         <>
+          <Evidence key={JSON.stringify(query)} lang={lang} view={result} zoom={zoom}/>
           <p>{l("note")}</p>
-          <div className="q-row">
+          <fieldset disabled={dirty||saving} className="q-row exports">
             <button disabled={saving} onClick={() => download("qualityCsv")}>
               CSV
             </button>
@@ -1051,8 +1049,7 @@ function Period({
             <button disabled={saving} onClick={() => download("qualityReport")}>
               {l("report")}
             </button>
-          </div>
-          <Evidence lang={lang} view={result} />
+          </fieldset>
         </>
       )}
     </section>
@@ -1062,8 +1059,9 @@ export function QualityHistory(props: {
   lang: Lang;
   session: Session;
   sessions: Session[];
+  initial?:[number,number]; evening?:boolean;findTime?:boolean;
 }) {
-  const [compare, toggle] = useState(false);
+  const [compare, toggle] = useState(!!props.evening);
   return (
     <>
       <label>
@@ -1074,8 +1072,8 @@ export function QualityHistory(props: {
         />{" "}
         {translator(props.lang)("compare")}
       </label>
-      <Period {...props} />
-      {compare && <Period {...props} second />}
+      <Period {...props} preset={props.evening?1:0} />
+      {compare && <Period {...props} initial={undefined} preset={props.evening?2:0} second />}
     </>
   );
 }
