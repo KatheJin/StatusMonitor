@@ -103,13 +103,13 @@ def run():
         close(popup)
     previous_setup = temp / "previous-release/StatusMonitor-Setup-x64.exe"
     if previous_setup.exists():
-        assert digest(previous_setup) == "3e0cd109fdd25256b709c135cd3e399c3fa65f6a84fe306fc8d1fecba9828b3d"
+        assert digest(previous_setup) == "c5e972bff9ca3b5671079e19ca9a50939747b31f838bab05bd82cb087d4e6a83"
         old = previous_setup
-        record("Verified original 0.3.5 setup from PR #61")
+        record("Verified original 0.3.6 setup from PR #62")
     else:
-        record("Using the generated 0.3.5 upgrade fixture")
+        record("Using the generated 0.3.6 upgrade fixture")
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.5" and start.is_file() and shortcut.is_file()
+    assert registered() == "0.3.6" and start.is_file() and shortcut.is_file()
     assert sql(hist, "SELECT id FROM runs ORDER BY id") == previous
     record("Per-user first install, start/desktop shortcuts and portable history continuity")
 
@@ -145,7 +145,7 @@ def run():
     sql(hist, "PRAGMA user_version=99")
     try:
         batch(exe, "install", dest, "desktop", expected=21)
-        assert registered() == "0.3.5"
+        assert registered() == "0.3.6"
     finally:
         sql(hist, "PRAGMA user_version=1")
     api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -194,13 +194,13 @@ def run():
     finally:
         close(change)
     batch(exe, "install", relocated, "desktop", expected=32)
-    assert not relocated.exists() and registered() == "0.3.5" and digest(dest / "StatusMonitorMaintenance.exe") == prior
+    assert not relocated.exists() and registered() == "0.3.6" and digest(dest / "StatusMonitorMaintenance.exe") == prior
     record("Selecting another folder preserves the existing installation before showing move instructions")
     batch(broken, "install", original, "desktop", expected=40)
     raw = (temp / "rollback.log").read_bytes()
     log = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "mbcs", errors="replace")
     assert "TestInterrupt" in log and "Rollback" in log and "InstallFiles" in log, "Expected deferred rollback evidence"
-    assert registered() == "0.3.5" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
+    assert registered() == "0.3.6" and digest(dest / "StatusMonitorMaintenance.exe") == prior and start.exists()
     assert sql(ai, "SELECT * FROM runs") == before_ai
     assert retained_series() == prior_series
     record("Deferred MSI failure rolled back the old product, files and registration")
@@ -248,7 +248,7 @@ def run():
     record("Downgrade rejection and internal same-version file repair")
     child = subprocess.Popen([app])
     try:
-        ui(child, "wait", "Open report")
+        ui(child, "wait", "One-time test history")
     finally:
         close(child)
 
@@ -276,7 +276,7 @@ def run():
     record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
     batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.5" and shortcut.is_file()
+    assert registered() == "0.3.6" and shortcut.is_file()
     batch(exe, "install", dest, "start")
     assert registered() == version and start.exists() and not shortcut.exists()
     with ZipFile(temp / "distribution/StatusMonitor-Portable-x64.zip") as portable:
@@ -341,6 +341,7 @@ def run():
 
     dest = fresh_install(launch=True)
     assert sql(hist, "SELECT count(*) FROM runs") == [(0,)]
+    assert sql(desktop / "Monitoring/series.db", "SELECT count(*) FROM sessions") == [(0,)]
     record("Finish launched the selected installation without starting a measurement")
     same = subprocess.Popen([exe])
     try:
@@ -356,19 +357,19 @@ def run():
     record("User-selected new folder on a fixed drive outside the profile")
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
-        ui(child, "wait", "Not measured")
-        ui(child, "wait", "Maximize")
+        ui(child, "wait", "Start continuous monitoring")
         ui(child, "frame", "")
-        record("Caption names, double-click, maximize and restore buttons, system menu and resize hit tests")
+        record("Single system caption, double-click, minimize, restore, menu and resize hit tests")
         ui(child, "capture", evidence / "desktop-installed.png")
         ui(child, "invoke", "Settings")
         for control in ("Create backup","Restore backup","Open maintenance tool","Uninstall app"):
             ui(child, "wait", control)
         ui(child, "capture", evidence / "desktop-installed-settings.png")
+        ui(child, "invoke", "Advanced tools")
         ui(child, "invoke", "Remote tests")
         ui(child, "wait", "Manage nodes")
         ui(child, "capture", evidence / "desktop-installed-remote.png")
-        ui(child, "invoke", "Overview")
+        ui(child, "invoke", "Continuous monitoring")
         ui(child, "invoke", "Choose a test")
         ui(child, "invoke", "Start test")
         ui(child, "wait", "Review guidance")
@@ -393,20 +394,23 @@ def run():
         ui(child, "invoke", "Review guidance")
         ui(child, "wait", "Review local checks")
         ui(child, "capture", evidence / "desktop-installed-guidance.png")
-        for page, marker, name in (("History", "Browse the last 20 tests saved on this device.", "history"),
-                                   ("Overview", "Latest observation", "overview")):
+        for page, marker, name in (("Report history", "Saved reports", "history"),
+                                   ("Continuous monitoring", "One-time test history", "overview")):
             ui(child, "invoke", page)
             ui(child, "wait", marker)
             ui(child, "capture", evidence / ("desktop-installed-" + name + ".png"))
-        ui(child, "invoke", "Monitoring")
+        ui(child, "invoke", "Advanced tools")
+        ui(child, "invoke", "Single target and local checks")
         ui(child, "wait", "Monitoring off")
         series = desktop / "Monitoring/series.db"
         assert sql(series, "SELECT count(*) FROM sessions") == [(0,)]
+        ui(child, "wait", "Other modes and local checks")
         ui(child, "invoke", "60-second checkup")
         ui(child, "wait", "Stop monitoring")
         ui(child, "wait", "Trends")
         # Capture several actual CPU deltas after the first counter snapshot.
-        time.sleep(32)
+        ui(child, "frame", "")
+        time.sleep(28)
         ui(child, "focus", "Trends")
         ui(child, "capture", evidence / "desktop-installed-monitoring.png")
         ui(child, "invoke", "Stop monitoring")
@@ -414,7 +418,7 @@ def run():
         assert sql(series, "SELECT scope,state FROM sessions") == [("loopback", "stopped")]
         assert sql(series, "SELECT count(*) FROM points WHERE json_extract(data,'$.network.status')=200")[0][0] >= 3
         record("Installed manual monitoring, actual loopback samples, live timeline and stop")
-        ui(child, "invoke", "Overview")
+        ui(child, "invoke", "Continuous monitoring")
         ui(child, "narrow", "")
         ui(child, "capture", evidence / "desktop-installed-compact.png")
         subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File", "desktop/hosted-display.ps1",

@@ -55,13 +55,38 @@ internal sealed partial class DesktopWindow : Form
         status.Text = Words("Opening local diagnostics…", "正在打开本地诊断…", "ローカル診断を開いています…");
         Controls.Add(browser); Controls.Add(status);
         Theme.Apply(this);
-        InitCaption();
+        Resize += delegate { UpdateBrowserVisibility(); };
         Shown += async delegate { await Open(); };
         FormClosing += async (sender, e) => {
-            if (closeReady || browserStopped == null) { closing = true; return; }
+            // Never veto Windows shutdown or logoff to wait for WebView. OnFormClosed
+            // closes the engine pipe. An interrupted exit recovers committed batches.
+            if (e.CloseReason == CloseReason.WindowsShutDown || closeReady || browserStopped == null) {
+                closing = true;
+                return;
+            }
             e.Cancel = true;
             if (closing) return;
             closing = true;
+            if (e.CloseReason == CloseReason.UserClosing && origin != null && engine != null && !engine.HasExited) {
+                bool active = false;
+                await commands.WaitAsync();
+                try { active = true.Equals(await Pipe(new { action = "monitorActive" })); }
+                catch (Exception) { active = true; }
+                finally { commands.Release(); }
+                if (active && MessageBox.Show(this, Words(
+                    "Closing stops monitoring. Minimize to keep it running. Stop and exit?",
+                    "关闭会停止监测。最小化可继续监测。确定停止并退出吗？",
+                    "閉じると監視が停止します。最小化すると続行できます。停止して終了しますか？"),
+                    Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
+                    != DialogResult.Yes) { closing = false; return; }
+                if (active && !engine.HasExited) {
+                    await commands.WaitAsync();
+                    try { await Pipe(new { action = "monitorStop" }); }
+                    catch (IOException) { }
+                    catch (InvalidOperationException) { }
+                    finally { commands.Release(); }
+                }
+            }
             Hide();
             browser.Dispose();
             // Keep the UI message loop alive while the dedicated WebView environment releases its children.
@@ -191,6 +216,7 @@ internal sealed partial class DesktopWindow : Form
             browserStopped = new TaskCompletionSource<bool>();
             env.BrowserProcessExited += (s, e) => browserStopped.TrySetResult(true);
             var core = browser.CoreWebView2;
+            UpdateBrowserVisibility();
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
@@ -247,6 +273,25 @@ internal sealed partial class DesktopWindow : Form
             case "storage_full": status.Text = Words("Disk space is insufficient. Free space, then reopen the app.", "可用空间不足。请释放磁盘空间后重新打开。", "空き容量が不足しています。容量を確保してから開いてください。"); break;
         }
         Console.Error.WriteLine("Desktop startup status: " + reason);
+    }
+
+    bool? lastMinimized;
+    void UpdateBrowserVisibility()
+    {
+        if (closing || browser.IsDisposed || browser.CoreWebView2 == null) return;
+        bool minimized = WindowState == FormWindowState.Minimized;
+        if (lastMinimized == minimized) return;
+        lastMinimized = minimized;
+        // Hide only the renderer. Pipe commands and the independently scheduled engine stay live.
+        browser.Visible = !minimized;
+        try {
+            browser.CoreWebView2.MemoryUsageTargetLevel = minimized
+                ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+        catch (NotImplementedException) { } // Older Evergreen runtime
+        catch (NotSupportedException) { }
+        catch (COMException) { }
+        catch (InvalidOperationException) { }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

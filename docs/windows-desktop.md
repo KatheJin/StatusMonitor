@@ -1,5 +1,76 @@
 # Status Monitor for Windows
 
+## 0.4.2 candidate · Five-minute offline review
+
+Use an isolated Windows 11 user profile or disposable VM with WebView2. A separate portable folder still shares the signed-in user's application data. Keep the daily account and its history untouched. Verify the portable archive against the candidate SHA-256 list before extracting to a new local directory. The installer can upgrade an existing installation. Reserve it for a separate disposable environment.
+
+1. **Minute 1.** Open the portable app and check the native caption, resize, minimize, restore and maximize. Continuous monitoring opens idle. **Start continuous monitoring** leads to a review of references, interval, duration and rolling hourly budget. Leave consent unchecked and cancel.
+2. **Minute 2.** Choose **Run offline rehearsal**. Check elapsed time, current readings and the shared timeline. Minimize and restore. Use **Stop monitoring** or wait for the 60-second limit. A rehearsal stays on the computer and gives no evidence about its internet connection.
+3. **Minute 3.** In **Report history**, select the saved session. Compare its full duration with the last 15 minutes. Hover over any lane, drag, or use the arrow keys with Shift. Escape clears the selection. Zoom into a selection and return to **Full session**. Longer sessions use retained minute summaries. Missing data stays unknown.
+4. **Minute 4.** Change an hour filter. Confirm exports are disabled until **Analyze** or a preset applies. Reopen the full session. Save summary CSV, the static chart report and samples CSV to new local files. Samples require retained raw rows and a window of at most one hour. UI times are local. Export timestamps use UTC. Review targets and times before sharing any export.
+5. **Minute 5.** Review the six symptoms in **Quick checks**. Follow a setup or history link without authorizing any connections. Find one-time tests, local monitoring, remote tests and troubleshooting in **Advanced tools**. Change language and check the compact window. Close and reopen to confirm the rehearsal remains visible and monitoring stays idle.
+
+For anomaly examples use the [synthetic review](task-025.md). A clean rehearsal can legitimately have no marked events. A public measurement always requires separate approval.
+
+## 0.4.1 candidate · Windows 11 x64
+
+The [public 0.3.6 beta](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1) is unchanged. The instructions in this section apply only to the 0.4.1 candidate. The multilingual 0.3.6 guide below documents the published version.
+
+### Monitor a connection
+
+1. On **Overview**, choose **Review targets**. Choose two permitted public IPv4 references operated independently. Different /24s are required, but this alone cannot establish independence. Optionally add one public IPv4 target and a short non-identifying connection label. Keep account information and personal names out of labels and URLs.
+2. Review the gateway, public addresses, interval, duration and rolling limit before consenting. A private IPv4 gateway is discovered locally. The default is one echo each second to that gateway, one every two seconds per reference and local counters every ten seconds. This permits up to 7,200 operations in a rolling hour including the gateway. For sensitive work, use **Monitoring → Other modes and local checks → This PC only** or choose **Run offline rehearsal**. The latter is a one-minute loopback test with three identical destinations. It cannot assess the Internet.
+3. **Duration** defaults to running until stopped. Select a finite time if needed. **Advanced settings** allows one to five seconds per public echo and five, ten or fifteen seconds for counters. Optional DNS resolution and optional direct HTTPS HEAD use a separate once-per-minute lane. A DNS operation counts once and its optional HEAD counts separately. These are application operations. DNS retries, protocol packets and redirects have different semantics. The client does not follow redirects. No rate is a guarantee of uninterrupted sampling.
+4. Select **Authorize and start**. Minimize to continue. **Stop monitoring** revokes the session. Closing the window during monitoring asks for confirmation. No background service or startup task is installed. A shutdown or crash preserves committed batches. Reopen **Full report and history** to inspect the last session. An interrupted session cannot resume sending. Existing eligible single-target and PC reports support explicit AI preview after interruption. Multi-target evidence stays local.
+5. A missing route pauses probes while host readings continue. Recovery requires the original gateway, adapter, network identity and direct route. Changed or ambiguous routes, explicit proxies or a power transition block public work until a new review. Endpoint checks are snapshots and cannot prove an unchanged upstream path. A clock jump can end the session. Monotonic lanes skip missed deadlines and never build a backlog. No setting configures Windows routing or inspects private application logs.
+
+### Read the result
+
+Stopping opens the latest saved session summary on Overview. Expand the evidence for counterexamples and limitations. **Full report and history** starts on the retained session, with quick choices for 15 minutes, one hour, today and seven days. Custom dates and connection filters allow a second period for comparison. Expand technical details for counts and interval bounds. Move the pointer over a chart or use arrow keys on its control. Each point represents an interval maximum. Independent maxima can occur at different times.
+
+The Windows caption owns resizing, minimize, maximize, restore and close. Minimize to reduce rendering while recording. Restore to refresh the display. There is no tray process. See [interpretation and acceptance](task-024.md) for severity rules, performance limits and comparison sources.
+
+### Investigate a call or a recurring delay
+
+- Record the local time of the symptom and the affected participants. In **Full report and history** select the surrounding window, including a normal interval. Compare gateway, independent references and optional target. Inspect the PC measurements that overlap the event. CPU and link activity can coincide with a problem without causing it. A normal gateway with two affected references suggests a shared path beyond that gateway. One affected destination with healthy controls suggests investigating that destination and path. Mixed, missing or silent references weaken these leads.
+- Compare **7 days · 19–20** with **7 days · other hours**. For weekend late mornings, choose **Weekends** and hours 11 to 12. The end hour is exclusive. A smaller end hour crosses midnight. Select a second period or connection for an independent view. Combined windows require matching target settings, cadence, label and local route fingerprint. Use the same settings when comparing providers. A change in these statistics cannot prove ISP congestion or predict the benefit of switching.
+- Filters use the PC's current local zone and the start of each session-relative minute. The date range is half-open. Exact edge slices require retained raw data. The interface counts excluded partial minutes and displays intervals outside matching sessions. Coverage counts valid observations against scheduled slots within selected sessions. Exported timestamps are UTC. Evidence shown in the comparison panel is a snapshot. Refresh or reapply the selection for later measurements.
+- RTT statistics use replies only. Jitter is the median absolute difference of consecutive reply RTTs. Each target learns its own median from up to 120 non-spike replies after ten initial observations. The spike margin is the greatest of 8 ms, half the median and six median absolute deviations. Prior matching sessions can seed a new baseline for up to seven days. A sustained step is excluded from training. A cold start during a fault, drift or a permanently changed route can bias the baseline.
+- Timeouts and unreachable outcomes count as missing echo replies. A permission error, absent route, skipped slot or unknown result does not count as an echo loss. Twenty or more valid attempts with no reply in a selection make that target unsuitable for ICMP comparison. HTTPS success is conditional on an attempted HEAD. DNS resolution and endpoint availability are separate. Generic ICMP never measures actual Zoom audio or game packet loss.
+- Event bounds run from the last observed normal reading to the first anomaly and from the last anomaly to the next observed normal reading. A gap leaves a bound unknown. Flagged seconds estimate the union of affected slots across the monitored paths, including unavailable routes. Overlapping paths count once. Event lists keep the most recent 100 intervals of each kind per role. Overlapping PC samples use their preceding counter interval within each minute. The charts show bucket maxima in milliseconds.
+- Save **Report with charts** for a self-contained HTML handoff or **CSV** for tables. **Samples CSV** exports retained rows for selections of at most one hour. The exports include public destinations, measurements and times. Review them before sharing. Private labels, raw adapter identifiers and session IDs are omitted. Save to a new local file outside the app store. No AI, external service or application log is required. Additional evidence such as authorized route traces, application QoS or game logs can be aligned by UTC outside the product. No such data is read automatically.
+
+### Retention and reproducible checks
+
+Monitoring uses a separate per-user SQLite database. The shared ceiling is 96 MiB and 512 sessions. Temporary transaction journals and the browser profile use additional space. Monitoring is excluded from logical test backups. Older binaries lack the new retention rules and should not be used to manage candidate history. Use the candidate's monitoring controls to clear all sessions only when intended.
+
+| Tier | Maximum retention |
+| --- | --- |
+| Quality raw measurements | Six hours |
+| Affected minute plus the preceding and following minute | Seven days |
+| Per-target minute distributions and host summaries | Thirty days |
+| Earlier single-stream monitoring | Seven days or 75,000 records |
+
+Capacity pressure can evict data earlier. Cleanup reuses SQLite pages so the file can stay at its high-water mark. Raw evidence and trends are separate from the session start time. A long-running session can retain its recent data even if it began before the horizon.
+
+Run `python -m pytest -q tests/test_quality_lifetime.py tests/test_quality_lanes.py tests/test_quality_stats.py tests/test_quality_store.py tests/test_desktop_monitor.py` for controlled scenarios. Run `python -B -m scripts.measure_quality_store` for a seeded, disposable 32-day SQLite growth experiment. It replays 60 raw size templates and shifts minute summaries, with four one-second ICMP roles, five-second PC samples and a four-second fault each hour. It exercises real page allocation, cleanup and queries. It does not simulate a month of physical disk writes or live Internet traffic.
+
+The Windows job prints `QUALITY_TREE` from the packaged native executable. It samples the window, engine and WebView2 descendants by PID and creation time. CPU uses adjacent matched processes and logical CPU capacity. Short-lived children between samples can be missed. Summed working sets can count shared pages more than once. The private tree growth and series database growth are separate from total read/write counters. Loopback echo payload and WebView resource transfer sizes cover the measured application exchanges only. They exclude network headers, browser background traffic and engine pipe messages. Refresh latency runs from the live request through two animation frames. No comparison with another product or resource advantage follows from this experiment.
+
+### Measurement boundaries
+
+The multi-target clock starts after counter initialization and worker creation. The first stop request closes the interval immediately, even when an in-flight operation or a database flush takes longer. A finite grant still expires relative to the original authorization. Setup and drain time are reported separately. A crash can recover only committed data, with no automatic restart. Windows shutdown can interrupt the final batch.
+
+**Missing** counts scheduled slots with no row. **Unavailable** counts recorded slots without a usable result, such as permission restrictions or a missing route. Both lower coverage. Neither contributes to ICMP non-replies. A gap interrupts a streak. The Windows rehearsal logs per-lane slot boundaries, monotonic start error and skipped slots. A late wake, an overrun or the minimum spacing rule can create real gaps. No probe is sent to make up for one.
+
+Run `python -m pytest -q tests/test_quality_boundaries.py` to replay the two original CI durations with controlled setup, drain and wake-up delays. The original aggregate counts cannot identify which slots were absent. Use the new per-lane evidence to distinguish the mechanisms.
+
+### Development measurements
+
+With the seeded workload above, the SQLite file reached 4,276,224 bytes on day one, 16,232,448 on day seven, 52,891,648 on day thirty and 52,989,952 on day thirty-two. The last thirty days contained 43,200 minute blocks and all 720 injected incidents. One local 30-day query took 6.09 seconds. These results depend on symptom density, interface count, compressibility and available capacity.
+
+The first [Windows process-tree checkpoint](https://github.com/KatheJin/StatusMonitor/actions/runs/49149354715/job/151192421820) at `56786fa` observed nine processes. Over 25.87 seconds on four logical processors, the matched tree used 0.547 CPU seconds (0.53% of capacity) and peaked at 452,456,448 bytes summed working set. The SQLite file reused space. The tree wrote 2,595,431 bytes of process I/O. The 27.13-second rehearsal observed all 84 due echoes, 5,376 bytes of echo payload, 7,703 bytes reported for live HTTP responses, 13.8 ms P95 absolute start error and 40 ms P95 request-to-refresh time. These are short loopback measurements from that checkpoint. They exclude the cost of real gateway and path checks and cannot establish long-term overhead.
+
 ## 0.3.6 · Windows 11 x64
 
 [简体中文](#中文使用指南) · [日本語](#日本語ガイド) · [English](#english-guide) · [Screenshots and qualification](https://github.com/KatheJin/StatusMonitor/blob/main/docs/beta-checklist.md)

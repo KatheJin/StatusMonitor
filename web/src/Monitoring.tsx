@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import { Activity, Play, Square } from "lucide-react";
 import { languages, type Lang } from "./i18n";
+import { QualityHistory, useForeground } from "./Quality";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  legacy: ["其他模式 · 仅本机、回环、单目标","その他のモード · 端末、ループバック、単一宛先","Other modes and local checks"],
+  home: ["在概览开始网络监测", "概要から監視を開始", "Start network monitoring on Overview"],
+  quality: ["网络质量", "ネットワーク品質", "Network quality"],
+  reconfirm: ["路径或电源变化。停止后重新授权。","経路・電源の変更。停止して再度許可してください。","Path or power changed. Stop and authorize again."],
+  manual: ["直到手动停止", "手動で停止するまで", "Until stopped"],
+  hourly: ["每滚动小时上限", "直近1時間の上限", "Limit per rolling hour"],
   host: ["仅本机", "端末のみ", "This PC only"],
   loopback: ["离线回环", "ローカルテスト", "Offline loopback"],
   gateway: ["本地网关", "ゲートウェイ", "Local gateway"],
@@ -179,9 +186,9 @@ const words: Record<string, string[]> = {
     "At least 5 comparable samples needed",
   ],
   storage: [
-    "仅保留最近 7 天，最多 75,000 条、512 个时段、96 MiB。检测备份不包含监测记录。",
-    "直近7日、最大75,000行・512件・96 MiB。検査バックアップには含まれません。",
-    "Up to 7 days, 75,000 rows, 512 sessions and 96 MiB. Monitoring is excluded from test backups.",
+    "网络质量原始记录最长 6 小时，异常附近 7 天，分钟汇总 30 天。其他监测 7 天或 75,000 条。共用 512 个时段和 96 MiB，达到上限提前滚动。检测备份不包含监测。",
+    "品質の生データは最長6時間、異常前後は7日、分集計は30日。その他は7日・75,000行まで。共通上限512件・96 MiBで早期削除あり。検査バックアップの対象外です。",
+    "Quality retains up to 6 h raw, 7 days near incidents and 30 days of minute trends. Other monitoring retains up to 7 days or 75,000 rows. Shared limits of 512 sessions and 96 MiB can shorten retention. Test backups exclude monitoring.",
   ],
   clear: ["清空监测记录", "監視履歴を消去", "Clear monitoring history"],
   sure: [
@@ -421,11 +428,13 @@ function Trend({ v, k, label }: { v: View; k: string; label: string }) {
 }
 
 export function Monitoring({
+  reports=false, initialScope="host", initial, evening, findTime,
   lang,
   t,
 }: {
   lang: Lang;
   t: (k: string) => string;
+  reports?:boolean;initialScope?:string;initial?:[number,number];evening?:boolean;findTime?:boolean;
 }) {
   const l = (k: string) =>
     words[k]?.[languages.indexOf(lang)] ??
@@ -445,10 +454,10 @@ export function Monitoring({
     );
   const date = (n: number | null) =>
     n == null ? "—" : new Date(n * 1000).toLocaleString(lang);
-  const [scope, setScope] = useState("loopback"),
+  const [scope, setScope] = useState(initialScope),
     [site, setSite] = useState("https://one.one.one.one/");
-  const [duration, durationTo] = useState(60),
-    [cadence, setCadence] = useState(10);
+  const [duration, durationTo] = useState(0),
+    [cadence, setCadence] = useState(15);
   const [key, select] = useState(""),
     [span, setSpan] = useState(900),
     [custom, range] = useState("");
@@ -462,9 +471,12 @@ export function Monitoring({
   const cost = (
     { public: 3, gateway: 1, host: 0, loopback: 2 } as Record<string, number>
   )[scope];
-  const budget = (duration / cadence) * cost;
+  const budget = ((duration || 3600) / cadence) * cost;
   const scopes = ["host", "loopback", "gateway", "public"];
+  const foreground=useForeground();
+  const [changed,mark]=useState(false);
   useEffect(() => {
+    if (!foreground) return;
     const ctrl = new AbortController();
     let timer: number;
     async function update() {
@@ -474,6 +486,10 @@ export function Monitoring({
           ctrl.signal,
         );
         if (!ctrl.signal.aborted) {
+          if(reports&&!key&&(evening||findTime)&&value.current?.scope!=="quality"){
+            const prior=value.sessions.find(r=>r.scope==="quality");
+            if(prior){select(prior.id);return}
+          }
           set(value);
           fail(false);
           if (value.running)
@@ -494,7 +510,7 @@ export function Monitoring({
       ctrl.abort();
       window.clearTimeout(timer);
     };
-  }, [key, span, custom, refresh]);
+  }, [key, span, custom, refresh, foreground,reports,evening,findTime]);
   async function action(name: string, value = "") {
     if (busy) return;
     wait(true);
@@ -515,7 +531,6 @@ export function Monitoring({
     durationTo(n);
     setCadence(n === 60 ? 10 : n === 86400 ? 60 : 15);
   }
-  const short = duration === 60 && scope !== "host";
   const stats = v
     ? [
         [l("samples"), v.samples + " / " + v.expected],
@@ -551,7 +566,7 @@ export function Monitoring({
     <div className="monitoring">
       {(error || data?.problem) && (
         <p className="notice" role="alert">
-          {l("error")}{" "}
+          {l(data?.problem==="reconfirm"?"reconfirm":"error")}{" "}
           <button
             onClick={() => {
               range("");
@@ -562,7 +577,8 @@ export function Monitoring({
           </button>
         </p>
       )}
-      <section className="panel">
+      {reports&&data&&(!data.sessions.length||((evening||findTime)&&s?.scope!=="quality"))&&<p className="panel">{t("noSession")}</p>}
+      {!reports&&<section className="panel">
         <div className="section-title">
           <h2>
             <Activity size={17} />
@@ -578,11 +594,14 @@ export function Monitoring({
         {data?.running ? (
           <p>
             {l(data.sessions[0].scope)} · {data.sessions[0].target} ·{" "}
-            {l("progress")} {data.sessions[0].spent} / {data.sessions[0].budget}
+            {l("progress")} {data.sessions[0].spent} · {l(data.sessions[0].seconds ? "budget" : "hourly")} {data.sessions[0].budget}
           </p>
         ) : (
           <>
-            <p>{l("quick")}</p>
+            <details open><summary>{l("legacy")}</summary>
+            <button type="button" disabled={!data || busy} onClick={() =>
+              action("monitorStart", JSON.stringify({scope:"loopback", target:"", cadence:10,
+                seconds:60, budget:12, consent:true}))}>{l("check")}</button>
             <div className="series-options">
               <label>
                 {l("scope")}
@@ -603,9 +622,9 @@ export function Monitoring({
                   value={duration}
                   onChange={(e) => durationChange(+e.target.value)}
                 >
-                  {[60, 900, 3600, 86400].map((n) => (
+                  {[0, 60, 900, 3600, 86400].map((n) => (
                     <option key={n} value={n}>
-                      {n === 60
+                      {n === 0 ? l("manual") : n === 60
                         ? "60 " + l("seconds")
                         : n / 60 + " " + l("minutes")}
                     </option>
@@ -631,7 +650,7 @@ export function Monitoring({
                 </select>
               </label>
               <label>
-                {l("budget")}
+                {l(duration ? "budget" : "hourly")}
                 <b>{budget}</b>
               </label>
             </div>
@@ -673,11 +692,11 @@ export function Monitoring({
               <Play size={14} />
               {scope === "gateway" || scope === "public"
                 ? l("grant")
-                : l(short ? "check" : "start")}
-            </button>
+                : l("start")}
+            </button></details>
           </>
         )}
-      </section>
+      </section>}
       {data?.sessions.length ? (
         <section className="panel">
           <div className="series-options">
@@ -686,19 +705,20 @@ export function Monitoring({
               <select
                 value={key}
                 onChange={(e) => {
-                  select(e.target.value);
+                  mark(true); set(undefined); select(e.target.value);
                   range("");
                 }}
               >
                 <option value="">{l("latest")}</option>
                 {data.sessions.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {date(a.start)} · {l(a.scope)}
+                    {date(a.start)} · {l(a.scope)} {a.scope==="quality"?a.target:""} · {stateLabel(a.state)}
                   </option>
                 ))}
               </select>
             </label>
-            <label>
+            {s?.scope==="quality"&&<small>{stateLabel(s.state)} · {date(s.start)} – {date(s.end)} · {s.cadence} s</small>}
+            {s?.scope!=="quality"&&<label>
               {l("window")}
               <select
                 value={custom ? "custom" : span}
@@ -718,9 +738,9 @@ export function Monitoring({
                   </option>
                 ))}
               </select>
-            </label>
+            </label>}
           </div>
-          <details>
+          {s?.scope!=="quality"&&<details>
             <summary>{l("custom")}</summary>
             <p>{l("within")}</p>
             <form
@@ -742,9 +762,14 @@ export function Monitoring({
               ))}
               <button>{l("apply")}</button>
             </form>
-          </details>
+          </details>}
         </section>
       ) : null}
+      {s?.scope === "quality" && data && (
+        <>
+          <QualityHistory initial={changed?undefined:initial} evening={!changed&&evening} findTime={findTime} key={s.id + s.state} session={s} sessions={data.sessions} lang={lang} />
+        </>
+      )}
       {s && v && !error && (
         <>
           <section className="panel">
@@ -753,7 +778,7 @@ export function Monitoring({
                 {l(s.scope)} · {stateLabel(s.state)}
               </h2>
               <span>
-                {s.spent} / {s.budget}
+                {s.spent} · {l(s.seconds ? "budget" : "hourly")} {s.budget}
               </span>
             </div>
             <p className="meta">
@@ -957,7 +982,7 @@ export function Monitoring({
           )}
         </>
       )}
-      <section className="panel">
+      {!reports&&<section className="panel">
         <p>
           {l("storage")} · {((data?.size ?? 0) / 1048576).toFixed(2)} MiB
         </p>
@@ -970,7 +995,7 @@ export function Monitoring({
         >
           {l("clear")}
         </button>
-      </section>
+      </section>}
     </div>
   );
 }

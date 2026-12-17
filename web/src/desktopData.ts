@@ -59,11 +59,12 @@ export async function request<T>(resource: string, signal?: AbortSignal, mode?: 
     headers["X-Network-Action"] = "start-once";
     headers["X-Status-Consent"] = mode;
   }
+  const timeout = resource.startsWith("quality?") ? 60000 : 7000;
   const r = await fetch("/api/dashboard/v1/network-" + resource, {
     method: mode ? "POST" : "GET",
     headers,
     cache: "no-store",
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : AbortSignal.timeout(7000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
   });
   if (!r.ok) throw Error("request");
   return r.json();

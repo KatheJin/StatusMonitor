@@ -108,11 +108,14 @@ def wix_source(app, work, version, fail):
         comp = component(directory, "dir/" + key)
         child(comp, "RemoveFolder", Id=ident("R", key), On="uninstall")
         # Retire only shipped content hashes in the shared directory component.
-        if version in ("0.3.3", "0.3.4", "0.3.5", "0.3.6") and key == "application/ui/assets":
+        if version in ("0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.4.0", "0.4.1", "0.4.2") and key == "application/ui/assets":
             for name in ("desktop-BefuJ10Q.js", "desktop-ByphtLju.css",  # 0.3.2
                          "desktop-aisVzoV6.js", "desktop-DRpEhVCf.css",  # 0.3.3
                          "desktop-B8msc4Il.js", "desktop-7DDR0Mq0.css",  # 0.3.4
-                         "desktop-DFjNflLT.js", "desktop-DjivBQBU.css"):  # 0.3.5
+                         "desktop-DFjNflLT.js", "desktop-DjivBQBU.css",  # 0.3.5 and 0.3.6 CSS
+                         "desktop-Bnumys7z.js",  # 0.3.6
+                         "desktop-CRd31lzY.css", "desktop-xTfK_GLu.js",  # 0.4.0 candidate
+                         "desktop-MYd3lTpj.css", "desktop-DqPKORgp.js"):  # 0.4.1 candidate
                 if not (folder / name).exists():
                     child(comp, "RemoveFile", Id=ident("Old", name), Name=name, On="install")
         for file in sorted(folder.iterdir()):
@@ -160,7 +163,7 @@ def build(portable, output, fixtures):
             if os.environ.get("GITHUB_ACTIONS") != "true":
                 raise ValueError("Disposable Actions runner required")
             fixtures.mkdir(exist_ok=False)
-            versions += [("0.3.5", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
+            versions += [("0.3.6", False, fixtures / "old.exe"), (VERSION, True, fixtures / "interrupted.exe")]
         for i, (version, fail, exe) in enumerate(versions):
             stage = work / str(i)
             stage.mkdir()

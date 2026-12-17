@@ -7,6 +7,8 @@ import { randomBytes } from "node:crypto";
 import { createInterface } from "node:readline";
 import fs from "node:fs/promises";
 import net from "node:net";
+import { inflateSync } from "node:zlib";
+import { availableParallelism } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -25,7 +27,7 @@ const shell = script => {
 };
 const inventory = pid => processTree(pid, JSON.parse(shell(
   "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name," +
-  "@{n='Born';e={if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks.ToString()}}},WorkingSetSize,UserModeTime,KernelModeTime)"
+  "@{n='Born';e={if ($_.CreationDate) {$_.CreationDate.ToUniversalTime().Ticks.ToString()}}},WorkingSetSize,UserModeTime,KernelModeTime,ReadTransferCount,WriteTransferCount)"
 )));
 const bytes = rows => rows.reduce((sum,r)=>sum+Number(r.WorkingSetSize),0);
 const clock = () => performance.now();
@@ -95,9 +97,105 @@ async function openBrowserReport() {
   });
   page=await context.newPage();
   await page.goto(origin);
-  await expect(page.getByRole("heading",{name:"Overview",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Continuous monitoring",exact:true})).toBeVisible();
   return origin;
 }
+async function diskBytes(dir) {
+  let total=0;
+  for (const file of await fs.readdir(dir,{withFileTypes:true})) {
+    const target=path.join(dir,file.name);
+    try {
+      if(file.isDirectory()) total+=await diskBytes(target);
+      else if(file.isFile()) total+=(await fs.stat(target)).size;
+    } catch(e) { if(!["ENOENT","EBUSY","EPERM"].includes(e.code)) throw e; }
+  }
+  return total;
+}
+
+async function measureTree(){
+  const dbPath=path.join(base,"Monitoring","series.db");
+  const diskBefore=await diskBytes(base),fileBefore=(await fs.stat(dbPath)).size;
+  nativeAction("invoke","Run offline rehearsal");
+  nativeAction("wait","Stop monitoring");
+  const snapshots=[];
+  for(let i=0;i<=6;i++){
+    if(i) await delay(4000);
+    const rows=inventory(child.pid);
+    snapshots.push({rows,at:clock()});
+  }
+  nativeAction("invoke","Stop monitoring");
+  nativeAction("wait","Run offline rehearsal");
+  const key=r=>r.ProcessId+"/"+r.Born;
+  let cpu=0,writes=0,reads=0;
+  for(let i=1;i<snapshots.length;i++){
+    const prev=new Map(snapshots[i-1].rows.map(r=>[key(r),r]));
+    for(const r of snapshots[i].rows){
+      const old=prev.get(key(r));
+      if(!old)continue;
+      cpu+=(Number(r.UserModeTime)-Number(old.UserModeTime)+Number(r.KernelModeTime)-Number(old.KernelModeTime))/1e7;
+      writes+=Number(r.WriteTransferCount)-Number(old.WriteTransferCount);
+      reads+=Number(r.ReadTransferCount)-Number(old.ReadTransferCount);
+    }
+  }
+  const seconds=(snapshots.at(-1).at-snapshots[0].at)/1000;
+  const db=new DatabaseSync(dbPath,{readOnly:true});
+  try{
+    const run=db.prepare("SELECT * FROM sessions WHERE scope='quality' ORDER BY rowid DESC LIMIT 1").get();
+    assert.equal(run.state,"stopped");
+    const rows=db.prepare("SELECT data FROM q_raw WHERE id=?").all(run.id).flatMap(r=>JSON.parse(inflateSync(r.data)));
+    const refresh=db.prepare("SELECT ms,bytes FROM q_refresh WHERE id=?").all(run.id);
+    const sort=a=>a.sort((x,y)=>x-y);
+    const p95=a=>sort(a)[Math.ceil(a.length*.95)-1];
+    const echo=rows.filter(r=>r.role!=="host");
+    const replies=echo.filter(r=>r.status==="reply").length;
+    const skew=echo.map(r=>Math.abs(r.at-run.start-r.slot)*1000);
+    const timing=db.prepare("SELECT setup_ms,active,drain_ms FROM q_timing WHERE id=?").get(run.id);
+    assert.ok(timing.active>0 && Math.abs(run.end-run.start-timing.active)<.001);
+    const expected=Math.ceil(timing.active);
+    const lanes={};
+    for(const role of ["gateway","ref1","ref2"]){
+      const lane=echo.filter(r=>r.role===role).sort((a,b)=>a.slot-b.slot);
+      const seen=new Set(lane.map(r=>r.slot));
+      assert.equal(seen.size,lane.length);
+      assert.ok(lane.every(r=>r.slot>=0 && r.slot<timing.active));
+      const holes=Array.from({length:expected},(_,i)=>i).filter(i=>!seen.has(i));
+      lanes[role]={
+        first:lane[0]?.slot,last:lane.at(-1)?.slot,observed:lane.length,
+        first_lag_ms:lane[0]?.lag_ms,max_lag_ms:Math.max(...lane.map(r=>r.lag_ms)),
+        missing:holes.map(i=>[i,
+          lane.some(r=>r.spacing_skip===i)?"spacing":
+          lane.some(r=>r.late_from<=i && i<r.slot)?"late wake":
+          lane.some(r=>r.slot<i && i<r.overrun_until)?"overrun":
+          i>lane.at(-1)?.slot?"stop boundary":"unexplained"]),
+        no_reply:lane.filter(r=>["timeout","unreachable"].includes(r.status)).length,
+      };
+    }
+    const names=new Set(snapshots.flatMap(s=>s.rows.map(r=>r.Name.toLowerCase())));
+    const result={
+      seconds,logical_processors:availableParallelism(),cpu_seconds:cpu,cpu_percent:100*cpu/seconds/availableParallelism(),
+      processes:snapshots.map(s=>s.rows.length),working_set:snapshots.map(s=>bytes(s.rows)),
+      webview:names.has("msedgewebview2.exe"),engine:names.has("python.exe"),
+      disk_growth:(await diskBytes(base))-diskBefore,db_growth:(await fs.stat(dbPath)).size-fileBefore,
+      tree_io_write:writes,tree_io_read:reads,refreshes:refresh.length,
+      refresh_p95_ms:p95(refresh.map(r=>r.ms)),live_http_transfer_bytes:refresh.reduce((s,r)=>s+r.bytes,0),
+      echo_sent:run.spent,echo_replies:replies,icmp_payload_bytes:(run.spent+replies)*32,
+      duration:timing.active,setup_ms:timing.setup_ms,drain_ms:timing.drain_ms,
+      echo_observed:echo.length,due:expected*3,lanes,monotonic_p95_ms:p95(echo.map(r=>r.lag_ms)),
+      start_error_p95_ms:p95(skew),host_samples:rows.length-echo.length
+    };
+    console.log("QUALITY_TREE "+JSON.stringify(result));
+    const gaps=Object.values(lanes).flatMap(v=>v.missing);
+    assert.equal(echo.length+gaps.length,result.due);
+    assert.ok(!gaps.some(([,cause])=>cause==="unexplained"));
+    assert.equal(echo.length,run.spent);
+    assert.equal(replies,echo.length);
+    measures.quality=result;
+    assert.ok(result.webview && result.engine && result.host_samples>=3);
+    assert.ok(refresh.length>=3 && replies>=30 && run.spent<=180);
+    for(const k of ["ref1","ref2","gateway"])assert.ok(echo.filter(r=>r.role===k).length>=15);
+  } finally {db.close();}
+}
+
 async function close(abrupt = false) {
   const tracked = inventory(child.pid);
   const done=once(child,"exit");
@@ -132,13 +230,15 @@ try {
   assert.deepEqual(before8770.items,[]);
   const start=clock();
   launch();
-  nativeAction("wait","No tests recorded yet.");
-  nativeAction("wait","Not measured");
+  nativeAction("wait","Start continuous monitoring");
+  nativeAction("wait","Run offline rehearsal");
   nativeAction("wait","Choose a test");
   measures.ready_ms=Math.round(clock()-start);
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
   measures.window_dpi=Number(nativeAction("dpi","")); assert.ok(measures.window_dpi>=96);
   nativeAction("capture",path.join(evidence,"desktop-first-run.png"));
+  nativeAction("frame","");
+  nativeAction("wait","Run offline rehearsal");
   const second=spawnSync(exe,[],{env:clean,cwd:path.dirname(exe),timeout:5000});
   assert.equal(second.status,0);
   nativeAction("invoke","Choose a test");
@@ -156,8 +256,9 @@ try {
   nativeAction("focus","Test result");
   nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
   for(const [name,file,content] of [
-    ["History","history","Browse the last 20 tests saved on this device."],
-    ["Overview","overview","Latest observation"],
+    ["Report history","history","Saved reports"],
+    ["Continuous monitoring","overview","One-time test history"],
+    ["Advanced tools","tools","Remote tests"],
     ["Remote tests","reference","Manage nodes"],
     ["Settings","settings","Configure key"],
   ]) {
@@ -165,11 +266,11 @@ try {
     nativeAction("wait",content);
     nativeAction("capture",path.join(evidence,"desktop-"+file+".png"));
   }
-  nativeAction("invoke","Overview");
+  nativeAction("invoke","Continuous monitoring");
   const originalBounds = nativeAction("size","");
   assert.match(originalBounds,/^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$/);
   nativeAction("narrow","");
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   nativeAction("capture",path.join(evidence,"desktop-compact.png"));
   nativeAction("restore",originalBounds);
   measures.window_bounds = originalBounds;
@@ -200,10 +301,12 @@ try {
   } finally { saved.close(); }
   const reopen=clock();
   launch();
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   measures.reopen_ms=Math.round(clock()-reopen);
-  nativeAction("invoke","Monitoring");
+  nativeAction("invoke","Advanced tools");
+  nativeAction("invoke","Single target and local checks");
   nativeAction("wait","Monitoring off");
+  nativeAction("wait","Other modes and local checks");
   nativeAction("invoke","60-second checkup");
   nativeAction("wait","Stop monitoring");
   nativeAction("wait","Trends");
@@ -213,7 +316,7 @@ try {
   await close(true);
   // Initialize the separate simulation journal through the same native private-store setup.
   launch(true);
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
   await close();
   const series = new DatabaseSync(path.join(base,"Monitoring","series.db"),{readOnly:true});
   try {
@@ -223,6 +326,12 @@ try {
     assert.ok(state.spent>=4 && state.spent<=state.budget);
     assert.ok(series.prepare("SELECT count(*) AS n FROM points WHERE json_extract(data,'$.network.status')=200").get().n>=2);
   } finally { series.close(); }
+  launch();
+  nativeAction("wait","Run offline rehearsal");
+  await measureTree();
+  nativeAction("invoke","Full report and history");
+  nativeAction("wait","Report with charts");
+  await close();
   // Add a distinct, explicitly synthetic failure only to this runner's closed Alpha store.
   const fixtureId = "00000000000000000000000000000052";
   const at = "2026-01-01T00:00:00+00:00";
@@ -234,13 +343,15 @@ try {
     archive.prepare("INSERT INTO runs VALUES (?,?,?,?,?,?,?)").run(fixtureId,"lab","synthetic",at,0,"completed",JSON.stringify(evidenceRow));
   } finally { archive.close(); }
   const origin=await openBrowserReport();
+  await page.getByText("One-time test history",{exact:true}).click();
   const readings = page.locator(".readings");
   await expect(readings).toContainText("503");
   await expect(readings).toContainText("200");
   await expect(page.locator(".status-line")).toBeVisible();
   const requests=[];
   page.on("request",r=>requests.push([r.method(),new URL(r.url()).hostname,new URL(r.url()).pathname]));
-  await page.getByRole("button",{name:"Diagnostics",exact:true}).click();
+  await page.getByRole("button",{name:"Choose a test",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Previous test result",exact:true})).toBeVisible();
   const select=page.getByLabel("Test mode");
   for (const mode of ["gateway","internet-once"]) {
     await select.selectOption(mode);
@@ -262,7 +373,7 @@ try {
   await select.selectOption("lab");
   const forbidden=await fetch(new URL("/api/dashboard/v1/network-history",origin));
   assert.equal(forbidden.status,403);
-  await page.getByRole("button",{name:"History",exact:true}).click();
+  await page.getByRole("button",{name:"Report history",exact:true}).click();
   await expect(page.locator("button.record")).toHaveCount(2);
   await page.locator("button.record").last().click();
   await expect(page.locator(".result")).toBeVisible();
@@ -279,11 +390,12 @@ try {
       assert.ok(await page.evaluate(()=>document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth+1));
     }
   }
-  await page.getByRole("button",{name:"History",exact:true}).focus();
+  await page.getByRole("button",{name:"Report history",exact:true}).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading",{name:"History",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Report history",exact:true})).toBeVisible();
   await page.keyboard.press("Tab");
   assert.ok(await page.evaluate(()=>document.activeElement!==document.body));
+  await page.getByRole("button",{name:"Advanced tools",exact:true}).click();
   await page.getByRole("button",{name:"Troubleshooting",exact:true}).click();
   await page.getByLabel("Selected report").selectOption(fixtureId);
   await expect(page.getByLabel("Selected report")).toHaveValue(fixtureId);
@@ -314,7 +426,8 @@ try {
   testEngine.stdin.end();
   assert.equal((await ended)[0],0); testEngine=undefined;
   launch(true);
-  nativeAction("wait","Open report");
+  nativeAction("wait","One-time test history");
+  nativeAction("invoke","Advanced tools");
   nativeAction("invoke","Troubleshooting");
   nativeAction("invoke","Preview one request");
   nativeAction("wait","Usage below comes from a test receipt. External requests and actual charges are zero.");
@@ -358,8 +471,8 @@ try {
   assert.equal(off.status,2);
   assert.equal(off.stdout.length,0);
   assert.equal(off.stderr.toString().trim(),"status-monitor-mcp sharing_disabled");
-  nativeAction("invoke","Overview");
-  nativeAction("wait","Open report");
+  nativeAction("invoke","Continuous monitoring");
+  nativeAction("wait","One-time test history");
   await close();
   const liveLedger = new DatabaseSync(path.join(base,"AI","runs.db"),{readOnly:true});
   try { assert.equal(liveLedger.prepare("SELECT count(*) AS n FROM runs").get().n,0); }

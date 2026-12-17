@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame','park','unpark','save-quality')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -105,7 +105,7 @@ public static class ProductWindow {
                     var current=new StringBuilder(128);
                     ReadText(child,0x000d,(IntPtr)current.Capacity,current);
                     if (System.Text.RegularExpressions.Regex.IsMatch(current.ToString(),
-                        @"^StatusMonitor-report-[0-9a-f]{8}(\.json)?$") || current.ToString()==path) edit=child;
+                        @"^(StatusMonitor-report-[0-9a-f]{8}(\.json)?|Network-quality-[0-9]{8}-[0-9]{6}(\.html)?)$") || current.ToString()==path) edit=child;
                 }
                 if (kind=="Button" || kind=="Edit") controls.Add(kind+"#"+id);
                 return true;
@@ -135,35 +135,46 @@ public static class ProductWindow {
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetSystemMenu(IntPtr h,bool revert);
     [DllImport("user32.dll")] static extern uint GetMenuState(IntPtr menu,uint item,uint flags);
-    public static bool ClickCaption(IntPtr h,IntPtr button,int pid) {
-        int owner;
-        GetWindowThreadProcessId(button,out owner);
-        return owner==pid && IsChild(h,button) && IsWindowVisible(button) && IsWindowEnabled(button)
-            && WindowClass(button).StartsWith("WindowsForms10.BUTTON.",StringComparison.OrdinalIgnoreCase)
-            && PostMessage(button,0x00f5,IntPtr.Zero,IntPtr.Zero); // BM_CLICK
-    }
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int Style(IntPtr h,int index);
     static IntPtr ScreenPoint(IntPtr h,int x,int y) {
         var p=new Pt{x=x,y=y}; if(!ClientToScreen(h,ref p)) throw new InvalidOperationException("Client bounds unavailable");
         return new IntPtr((p.y<<16)|(p.x&0xffff));
     }
-    public static bool CheckFrame(IntPtr h) {
-        Rect r; if(!GetClientRect(h,out r) || IsZoomed(h)) return false;
-        int unit=(int)GetDpiForWindow(h);
-        var drag=ScreenPoint(h,r.right/2,20*unit/96);
-        var snap=ScreenPoint(h,r.right-69*unit/96,20*unit/96);
-        var close=ScreenPoint(h,r.right-23*unit/96,20*unit/96);
-        if(EditMessage(h,0x84,IntPtr.Zero,drag).ToInt32()!=2 || EditMessage(h,0x84,IntPtr.Zero,snap).ToInt32()!=9 ||
-           EditMessage(h,0x84,IntPtr.Zero,close).ToInt32()!=20) return false;
-        if(EditMessage(h,0x84,IntPtr.Zero,ScreenPoint(h,r.right-115*unit/96,20*unit/96)).ToInt32()!=8 ||
-           EditMessage(h,0x84,IntPtr.Zero,ScreenPoint(h,20*unit/96,20*unit/96)).ToInt32()!=3 ||
-           EditMessage(h,0x84,IntPtr.Zero,ScreenPoint(h,r.right/2,2)).ToInt32()!=12) return false;
+    public static bool Park(IntPtr h,bool minimize) {
+        EditMessage(h,0x112,(IntPtr)(minimize?0xf020:0xf120),IntPtr.Zero);
+        return IsIconic(h)==minimize;
+    }
+    public static void CheckFrame(IntPtr h) {
+        Rect r,outer;
+        const int overlappedWindow=0xcf0000;
+        if(!GetClientRect(h,out r) || !GetWindowRect(h,out outer) || IsZoomed(h)
+           || (Style(h,-16)&overlappedWindow)!=overlappedWindow) throw new Exception("Window styles");
+        bool duplicate=false;
+        EnumChildWindows(h,(b,z)=>{
+            if(WindowClass(b).StartsWith("WindowsForms10.BUTTON.",StringComparison.OrdinalIgnoreCase))
+                duplicate=true;
+            return true;
+        },IntPtr.Zero);
+        if(duplicate) throw new Exception("Duplicate client caption");
+        var p=new Pt(); ClientToScreen(h,ref p);
+        int top=outer.top-p.y;
+        if(top>=-8) throw new Exception("Missing non-client caption");
+        var drag=ScreenPoint(h,r.right/2,top/2);
+        if(EditMessage(h,0x84,IntPtr.Zero,drag).ToInt32()!=2 ||
+           EditMessage(h,0x84,IntPtr.Zero,ScreenPoint(h,r.right/2,top+1)).ToInt32()!=12)
+            throw new Exception("Title drag or resize hit test");
         var menu=GetSystemMenu(h,false);
-        if(menu==IntPtr.Zero || GetMenuState(menu,0xf010,0)==uint.MaxValue || GetMenuState(menu,0xf000,0)==uint.MaxValue) return false;
+        foreach(int cmd in new[]{0xf010,0xf000,0xf020,0xf030,0xf060})
+            if(menu==IntPtr.Zero || GetMenuState(menu,(uint)cmd,0)==uint.MaxValue)
+                throw new Exception("System menu");
         EditMessage(h,0xa3,(IntPtr)2,drag);
-        if(!IsZoomed(h)) return false;
-        GetClientRect(h,out r);
-        EditMessage(h,0xa3,(IntPtr)2,ScreenPoint(h,r.right/2,20*unit/96));
-        return !IsZoomed(h);
+        if(!IsZoomed(h)) throw new Exception("Caption double-click");
+        EditMessage(h,0x112,(IntPtr)0xf120,IntPtr.Zero);
+        EditMessage(h,0x112,(IntPtr)0xf020,IntPtr.Zero);
+        if(!IsIconic(h)) throw new Exception("Minimize");
+        EditMessage(h,0x112,(IntPtr)0xf120,IntPtr.Zero);
+        if(IsIconic(h)||IsZoomed(h)) throw new Exception("Restore");
     }
     public static string Dimensions(IntPtr h) {
         Rect r;
@@ -189,9 +200,18 @@ do {
     Start-Sleep -Milliseconds 200
 } while ([datetime]::UtcNow -lt $deadline)
 if ($handle -eq [IntPtr]::Zero) {throw 'No visible product window owned by the acceptance process'}
+if ($Action -in 'park','unpark') {
+    if (![ProductWindow]::Park($handle,($Action -eq 'park'))) { throw 'Window state mismatch' }
+    exit 0
+}
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
-if ($Action -eq 'export-file') {
+if ($Action -in 'export-file','save-quality') {
     $output = Join-Path $env:RUNNER_TEMP 'desktop-report-export.json'
+    if ($Action -eq 'save-quality') {
+        if ($Value -notin @('before','after')) { throw 'Invalid quality test' }
+        $output = Join-Path $env:RUNNER_TEMP ("quality-" + $Value + ".html")
+        $Value = $output
+    }
     if ($Value -ne $output -or (Test-Path -LiteralPath $output)) { throw 'Unexpected export destination' }
     $until = [DateTime]::UtcNow.AddSeconds(30)
     do {
@@ -217,28 +237,7 @@ public class WindowDpi {
     exit 0
 }
 if ($Action -eq 'frame') {
-    if (![ProductWindow]::CheckFrame($handle)) { throw 'Caption, Snap hit region or native maximize/restore failed' }
-    # Match the owned WinForms button, not a synthetic system title bar or WebView text.
-    function Get-CaptionButton([string]$label, [bool]$zoomed) {
-        $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$label)
-        $until = [datetime]::UtcNow.AddSeconds(10)
-        do {
-            foreach ($item in $root.FindAll([Windows.Automation.TreeScope]::Children,$condition)) {
-                $info = $item.Current
-                if ($info.ClassName -like 'WindowsForms10.BUTTON.*' -and $info.IsEnabled -and
-                    $info.NativeWindowHandle -ne 0 -and [ProductWindow]::IsZoomed($handle) -eq $zoomed) {
-                    return [IntPtr]$info.NativeWindowHandle
-                }
-            }
-            Start-Sleep -Milliseconds 100
-        } while ([datetime]::UtcNow -lt $until)
-        throw "Expected caption '$label' and IsZoomed=$zoomed"
-    }
-    $button = Get-CaptionButton 'Maximize' $false
-    foreach ($label in 'Restore','Maximize') {
-        if (![ProductWindow]::ClickCaption($handle,$button,$WindowPid)) { throw 'Owned caption button unavailable' }
-        if ((Get-CaptionButton $label ($label -eq 'Restore')) -ne $button) { throw 'Caption handle changed' }
-    }
+    [ProductWindow]::CheckFrame($handle)
     exit 0
 }
 if ($Action -eq 'size') {
@@ -340,7 +339,7 @@ do {
                     if ($candidate.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) {
                         $pattern.Invoke(); $handled = $true; break
                     }
-                    if ($Value -eq 'Advanced settings and MCP' -and $candidate.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)) {
+                    if ($Value -in @('Advanced settings and MCP','Other modes and local checks') -and $candidate.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$pattern)) {
                         if ($pattern.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $pattern.Expand() }
                         $handled = $true; break
                     }

@@ -1,8 +1,27 @@
 # Product roadmap
 
+## Task 025 · Monitoring, review and symptom-based checks
+
+Review candidate 0.4.2 using [the acceptance criteria](task-025.md) and [Windows guide](windows-desktop.md). The starting point is PR #65 with #64 included. Scope covers 025A–E. Download entry points, About and README changes (025F) remain separate. Keep the public beta unchanged.
+
+## Task 024 · Desktop usability, network diagnosis and performance
+
+Review candidate 0.4.1 against [the interpretation rules and test matrix](task-024.md). Check native caption behavior and the monitoring workflow, deterministic offline reports, paired whole-tree measurements and the product comparison. Keep public 0.3.6 intact. Physical Windows checks and operator approval are separate from CI.
+
+## Task 023 · Long-term network quality monitoring
+
+The desktop candidate is 0.4.0 on top of PR #63. The [operator guide](windows-desktop.md) describes what is available in this branch. The public download remains 0.3.6 Public Beta 1. Merge and publication are separate operator decisions.
+
+- A. Default to running until stopped. Expire observations by age, retain committed data across exit and keep fresh grants independent of recovered sessions.
+- B. Capture brief faults on a shared clock using independently bounded lanes. Distinguish observer, LAN, shared path, destination and absent evidence.
+- C. Preserve recent raw readings and event context alongside minute trends. Compare compatible sessions and export defensible local evidence without a model.
+- D. Surface monitoring on Overview. Exercise the native desktop process tree, upgrade from 0.3.6 and validate recovery in disposable CI. Record controlled versus field evidence separately.
+
+The field gates remain a controlled operator trial on a real network, multi-day usability and resource observations, and review of a redacted handoff to a network administrator. Do not infer a conferencing problem, service quality or carrier fault from generic echo statistics.
+
 ## Desktop distribution milestone
 
-Task 022B freezes the desktop feature set after #61. The [candidate checklist](beta-checklist.md) covers ICMP wording, HTTPS evidence, source and distribution integrity, upgrade from the original 0.3.5 and remaining operator gates. The proposed 0.3.6 pre-release requires a separate publication decision.
+Task 022B freezes the desktop feature set after #61. The [candidate checklist](beta-checklist.md) covers ICMP wording, HTTPS evidence, source and distribution integrity, upgrade from the original 0.3.5 and remaining operator gates. The operator subsequently published [0.3.6 Public Beta 1](https://github.com/KatheJin/StatusMonitor/releases/tag/v0.3.6-beta.1).
 
 ### Earlier checkpoints
 

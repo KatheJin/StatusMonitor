@@ -513,3 +513,27 @@ details > summary {cursor:pointer}
 .monitoring table {width:100%;text-align:left;white-space:nowrap}
 .monitoring th,.monitoring td {padding:6px;border-bottom:1px solid var(--edge)}
 .monitoring pre {max-height:250px;overflow:auto}
+
+.q-panel { min-width: 0; overflow-wrap: anywhere; }
+.q-panel .section-title, .q-row { display:flex;align-items:center;flex-wrap:wrap;gap:10px; }
+.q-panel h2 { display:flex;align-items:center;gap:8px; }
+.q-panel details, .q-panel form { margin:12px 0; }
+.q-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:10px;margin:12px 0; }
+.q-fields label { min-width:0;display:grid;align-content:start;gap:4px;color:var(--muted); }
+.q-fields input:not([type=checkbox]), .q-fields select { padding:6px;background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:6px;min-width:0;max-width:100%; }
+.q-row input[type=number] {width:64px;}
+.q-panel summary,.monitoring summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
+.q-panel .q-row>span,.q-cards article{padding:10px 12px;background:var(--nav);border:1px solid var(--edge);border-radius:8px;min-width:0}
+.q-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(228px,100%),1fr));gap:10px;margin:12px 0}
+.q-cards article{line-height:1.75;font-variant-numeric:tabular-nums}
+.q-cards strong{display:block;margin-bottom:5px}
+.q-recap{border-top:1px solid var(--edge);margin-top:14px}
+.q-history-link{color:var(--accent);font-weight:600}
+.q-chart{margin:8px 0 16px}
+.q-chart svg{width:100%;height:78px;background:var(--nav);display:block;cursor:crosshair}
+.q-axis{display:flex;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.q-axis output{color:var(--ink)}
+.q-panel h3{margin:10px 0 6px}
+.q-diagnosis{margin:12px 0;padding:12px 15px;background:var(--selected);border-inline-start:3px solid var(--accent);border-radius:6px;line-height:1.6}
+.q-diagnosis strong{font-size:15px}
+.observation summary{cursor:pointer;color:var(--muted)}

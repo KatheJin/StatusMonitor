@@ -1,4 +1,5 @@
 """One explicitly started, window-owned series. Never resume authority from disk."""
+from collections import deque
 from contextlib import closing, nullcontext
 from hashlib import sha256
 from ipaddress import IPv4Address
@@ -24,16 +25,34 @@ FILES = {"series.db", "series.db-journal"}
 COST = {"host": 0, "loopback": 2, "gateway": 1, "public": 3}
 
 
+HOUR = 3600
+
+
+class RollingBudget:
+    """A non-refundable limit in any trailing hour, measured on the monotonic clock."""
+    def __init__(self, maximum):
+        self.maximum = maximum
+        self.times = deque()
+
+    def take(self, now):
+        while self.times and self.times[0] <= now - HOUR:
+            self.times.popleft()
+        if len(self.times) >= self.maximum:
+            return False
+        self.times.append(now)
+        return True
+
+
 def validate(spec):
     if not isinstance(spec, dict) or set(spec) != {"scope", "seconds", "cadence", "target", "budget", "consent"}:
         raise ValueError("options")
     scope, duration, cadence, budget = (spec[k] for k in ("scope", "seconds", "cadence", "budget"))
     if (scope not in COST or spec["consent"] is not True or
             any(type(x) is not int for x in (duration, cadence, budget)) or
-            duration not in (60, 900, 3600, 86400) or cadence not in (5, 10, 15, 30, 60, 300)
-            or cadence > duration or duration % cadence or (scope == "public" and cadence < 10)
-            or (duration > 60 and scope != "host" and cadence < 15)
-            or budget != duration // cadence * COST[scope] or budget > 4320):
+            duration not in (0, 60, 900, 3600, 86400) or cadence not in (5, 10, 15, 30, 60, 300)
+            or cadence > (duration or HOUR) or duration % cadence or (scope == "public" and cadence < 10)
+            or (duration != 60 and scope != "host" and cadence < 15)
+            or budget != (duration or HOUR) // cadence * COST[scope] or budget > 4320):
         raise ValueError("budget")
     url = website(spec["target"]) if scope == "public" else ""
     if not url and spec["target"] != "":
@@ -56,14 +75,19 @@ def connect(path):
 
 
 def prune(db, now):
+    from desktop import quality_store
+    quality_store.prune(db, now)
     db.execute("DELETE FROM points WHERE at < ?", (now - AGE,))
     db.execute("DELETE FROM points WHERE seq <= (SELECT MAX(seq)-? FROM points)", (ROWS,))
     # Reclaim space before the hard cap even on hosts with many adapters.
     occupied = db.execute("PRAGMA page_count").fetchone()[0] - db.execute("PRAGMA freelist_count").fetchone()[0]
     if occupied * db.execute("PRAGMA page_size").fetchone()[0] > CAP - 1024**2:
         db.execute("DELETE FROM points WHERE seq IN (SELECT seq FROM points ORDER BY seq LIMIT 256)")
-    db.execute("DELETE FROM sessions WHERE state!='running' AND (start < ? OR rowid <= "
-               "(SELECT MAX(rowid)-512 FROM sessions))", (now - AGE,))
+    db.execute("DELETE FROM sessions WHERE state!='running' AND "
+               "((COALESCE(end,start) < ? AND NOT EXISTS "
+               "(SELECT 1 FROM points WHERE points.id=sessions.id) AND NOT EXISTS "
+               "(SELECT 1 FROM q_minute WHERE q_minute.id=sessions.id)) OR rowid IN "
+               "(SELECT rowid FROM sessions ORDER BY rowid DESC LIMIT -1 OFFSET 512))", (now - AGE,))
 
 
 def setup(path):
@@ -84,7 +108,13 @@ def setup(path):
             db.execute("CREATE INDEX expiry ON points(at)")
         elif app != APP or version != 1 or db.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
             raise ValueError("series_archive")
-        db.execute("UPDATE sessions SET state='interrupted' WHERE state='running'")
+        from desktop import quality_store
+        quality_store.schema(db)
+        # A stale session never acquires new authority. Do not count downtime as observation.
+        db.execute("UPDATE sessions SET state='interrupted', end=COALESCE(end, "
+                   "(SELECT latest FROM q_profile WHERE q_profile.id=sessions.id), "
+                   "(SELECT MAX(at) + 0.001 FROM points WHERE points.id=sessions.id),start) "
+                   "WHERE state='running'")
         prune(db, time())
 
 
@@ -101,6 +131,8 @@ def path_identity(scope, address=None):
     from desktop.counters import physical
     from reporting.windows_network import destination
     route = network.route()
+    if route.get("quality") == "missing":
+        raise End("offline")
     index = route.get("interface_index")
     identity = physical(identity=True).get(index)
     if not index or not identity:
@@ -133,6 +165,8 @@ def echo(address):
         code = win.dword.from_buffer(buf, 4).value if count else c.get_last_error()
         if count and not code and win.dword.from_buffer(buf).value == ip:
             return dict(echo="reply", rtt=win.dword.from_buffer(buf, 8).value)
+        if code == 5:
+            return {"echo": "unknown", "echo_reason": "permission"}
         return {"echo": "timeout" if code == 11010 else "unreachable" if code in range(11002, 11006) else "unknown"}
     finally:
         win.close_echo(handle)
@@ -173,6 +207,25 @@ def probe(spec, route, spend, fixture):
     return data
 
 
+class StopSignal(threading.Event):
+    """The first cancellation closes the sampling window, before any flush or joins."""
+    def __init__(self):
+        super().__init__()
+        self._stamp_lock = threading.Lock()
+        self.requested = None
+
+    def set(self):
+        with self._stamp_lock:
+            if self.requested is None:
+                self.requested = monotonic()
+            super().set()
+
+    def clear(self):
+        with self._stamp_lock:
+            self.requested = None
+            super().clear()
+
+
 class Monitor:
     def __init__(self, path, counters=None):
         self.path = Path(path)
@@ -180,7 +233,7 @@ class Monitor:
         self.lock = threading.Lock()
         self.thread = None
         self.closed = False
-        self.stop = threading.Event()
+        self.stop = StopSignal()
         self.reset = threading.Event()
         self.counters = counters
         self.error = None
@@ -189,22 +242,33 @@ class Monitor:
         return self.thread is not None and self.thread.is_alive()
 
     def start(self, options):
-        spec = validate(options)
+        from desktop import quality, quality_store
+        multi = isinstance(options,dict) and options.get("scope") == "quality"
+        spec = quality.validate(options) if multi else validate(options)
         with self.lock:
             if self.running() or self.closed:
                 raise ValueError("busy")
             if shutil.disk_usage(self.path.parent).free < CAP:
                 raise OSError("free_space")
+            self.last_report = None
+            self.rehearsal = bool(spec.get("rehearsal"))
+            if multi:
+                self.pin = quality.REHEARSAL if spec.get("rehearsal") else quality.initial_route()
             self.stop.clear()
             self.reset.clear()
             self.error = None
             self.key = uuid4().hex
+            self.schedule = None
+            self.requested_at = monotonic()
             start = time()
             with closing(connect(self.path)) as db, db:
-                prune(db, start)
                 db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,0,'running',NULL)",
-                           (self.key, start, spec["scope"], spec["target"], spec["cadence"],
+                           (self.key, start, spec["scope"], spec.get("target",spec.get("label","")), spec["cadence"],
                             spec["seconds"], spec["budget"]))
+                # Enforce the session cap in the same transaction as insertion.
+                prune(db, start)
+                if multi:
+                    quality_store.register(db,self.key,spec,self.pin,start)
             self.thread = threading.Thread(target=self.run, args=(spec, start), daemon=True)
             self.thread.start()
             return {"session": self.key}
@@ -224,6 +288,7 @@ class Monitor:
             with closing(connect(self.path)) as db:
                 with db:
                     db.execute("DELETE FROM sessions")
+                    self.last_report = None
                 db.execute("VACUUM")
         return {"cleared": True}
 
@@ -242,7 +307,12 @@ class Monitor:
                 self.counters = Counters
             fixture = service() if spec["scope"] == "loopback" else nullcontext()
             with closing(self.counters()) as host, closing(connect(self.path)) as db, fixture as url:
-                self.collect(db, spec, host, url, start)
+                if spec["scope"]=="quality":
+                    from desktop import quality, quality_store
+                    writer = quality_store.Writer(db,self.key,spec,start,self.path)
+                    quality.collect(self,spec,host,self.pin,writer)
+                else:
+                    self.collect(db, spec, host, url, start)
         except End as why:
             state = str(why)
         except (OSError, ValueError, sqlite3.Error, OverflowError):
@@ -252,15 +322,26 @@ class Monitor:
         finally:
             try:
                 with closing(connect(self.path)) as db, db:
-                    db.execute("UPDATE sessions SET state=?,end=? WHERE id=?", (state, time(), self.key))
+                    if self.schedule is not None:
+                        # Replies already in flight can complete after the stop boundary.
+                        self.schedule.finish(db, self.key)
+                        finished = self.schedule.start + self.schedule.active
+                        db.execute("UPDATE sessions SET state=?,end=? WHERE id=?", (state, finished, self.key))
+                    else:
+                        finished = time()
+                        if spec["seconds"]:
+                            finished = min(finished, start+spec["seconds"])
+                        db.execute("UPDATE sessions SET state=?,end=max(?,start) WHERE id=?",
+                                   (state, finished, self.key))
             except (OSError, sqlite3.Error):
                 self.error = "storage"
 
     def collect(self, db, spec, host, url, start):
         cadence, duration, scope = spec["cadence"], spec["seconds"], spec["scope"]
         origin = monotonic() - max(0, time() - start)
-        deadline = origin + duration
-        limit = start + duration
+        deadline = origin + duration if duration else float("inf")
+        limit = start + duration if duration else float("inf")
+        hourly = RollingBudget(spec["budget"])
         route = path_identity(scope) if scope in ("public", "gateway") else None
         count = 0
 
@@ -275,7 +356,9 @@ class Monitor:
                 raise End("stopped")
             if self.reset.is_set():
                 raise End("power")
-            if time() >= limit or monotonic() >= deadline or count >= spec["budget"]:
+            if time() >= limit or monotonic() >= deadline or (duration and count >= spec["budget"]):
+                raise End("limit")
+            if not duration and not hourly.take(monotonic()):
                 raise End("limit")
             # Reserve before dispatch. A crash cannot cause replay or refund.
             count += 1
@@ -288,7 +371,7 @@ class Monitor:
                 raise End("limit")
 
         slot, previous = 0, None
-        while slot * cadence < duration:
+        while not duration or slot * cadence < duration:
             if self.stop.wait(max(0, origin + slot * cadence - monotonic())):
                 raise End("stopped")
             at = time()
@@ -312,7 +395,8 @@ class Monitor:
                 sample["network"] = probe(spec, route, spend, url)
             except End as exc:
                 sample["network"] = {"missing": str(exc)}
-                raise
+                if duration or str(exc) != "limit":
+                    raise
             except (OSError, ValueError):
                 sample["network"] = {"missing": "unavailable"}
             finally:

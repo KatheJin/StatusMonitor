@@ -173,6 +173,28 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action in ("qualityCsv","qualityReport","qualitySamples"):
+        from desktop.quality_export import export, samples
+        as_csv = action!="qualityReport"
+        target = file_target(command["file"],runs.path.parent.parent,".csv" if as_csv else ".html")
+        query = json.loads(command["value"])
+        payload = samples(runs.monitor,query) if action=="qualitySamples" else export(runs.monitor,query,command["language"],as_csv)
+        publish_new(target,payload)
+        return {"saved":True}
+    if action == "qualityTiming":
+        # Only the one-minute, fixed loopback rehearsal records UI timings. No URLs or payloads.
+        mon = runs.monitor
+        data = json.loads(command["value"])
+        with mon.lock:
+            if mon.running() and getattr(mon,"rehearsal",False):
+                if any(type(data[k]) is not int or not 0<=data[k]<=1000000 for k in ("ms","bytes")):
+                    raise ValueError("timing")
+                with closing(monitor.connect(mon.path)) as db,db:
+                    db.execute("INSERT INTO q_refresh SELECT ?,?,? WHERE (SELECT count(*) FROM q_refresh "
+                               "WHERE id=?)<60",(mon.key,data["ms"],data["bytes"],mon.key))
+        return {}
+    if action == "monitorActive":
+        return bool(runs.monitor and runs.monitor.running())
     if action == "monitorStart":
         return runs.monitor.start(json.loads(command["value"]))
     if action == "monitorStop":
@@ -278,7 +300,7 @@ async def serve(channel, *, mock=False):
                         break
                     try:
                         answer = control(json.loads(line), runs, references)
-                    except (OSError, ValueError, LookupError, TypeError, AttributeError, sqlite3.Error, subprocess.SubprocessError):
+                    except (monitor.End, OSError, ValueError, LookupError, TypeError, AttributeError, sqlite3.Error, subprocess.SubprocessError, OverflowError):
                         answer = {"error":"unavailable"}
                     print(json.dumps(answer, ensure_ascii=True), flush=True)
             finally:

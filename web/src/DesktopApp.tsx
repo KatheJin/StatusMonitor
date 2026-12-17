@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
-  ArrowUpRight,
   ChevronRight,
   Database,
   FileDown,
   Globe2,
   History as HistoryIcon,
   KeyRound,
-  LayoutDashboard,
-  ListChecks,
+  Radio, SlidersHorizontal,
   Monitor,
   ScanLine,
   Settings2,
@@ -20,6 +18,8 @@ import {
 import { languages, tr, type Lang } from "./i18n";
 import { networkWords, stageDetails, type Sample } from "./NetworkDiagnostics";
 import { NetworkAssessment } from "./NetworkAssessment";
+import { Symptoms, Toolbox, type Action } from "./Symptoms";
+import { QualityHome } from "./Quality";
 import { Monitoring } from "./Monitoring";
 import { McpConfig } from "./McpConfig";
 import { NetworkAdvice } from "./NetworkAdvice";
@@ -38,20 +38,18 @@ import {
 } from "./desktopData";
 
 const nav = [
-  ["overview", LayoutDashboard],
-  ["diagnostics", ScanLine],
-  ["monitoring", Activity],
+  ["overview", Radio],
+  ["quick", ScanLine],
   ["historyPage", HistoryIcon],
-  ["analysis", ListChecks],
-  ["references", Globe2],
+  ["tools", SlidersHorizontal],
   ["settings", Settings2],
 ] as const;
-type Page = (typeof nav)[number][0];
+type Page = (typeof nav)[number][0] | "monitoring" | "analysis" | "diagnostics" | "references";
 const intro = {
   overview: "overviewIntro",
   diagnostics: "diagIntro",
   monitoring: "monitoringIntro",
-  historyPage: "historyIntro",
+  historyPage: "historyLead", quick:"quickIntro", tools:"toolsIntro",
   analysis: "analysisIntro",
   references: "refIntro",
   settings: "settingsIntro",
@@ -85,6 +83,10 @@ function stageReading(key: string, sample: Sample, t: (key: string) => string) {
 export function DesktopApp() {
   const [page, show] = useState<Page>("overview"),
     [lang, language] = useState<Lang>(preferred);
+  const [problem,pick]=useState(0),[setup,configure]=useState(false);
+  const [windowRange,zoom]=useState<[number,number]>(),[evening,compareEvening]=useState(false);
+  const [findTime,locate]=useState(false),[legacy,legacyMode]=useState("host");
+  const [testId,identify]=useState("");
   const [h, history] = useState<History>(),
     [run, report] = useState<Report>(),
     [selected, select] = useState("");
@@ -125,7 +127,12 @@ export function DesktopApp() {
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
     if (!h || h.available_after * 1000 <= Date.now()) return;
-    const timer = window.setInterval(() => setClock(Date.now()), 500);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        setClock(Date.now());
+        if (h.available_after * 1000 <= Date.now()) window.clearInterval(timer);
+      }
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [h?.available_after]);
   const secondsLeft = Math.max(0, Math.ceil((h?.available_after ?? 0) - clock / 1000));
@@ -197,9 +204,22 @@ export function DesktopApp() {
   }, [page]);
   function go(p: Page) {
     viewSaved(false);
+    configure(false);zoom(undefined);compareEvening(false);locate(false);
+    identify("");allow(false);
     notify("");
     if (p === "overview") select("");
     show(p);
+  }
+  function inspect(span?:[number,number]){
+    go("historyPage");zoom(span);
+  }
+  function symptom(i:number){pick(i);go("quick")}
+  function act(a:Action){
+    if(a==="setup"){go("overview");configure(true)}
+    else if(a==="reports"||a==="evening"){go("historyPage");compareEvening(a==="evening");locate(a==="reports")}
+    else if(a==="analysis"||a==="references")go(a);
+    else if(a==="monitoring"||a==="host"){legacyMode(a==="host"?"host":"public");go("monitoring")}
+    else {selectMode(a);select("");go("diagnostics")}
   }
   function settingsAt(id: string) {
     go("settings");
@@ -257,6 +277,7 @@ export function DesktopApp() {
         scope,
       );
       if (!result.id) throw Error("missing_run");
+      identify(result.id);
       select(result.id);
       report(undefined);
       refresh((v) => v + 1);
@@ -269,6 +290,7 @@ export function DesktopApp() {
     }
   }
   function selectMode(value: string) {
+    identify("");
     choose(value);
     allow(false);
     notify("");
@@ -333,7 +355,7 @@ export function DesktopApp() {
           {nav.map(([key, Icon]) => (
             <button
               key={key}
-              aria-current={page === key ? "page" : undefined}
+              aria-current={(["analysis","references","diagnostics","monitoring"].includes(page)?"tools":page) === key ? "page" : undefined}
               title={t(key)}
               onClick={() => go(key)}
             >
@@ -351,18 +373,14 @@ export function DesktopApp() {
         </div>
       </aside>
       <main ref={main} tabIndex={-1}>
-        <header className="page-head">
+        {page!=="overview"&&<header className="page-head">
           <div>
             <h1>{t(page)}</h1>
             <p>{t(intro[page])}</p>
           </div>
-          {page === "overview" && (
-            <button className="primary" onClick={() => go("diagnostics")}>
-              <ScanLine size={15} />
-              {t("choose")}
-            </button>
-          )}
-        </header>
+        </header>}
+        {page==="quick"&&<Symptoms lang={lang} choice={problem} pick={pick} act={act}/>}
+        {page==="tools"&&<Toolbox lang={lang} act={act}/>}
         {failure && (
           <p role="alert">
             {t("failed")} <button onClick={() => refresh((v) => v + 1)}>{t("refresh")}</button>
@@ -375,9 +393,13 @@ export function DesktopApp() {
         )}
         {page === "overview" && (
           <>
-            <section className="observation panel">
+            <QualityHome lang={lang} setup={setup} history={inspect}/>
+            <Symptoms short lang={lang} choice={problem} pick={symptom} act={act}/>
+            <div className="single-links">
+            <button onClick={()=>act("lab")}><ScanLine size={15}/>{t("choose")}</button>
+            <details className="observation panel">
+              <summary>{t("lastTitle")}</summary>
               <div className="section-title">
-                <h2>{t("lastTitle")}</h2>
                 {latest && (
                   <button onClick={() => open(latest, "diagnostics")}>
                     {t("report")}
@@ -428,22 +450,12 @@ export function DesktopApp() {
               {latest?.profile.startsWith("lab") || !latest ? (
                 <p className="scope-note">{t("offlineLimit")}</p>
               ) : null}
-            </section>
-            <section className="panel">
-              <div className="section-title">
-                <h2>{t("recent")}</h2>
-                <button className="text-link" onClick={() => go("historyPage")}>
-                  {t("all")}
-                  <ArrowUpRight size={16} />
-                </button>
-              </div>
-              {table(h?.items.slice(0, 4) ?? [])}
-            </section>
+            </details></div>
           </>
         )}
-        {page === "monitoring" && <Monitoring lang={lang} t={t} />}
-        {page === "historyPage" && <div className="back-actions"><button onClick={() => go("monitoring")}>{t("seriesHistory")}</button></div>}
-        {page === "historyPage" && (
+        {page === "monitoring" && <Monitoring lang={lang} t={t} initialScope={legacy} />}
+        {page === "historyPage" && <>
+          <Monitoring lang={lang} t={t} reports initial={windowRange} evening={evening} findTime={findTime}/>
           <section className="panel">
             <div className="section-title">
               <h2>{t("records")}</h2>
@@ -451,7 +463,7 @@ export function DesktopApp() {
             </div>
             {table(h?.items ?? [])}
           </section>
-        )}
+        </>}
         {page === "diagnostics" && (
           <>
             {!showSaved && <div className="back-actions"><button onClick={()=>go("monitoring")}><Activity size={14}/> {t("checkupLink")}</button></div>}
@@ -554,12 +566,12 @@ export function DesktopApp() {
             {chosenRun && (
               <section className="panel result">
                 <div className="section-title">
-                  <h2>{t("result")}</h2>
+                  <h2>{t(showSaved||chosenRun.id===testId||chosenRun.state==="running"?"result":"previousResult")}</h2>
                   <span className="state" data-kind={chosenRun.state}>{t(chosenRun.state)}</span>
                 </div>
                 <PairResults report={chosenRun} lang={lang} t={t}/>
                 <p className="meta">
-                  {date(chosenRun)} · {t(modeKey(chosenRun.profile))} {localSite ? "· " + t("thisPC") : ""}
+                  {date(chosenRun)} · {chosenRun.website || t(modeKey(chosenRun.profile))} {chosenRun.node} {localSite ? "· " + t("thisPC") : ""}
                 </p>
                 {chosenRun.evidence.comparison ? <div className="actions"><button onClick={()=>go("analysis")}>{t("localAdvice")}</button>
                   <button title={t("exportNote")} disabled={busy} onClick={() => void host("export", chosenRun.id)}><FileDown size={16}/>{t("saveReport")}</button></div> : <>
@@ -786,7 +798,7 @@ export function DesktopApp() {
           <Database size={13} />
           {t("onDevice")}
         </span>
-        <span>{t(failure ? "failed" : active ? "running" : "idle")}</span>
+        <span>{failure ? t("failed") : active ? t("running") : ""}</span>
         <span>{lang}</span>
       </footer>
     </div>
