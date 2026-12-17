@@ -1,0 +1,107 @@
+name: Publish verified 0.4.2 Public Beta 2
+on:
+  push:
+    branches: [release/025f-publish-042-beta2]
+permissions: {}
+jobs:
+  publish:
+    if: >-
+      github.repository == 'KatheJin/StatusMonitor' &&
+      github.event.before == '14c75806aa06ecabff9d0190f496dee9cf04f5bb' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify immutable distribution and publish only v0.4.2-beta.2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, io, json, pathlib, subprocess, zipfile
+
+          repo = "KatheJin/StatusMonitor"
+          rev = "14c75806aa06ecabff9d0190f496dee9cf04f5bb"
+          tag = "v0.4.2-beta.2"
+          title = "Status Monitor 0.4.2 — Public Beta 2"
+          folder = pathlib.Path("dist")
+          folder.mkdir()
+          expected = {"SHA256SUMS.txt":"cf1ab6909cb4a3b30cba8fd22249ec96308eccba62e7121cd2254066a53edb09","build-source.json":"c007f6b1cd599b8adc3bf4822d57613960774f4c66877eeb7be95fd9a7a5ecd6","StatusMonitor-Portable-x64.zip":"b0a96e89309dceebf04b42b7d34f76b5893dbebd5ef6ea73de6726432c17707c","StatusMonitor-Setup-x64.exe":"bd888a37db66758f1a87d5dde69b8a7b7ef9fee21854eed5dfb639f725d59552","Third-Party-Notices.zip":"c169036dccbdc40cd36597ee7696bb4beb813ddd51fa66b7f96634a8d40e88ab"}
+          def api(path, *args):
+              return subprocess.check_output(["gh", "api", "repos/" + repo + "/" + path, *args])
+
+          def check(ok, message):
+              if not ok:
+                  raise SystemExit(message)
+
+          for run_id in (50082488111, 50082488178):
+              job = json.loads(api(f"actions/runs/{run_id}"))
+              check(job["head_sha"] == rev and job["head_branch"] == "main" and job["event"] == "push"
+                    and job["conclusion"] == "success", "main verification incomplete")
+          check(json.loads(api("commits/main"))["sha"] == rev, "main moved")
+          def releases():
+              return [r for r in json.loads(api("releases?per_page=100")) if r["tag_name"] == tag]
+
+          check(not releases(), "release already exists")
+          check(not json.loads(api("git/matching-refs/tags/" + tag)), "tag already exists")
+          archive = api("actions/artifacts/17132131404/zip")
+          check(hashlib.sha256(archive).hexdigest() == "1ebe922b7a7997766b1bb3e29b536fee8b973ee57bccfa67ba0194b5a621acdf", "archive mismatch")
+          with zipfile.ZipFile(io.BytesIO(archive)) as z:
+              with zipfile.ZipFile(io.BytesIO(z.read("Third-Party-Notices.zip"))) as notices:
+                  check(sorted(z.namelist()) == sorted(list(expected) + ["notices/" + p for p in notices.namelist()]), "unexpected file list")
+                  check(all(z.read("notices/" + p) == notices.read(p) for p in notices.namelist()), "unpacked notices differ")
+              for name, wanted in expected.items():
+                  data = z.read(name)
+                  check(hashlib.sha256(data).hexdigest() == wanted, "file mismatch " + name)
+                  (folder / name).write_bytes(data)
+                  print("Verified", name, wanted)
+          manifest = json.loads((folder / "build-source.json").read_bytes())
+          check(manifest["source"] == rev and manifest["version"] == "0.4.2" and manifest["signed"] is False, "manifest mismatch")
+          notes = pathlib.Path("release.md")
+          notes.write_text("""**Windows 11 x64 · Unsigned pre-release · English / 日本語 / 简体中文**
+          
+          [**Download installer (.exe)**](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Setup-x64.exe) · [Portable ZIP](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Portable-x64.zip) · [SHA-256 checksums](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/SHA256SUMS.txt)
+          
+          When audio breaks up or a game stalls, record the time and open **Report history**. The shared timeline shows how your gateway, two public references and PC load behaved around that moment.
+          
+          ## New in Public Beta 2
+          
+          - Start continuous monitoring from the home screen. Review destinations, frequency, duration and the rolling hourly limit before authorizing traffic. A 60-second offline rehearsal stays on the PC.
+          - Open the entire retained session by default. Select a run of unanswered probes or a delay spike to zoom in across all three paths. Missing measurements and unanswered probes have separate indicators.
+          - Compare periods on the same network, including evening hours. Save a summary CSV, an HTML report with charts or up to one hour of retained raw samples.
+          - Start from a symptom in **Quick checks**. Find single-target tests, remote checks and troubleshooting under **Advanced tools**. The Windows title bar now uses native window controls.
+          
+          ## Installation and upgrades
+          
+          1. Check the file against the linked SHA-256 list. Both packages are unsigned. Keep Windows protections enabled. Stop if the checksum differs or Windows blocks the app. WebView2 Evergreen, Windows PowerShell and .NET Framework are required.
+          2. For a per-user installation or an upgrade from 0.3.6, export important monitoring sessions first. Back up one-time history, close the app and its readers, then run Setup in the existing installation folder. For portable use, extract the entire ZIP to a new folder and open `StatusMonitor.exe`.
+          3. Both editions share the signed-in user's data. The logical backup excludes monitoring sessions, credentials and grants. Keep exported files private. They can contain destinations and measurement times.
+          
+          ## Reading the evidence
+          
+          Coverage measures how many scheduled probes produced a usable outcome. Even with full coverage some probes may have timed out. A gateway can respond in every matching round and still miss a probe between rounds. A minute's highest delays may come from different rounds. ICMP alone cannot establish application packet loss, outage duration or provider responsibility.
+          
+          The multi-target timeline uses local rules. Optional model assistance remains available for eligible reports with a separate preview and approval. Monitoring stops on exit. Older history may have only minute summaries. Some Windows gateway timeouts returned earlier than expected and remain under investigation. Physical sleep, mixed-DPI displays and long-term operation need more field coverage.
+          
+          [Windows build and acceptance](https://github.com/KatheJin/StatusMonitor/actions/runs/50082488111) · [Regression checks](https://github.com/KatheJin/StatusMonitor/actions/runs/50082488178) · [Source revision](https://github.com/KatheJin/StatusMonitor/commit/14c75806aa06ecabff9d0190f496dee9cf04f5bb) · [Build manifest](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/build-source.json) · [Third-party notices](https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/Third-Party-Notices.zip)
+          
+          For feedback, include the app version, Windows version, language and steps to reproduce. Remove addresses, network names, account details and keys before posting.""", encoding="utf-8")
+          subprocess.run(["gh", "release", "create", tag, "--repo", repo, "--draft", "--prerelease",
+                          "--target", rev, "--title", title, "--notes-file", str(notes),
+                          *[str(folder / name) for name in expected]], check=True)
+          created = releases()
+          check(len(created) == 1, "draft not unique")
+          draft = created[0]
+          check(draft["draft"] and draft["prerelease"] and draft["target_commitish"] == rev and draft["name"] == title, "unexpected draft")
+          check(len(draft["assets"]) == 5 and all(a["state"] == "uploaded" for a in draft["assets"]), "upload incomplete")
+          check({a["name"]:a["digest"] for a in draft["assets"]} == {n:"sha256:"+d for n,d in expected.items()}, "uploaded digests differ")
+          published = json.loads(api("releases/" + str(draft["id"]), "-X", "PATCH", "-F", "draft=false",
+                                     "-F", "prerelease=true", "-f", "make_latest=false"))
+          check(published["prerelease"] and not published["draft"] and published["tag_name"] == tag, "publish status")
+          check(json.loads(api("commits/" + tag))["sha"] == rev, "unexpected tag target")
+          print(published["html_url"])
+          PY
