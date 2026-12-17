@@ -357,7 +357,7 @@ def run():
     record("User-selected new folder on a fixed drive outside the profile")
     child = subprocess.Popen([dest / "StatusMonitor.exe"])
     try:
-        ui(child, "wait", "Review targets")
+        ui(child, "wait", "Start continuous monitoring")
         ui(child, "frame", "")
         record("Single system caption, double-click, minimize, restore, menu and resize hit tests")
         ui(child, "capture", evidence / "desktop-installed.png")
@@ -365,10 +365,11 @@ def run():
         for control in ("Create backup","Restore backup","Open maintenance tool","Uninstall app"):
             ui(child, "wait", control)
         ui(child, "capture", evidence / "desktop-installed-settings.png")
+        ui(child, "invoke", "Advanced tools")
         ui(child, "invoke", "Remote tests")
         ui(child, "wait", "Manage nodes")
         ui(child, "capture", evidence / "desktop-installed-remote.png")
-        ui(child, "invoke", "Overview")
+        ui(child, "invoke", "Continuous monitoring")
         ui(child, "invoke", "Choose a test")
         ui(child, "invoke", "Start test")
         ui(child, "wait", "Review guidance")
@@ -393,16 +394,17 @@ def run():
         ui(child, "invoke", "Review guidance")
         ui(child, "wait", "Review local checks")
         ui(child, "capture", evidence / "desktop-installed-guidance.png")
-        for page, marker, name in (("History", "Browse the last 20 tests saved on this device.", "history"),
-                                   ("Overview", "One-time test history", "overview")):
+        for page, marker, name in (("Report history", "Saved reports", "history"),
+                                   ("Continuous monitoring", "One-time test history", "overview")):
             ui(child, "invoke", page)
             ui(child, "wait", marker)
             ui(child, "capture", evidence / ("desktop-installed-" + name + ".png"))
-        ui(child, "invoke", "Monitoring")
+        ui(child, "invoke", "Advanced tools")
+        ui(child, "invoke", "Single target and local checks")
         ui(child, "wait", "Monitoring off")
         series = desktop / "Monitoring/series.db"
         assert sql(series, "SELECT count(*) FROM sessions") == [(0,)]
-        ui(child, "invoke", "Other modes and local checks")
+        ui(child, "wait", "Other modes and local checks")
         ui(child, "invoke", "60-second checkup")
         ui(child, "wait", "Stop monitoring")
         ui(child, "wait", "Trends")
@@ -416,7 +418,7 @@ def run():
         assert sql(series, "SELECT scope,state FROM sessions") == [("loopback", "stopped")]
         assert sql(series, "SELECT count(*) FROM points WHERE json_extract(data,'$.network.status')=200")[0][0] >= 3
         record("Installed manual monitoring, actual loopback samples, live timeline and stop")
-        ui(child, "invoke", "Overview")
+        ui(child, "invoke", "Continuous monitoring")
         ui(child, "narrow", "")
         ui(child, "capture", evidence / "desktop-installed-compact.png")
         subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-File", "desktop/hosted-display.ps1",

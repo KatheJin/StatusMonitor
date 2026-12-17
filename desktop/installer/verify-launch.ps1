@@ -16,9 +16,9 @@ do {
 } while ([datetime]::UtcNow -lt $limit)
 if ($found.Count -ne 1) { throw 'Expected one app launched from the new installation' }
 $app = $found[0]
-# The one-time readings are collapsed on Overview. Check the visible idle
+# The one-time readings are collapsed on the monitoring home page. Check the visible idle
 # controls here and independently require both databases to be empty in acceptance.py.
-foreach ($marker in @('Review targets','Run offline rehearsal','One-time test history')) {
+foreach ($marker in @('Start continuous monitoring','Run offline rehearsal','One-time test history')) {
     & powershell.exe -NoProfile -STA -File "$PSScriptRoot\..\acceptance-window.ps1" $app.Id wait $marker
     if ($LASTEXITCODE) { throw "Launched desktop did not reach its overview ($marker)" }
 }

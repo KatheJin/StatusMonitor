@@ -75,9 +75,10 @@ async function compare(build,exe){
     ui("wait","Run offline rehearsal");
     await phase("idle");
     ui("capture",path.join(evidence,build+"-home.png"));
-    await phase("display",()=>{ui("invoke","Review targets");ui("wait","Advanced settings");});
+    await phase("display",()=>{ui("invoke",build==="before"?"Review targets":"Start continuous monitoring");ui("wait","Advanced settings");});
     // Do not opt in. Navigate away to discard the unsent form.
-    ui("invoke","Monitoring");ui("wait","Monitoring off");ui("invoke","Overview");
+    if(build==="before"){ui("invoke","Monitoring");ui("wait","Monitoring off");ui("invoke","Overview");}
+    else {ui("invoke","Quick checks");ui("wait","Choppy meeting audio");ui("invoke","Continuous monitoring");}
     ui("wait","Run offline rehearsal");ui("invoke","Run offline rehearsal");ui("wait","Stop monitoring");
     await phase("sampling");
     ui("park");
@@ -90,7 +91,7 @@ async function compare(build,exe){
     ui("wait","Stop monitoring");
     ui("invoke","Stop monitoring");ui("wait","Run offline rehearsal");
     await phase("history",()=>{
-      ui("invoke",build==="before"?"History and evidence":"Full report and history");
+      ui("invoke","Full report and history");
       ui("wait","Report with charts");
     });
     ui("capture",path.join(evidence,build+"-report.png"));
@@ -136,6 +137,6 @@ async function compare(build,exe){
 }
 await compare("before",before);
 // Only the profile created above can exist on this fresh job. Keep both until runner disposal.
-await fs.rename(profile,profile+" 024 fixture");
+await fs.rename(profile,profile+" 025 fixture");
 await compare("after",after);
 await fs.writeFile(path.join(evidence,"paired.json"),JSON.stringify(report));

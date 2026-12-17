@@ -97,7 +97,7 @@ async function openBrowserReport() {
   });
   page=await context.newPage();
   await page.goto(origin);
-  await expect(page.getByRole("heading",{name:"Overview",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Continuous monitoring",exact:true})).toBeVisible();
   return origin;
 }
 async function diskBytes(dir) {
@@ -230,7 +230,7 @@ try {
   assert.deepEqual(before8770.items,[]);
   const start=clock();
   launch();
-  nativeAction("wait","Review targets");
+  nativeAction("wait","Start continuous monitoring");
   nativeAction("wait","Run offline rehearsal");
   nativeAction("wait","Choose a test");
   measures.ready_ms=Math.round(clock()-start);
@@ -256,8 +256,9 @@ try {
   nativeAction("focus","Test result");
   nativeAction("capture",path.join(evidence,"desktop-assessment.png"));
   for(const [name,file,content] of [
-    ["History","history","Browse the last 20 tests saved on this device."],
-    ["Overview","overview","One-time test history"],
+    ["Report history","history","Saved reports"],
+    ["Continuous monitoring","overview","One-time test history"],
+    ["Advanced tools","tools","Remote tests"],
     ["Remote tests","reference","Manage nodes"],
     ["Settings","settings","Configure key"],
   ]) {
@@ -265,7 +266,7 @@ try {
     nativeAction("wait",content);
     nativeAction("capture",path.join(evidence,"desktop-"+file+".png"));
   }
-  nativeAction("invoke","Overview");
+  nativeAction("invoke","Continuous monitoring");
   const originalBounds = nativeAction("size","");
   assert.match(originalBounds,/^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$/);
   nativeAction("narrow","");
@@ -302,9 +303,10 @@ try {
   launch();
   nativeAction("wait","One-time test history");
   measures.reopen_ms=Math.round(clock()-reopen);
-  nativeAction("invoke","Monitoring");
+  nativeAction("invoke","Advanced tools");
+  nativeAction("invoke","Single target and local checks");
   nativeAction("wait","Monitoring off");
-  nativeAction("invoke","Other modes and local checks");
+  nativeAction("wait","Other modes and local checks");
   nativeAction("invoke","60-second checkup");
   nativeAction("wait","Stop monitoring");
   nativeAction("wait","Trends");
@@ -348,7 +350,7 @@ try {
   await expect(page.locator(".status-line")).toBeVisible();
   const requests=[];
   page.on("request",r=>requests.push([r.method(),new URL(r.url()).hostname,new URL(r.url()).pathname]));
-  await page.getByRole("button",{name:"Diagnostics",exact:true}).click();
+  await page.getByRole("button",{name:"Choose a test",exact:true}).click();
   const select=page.getByLabel("Test mode");
   for (const mode of ["gateway","internet-once"]) {
     await select.selectOption(mode);
@@ -370,7 +372,7 @@ try {
   await select.selectOption("lab");
   const forbidden=await fetch(new URL("/api/dashboard/v1/network-history",origin));
   assert.equal(forbidden.status,403);
-  await page.getByRole("button",{name:"History",exact:true}).click();
+  await page.getByRole("button",{name:"Report history",exact:true}).click();
   await expect(page.locator("button.record")).toHaveCount(2);
   await page.locator("button.record").last().click();
   await expect(page.locator(".result")).toBeVisible();
@@ -387,11 +389,12 @@ try {
       assert.ok(await page.evaluate(()=>document.querySelector("main").scrollWidth <= document.querySelector("main").clientWidth+1));
     }
   }
-  await page.getByRole("button",{name:"History",exact:true}).focus();
+  await page.getByRole("button",{name:"Report history",exact:true}).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading",{name:"History",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Report history",exact:true})).toBeVisible();
   await page.keyboard.press("Tab");
   assert.ok(await page.evaluate(()=>document.activeElement!==document.body));
+  await page.getByRole("button",{name:"Advanced tools",exact:true}).click();
   await page.getByRole("button",{name:"Troubleshooting",exact:true}).click();
   await page.getByLabel("Selected report").selectOption(fixtureId);
   await expect(page.getByLabel("Selected report")).toHaveValue(fixtureId);
@@ -423,6 +426,7 @@ try {
   assert.equal((await ended)[0],0); testEngine=undefined;
   launch(true);
   nativeAction("wait","One-time test history");
+  nativeAction("invoke","Advanced tools");
   nativeAction("invoke","Troubleshooting");
   nativeAction("invoke","Preview one request");
   nativeAction("wait","Usage below comes from a test receipt. External requests and actual charges are zero.");
@@ -466,7 +470,7 @@ try {
   assert.equal(off.status,2);
   assert.equal(off.stdout.length,0);
   assert.equal(off.stderr.toString().trim(),"status-monitor-mcp sharing_disabled");
-  nativeAction("invoke","Overview");
+  nativeAction("invoke","Continuous monitoring");
   nativeAction("wait","One-time test history");
   await close();
   const liveLedger = new DatabaseSync(path.join(base,"AI","runs.db"),{readOnly:true});
