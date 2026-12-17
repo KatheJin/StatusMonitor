@@ -69,10 +69,17 @@ test("range, event evidence, multilingual local RAG and downloads", async ({
 }) => {
   await english(page);
   await page.getByRole("link", { name: "Anomalies & incidents" }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).first().click();
-  await expect(
-    page.getByRole("button", { name: "Previous", exact: true }).first(),
-  ).toBeEnabled();
+  // The score history has its own pager and can render before the timeline.
+  const timeline = page.locator("section.panel").filter({
+    has: page.getByRole("heading", { name: "Anomaly timeline", exact: true }),
+  });
+  const previous = timeline.getByRole("button", { name: "Previous", exact: true });
+  await expect(previous).toBeDisabled();
+  const anchor = timeline.locator(".event-toggle code").first();
+  const initial = await anchor.innerText();
+  await timeline.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(previous).toBeEnabled();
+  await expect(anchor).not.toHaveText(initial);
   await page.getByLabel("Time range").selectOption("custom");
   await page.getByLabel("Start UTC").fill("2026-12-04T11:47");
   await page.getByLabel("End UTC").fill("2026-12-04T11:48");
