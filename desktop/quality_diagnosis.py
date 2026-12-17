@@ -191,7 +191,7 @@ def narrative(view,lang, *, utc=False):
     loss = info["loss"]
     paired = loss["groups"].get("both", 0)
     if paired:
-        title = t(f"Both references missed consecutive replies in {paired} intervals.",
+        title = t(f"Both references missed consecutive replies in {paired} interval{'s' if paired != 1 else ''}.",
                   f"两个公网参考目标有 {paired} 段同轮连续未应答。",
                   f"両参照先が同じ回に連続して無応答となった区間が {paired} 件あります。")
     elif streak >= 2:
@@ -211,6 +211,9 @@ def narrative(view,lang, *, utc=False):
     lines = [title+t(f" Replies {replied}/{valid}. Longest unanswered run {streak}.",
                      f" 共应答 {replied}/{valid} 次，最长连续未应答 {streak} 次。",
                      f" 応答 {replied}/{valid} 回、最大連続無応答 {streak} 回。")]
+    if not valid:
+        lines = [title+t(" No valid echo attempts in this window.",
+                         " 该时段没有有效回显探测。"," この期間の有効な測定はありません。")]
     candidates = loss["longest"]
     if candidates:
         k = "both" if paired else max(candidates, key=lambda p: candidates[p]["count"])
@@ -218,7 +221,7 @@ def narrative(view,lang, *, utc=False):
         n, span, cover = run["count"], run["span"], run["coverage"]
         when = stamp(run["first"])+" – "+stamp(run["last"])
         subject = t("Both references","两个公网参考目标","両参照先") if k=="both" else name(k)
-        lines.append(t(f"{subject} · {when} · {n} missed rounds. Scheduled span {span} s, nominal sampling coverage {cover} s. Outage duration unknown.",
+        lines.append(t(f"{subject} · {when} · {n} missed round{'s' if n != 1 else ''}. Scheduled span {span} s, nominal sampling coverage {cover} s. Outage duration unknown.",
                        f"{subject} · {when} · 未应答 {n} 轮。计划首尾跨度 {span} 秒，估算采样覆盖 {cover} 秒，故障时长未知。",
                        f"{subject} · {when} · 無応答 {n} 回。予定間隔の合計 {span} 秒、推定観測範囲 {cover} 秒。障害時間は不明です。"))
         if k != "gateway":

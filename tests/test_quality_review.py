@@ -83,6 +83,7 @@ def test_legacy_replay_and_partial_minute(archive):
     with db:
         db.execute("DELETE FROM q_raw")
     old=store.history(mon,key)
+    assert "不同轮次" in export.render(old,"zh-CN",False).decode()
     assert old["step"]==60 and len(old["series"])==1
     assert old["roles"]["ref1"]["streak"]==10
     assert not old["findings"]["loss"]["runs"]
@@ -91,6 +92,7 @@ def test_legacy_replay_and_partial_minute(archive):
     part=store.history(mon,key,ORIGIN+5,ORIGIN+28)
     assert part["excluded"]==1 and part["series"][0]["source"]=="excluded"
     assert not part["series"][0]["peak"]
+    assert "0/0" not in part["diagnosis"]["zh-CN"][0]
 
 
 def test_all_missed_two_sessions_and_outside(archive):

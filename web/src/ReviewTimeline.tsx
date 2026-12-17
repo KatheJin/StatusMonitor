@@ -61,6 +61,11 @@ const copy: Record<string, string[]> = {
   skip: ["筛选范围外", "対象期間外", "Filtered out"],
   raw: ["逐秒", "秒単位", "By second"],
   minute: ["分钟汇总", "分単位の集計", "Minute summary"],
+  bucketNote: [
+    "每格显示各目标的最高应答 RTT。峰值可能发生在不同轮次，色块宽度不代表异常时长。",
+    "区間ごとの最大応答 RTT です。ピークは別の回でも生じます。色の幅は異常の長さを示しません。",
+    "Each bin shows peak reply RTT per target. Peaks may come from different rounds. Bar width does not measure incident duration.",
+  ],
   mixed: ["逐秒和分钟汇总", "秒・分単位の混在", "Seconds and minutes"],
   inspect: [
     "悬停查看，拖选或用 Shift + 方向键选择范围",
@@ -81,6 +86,7 @@ const copy: Record<string, string[]> = {
   sync: ["三路同步升高", "3 経路同時上昇", "Three paths rose together"],
   continuous: ["连续未应答", "連続無応答", "Consecutive misses"],
   single: ["单次未应答", "単発の無応答", "Single miss"],
+  round: ["轮", "回", "round"],
   rounds: ["轮", "回", "rounds"],
   responses: [
     "网关同轮应答",
@@ -229,6 +235,22 @@ export function ReviewTimeline({
       final = all.findIndex((p) => p.until > to);
     set([first < 0 ? last : first, final < 0 ? last : final]);
     if (zoom && size > 60) {
+      // A centred window can cut both boundary minutes in half. Once
+      // raw rows expire, neither half is recoverable. Keep whole rollups.
+      const loPoint = all[first < 0 ? last : first];
+      const hiPoint = all[final < 0 ? last : final];
+      if (loPoint.source === "minute" || hiPoint.source === "minute") {
+        const lo = Math.max(
+          loPoint.at,
+          loPoint.at + 60 * Math.floor((from - loPoint.at) / 60),
+        );
+        const hi = Math.min(
+          hiPoint.until,
+          hiPoint.at + 60 * (Math.floor((to - hiPoint.at) / 60) + 1),
+        );
+        if (lo < hi && hi - lo < size) zoom(lo, hi);
+        return;
+      }
       const width = Math.max(60, to - from + 20);
       const lo = Math.max(
         start,
@@ -292,8 +314,8 @@ export function ReviewTimeline({
               aria-valuetext={
                 duration +
                 " · " +
-                (r.peak ?? "—") +
-                " ms · " +
+                (r.peak === null ? "—" : r.peak + " ms") +
+                " · " +
                 t("reads") +
                 " " +
                 readings(r)
@@ -413,6 +435,7 @@ export function ReviewTimeline({
           <span>{time(end)}</span>
         </div>
       </div>
+      {hasMinutes && <small>{t("bucketNote")}</small>}
       <div className="review-foot">
         <output>
           {active ? duration : t("all")}{" "}
@@ -472,7 +495,8 @@ export function ReviewTimeline({
               <span className="signal loss" />
               {t(featured.count > 1 ? "continuous" : "single")} ·{" "}
               {t(featured.role)} · {time(featured.first)} · {featured.count}{" "}
-              {t("rounds")} <ArrowRight size={14} />
+              {t(featured.count === 1 ? "round" : "rounds")}{" "}
+              <ArrowRight size={14} />
             </button>
           )}
           {peak && (
@@ -501,7 +525,7 @@ export function ReviewTimeline({
                 <div>
                   <strong>
                     {t(e.role)} · {t(e.count > 1 ? "continuous" : "single")} ·{" "}
-                    {e.count} {t("rounds")}
+                    {e.count} {t(e.count === 1 ? "round" : "rounds")}
                   </strong>
                   <div>
                     {time(e.first)} – {time(e.last)} · {t("nominal")} {e.span} /{" "}

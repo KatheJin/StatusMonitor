@@ -57,6 +57,11 @@ def main():
         path = Path(directory)/"series.db"
         monitor.setup(path)
         with closing(monitor.connect(path)) as db:
+            # Simulate expired samples in one synthetic archive. Preserve only
+            # the minute summaries, including one non-centred delay spike.
+            old = seed(db,path,ORIGIN-1800,900,lambda role,i: delayed(role,i-180),5)
+            with db:
+                db.execute("DELETE FROM q_raw WHERE id=?", (old,))
             seed(db,path,ORIGIN,4320,lambda role,i: delayed(role,i%780),1)
             seed(db,path,ORIGIN+5100,1200,lambda role,i: quiet(role,i%420),2)
             seed(db,path,ORIGIN+7200,60,delayed,3)

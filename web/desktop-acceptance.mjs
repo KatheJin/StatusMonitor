@@ -351,6 +351,7 @@ try {
   const requests=[];
   page.on("request",r=>requests.push([r.method(),new URL(r.url()).hostname,new URL(r.url()).pathname]));
   await page.getByRole("button",{name:"Choose a test",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Previous test result",exact:true})).toBeVisible();
   const select=page.getByLabel("Test mode");
   for (const mode of ["gateway","internet-once"]) {
     await select.selectOption(mode);

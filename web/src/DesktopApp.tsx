@@ -9,7 +9,6 @@ import {
   History as HistoryIcon,
   KeyRound,
   Radio, SlidersHorizontal,
-  ListChecks,
   Monitor,
   ScanLine,
   Settings2,

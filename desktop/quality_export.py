@@ -93,6 +93,10 @@ def render(view, language, csv_only):
     html.append("<p>"+t("Teal shows replies, amber shows spikes, red ticks show unanswered echoes. Gray marks gaps.",
         "青色为应答，橙色为尖峰，红色刻度为未应答，灰色为缺测。",
         "青緑は応答、橙は急上昇、赤い目盛は無応答、灰色は欠測です。")+"</p>")
+    if any(p["source"] == "minute" for p in view["series"]):
+        html.append("<p>"+t("Peak RTTs in a bin can occur in different rounds. Bar width does not measure incident duration.",
+                            "汇总格内的最高应答延迟可能来自不同轮次，色块宽度不代表异常时长。",
+                            "区間内の最大応答遅延は別の回でも生じます。色の幅は異常の長さを示しません。")+"</p>")
     width = 790/(view["end"]-view["start"])
     for role in ECHOES:
         if role not in view["roles"]:

@@ -14,7 +14,6 @@ const words: Record<string, string[]> = {
   now:["本次监测 · 最近 5 分钟","今回の監視・直近5分間","Current session · last 5 min"],
   stopped:["已停止","停止済み","Stopped"],
   pending:["筛选条件尚未生效。请先点击「分析」，再导出。","条件は未適用です。分析してから出力してください。","Filters have changed. Apply them before exporting."],
-  back:["返回完整会话","セッション全体に戻る","Back to full session"],
   previous:["上次监测","前回の監視","Last session"],
   firstStep:["本地网关","ゲートウェイ","Gateway"],
   secondStep:["两个公网目标","2つの公開宛先","Two references"],
@@ -25,11 +24,8 @@ const words: Record<string, string[]> = {
   dayNow: ["今天", "今日", "Today"],
   week: ["最近 7 天", "過去7日間", "Last 7 days"],
   filters: ["自选时间、网络和高峰时段", "期間・回線・混雑時間を指定", "Custom dates, network and peak hours"],
-  recentResult: ["最近一次监测结果","直近の監視結果","Latest monitoring result"],
   tech: ["技术详情和异常区间", "技術情報と変動区間", "Technical details and intervals"],
-  trend: ["每个时间段的最高往返延迟，单位为毫秒。移动指针或用方向键查看时间和数值。","区間ごとの最大往復時間（ミリ秒）。ポインターまたは矢印キーで確認できます。","Maximum round-trip time per interval in milliseconds. Hover or use arrow keys to inspect a time."],
   rangeLimit: ["完整会话仅包含仍保留的最近 30 天。","保存されている直近30日分が対象です。","Full session shows up to 30 retained days."],
-  noMeasure: ["此间隔缺少读数","測定値なし","No reading in this interval"],
   overviewHelp: ["先确认目标与时长。最小化可继续监测，关闭程序将停止。","宛先と期間を確認します。最小化しても監視は続き、終了すると停止します。","Review targets and duration. Minimize to keep monitoring. Closing stops monitoring."],
   recentRate: ["近期回显覆盖率","直近の測定率","Recent echo coverage"],
   earlier: ["上次会话已中断，仅显示已保存数据。","前回は中断されました。保存済みの測定のみ表示します。","Interrupted session. Only saved observations are available."],
@@ -695,9 +691,7 @@ function Diagnosis({view,lang,brief=false}:{view:Report;lang:Lang;brief?:boolean
   const l=translator(lang);
   const lines=view.diagnosis?.[lang]??[];
   if(!lines.length) return null;
-  const first = view.findings.loss.longest;
-  const paired = first?.both;
-  const end = paired ? 3 : 2;
+  const end = Object.keys(view.findings.loss.longest).length ? 3 : 2;
   return <div className="q-diagnosis"><strong>{lines[0]}</strong>
     {lines.slice(1,end).map((line,i)=><p key={i}>{line}</p>)}
     {!brief&&lines.length>end&&<details><summary>{l("evidence")}</summary>
@@ -930,7 +924,7 @@ function Period({
           <button disabled={status==="loading"} key={k} onClick={()=>choose(qualityPeriod(source,i))}>{l(k)}</button>)}
       </div>
       {(source.end??Date.now()/1000)-source.start>30*86400&&<p>{l("rangeLimit")}</p>}
-      {!query.single && <p><b>{query.begin===19 && query.finish===20?l("peak"):query.begin===20 && query.finish===19?l("other"):l("hours")+" "+query.begin+"–"+query.finish}</b> · {l("same")}</p>}
+      {!query.single && <p><b>{l(query.day)} · {l("hours")} {query.begin}–{query.finish}</b> · {l("same")}</p>}
       <details open={findTime}><summary>{l("filters")}</summary>
       <div className="q-row">
         {["peak","other","weekend11"].map((k,i) =>
