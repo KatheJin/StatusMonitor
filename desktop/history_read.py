@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -93,6 +94,9 @@ def errors():
 
 def local_file(path):
     require(path.is_absolute() and not str(path).startswith(("\\\\", "//")))
+    if os.name == "nt":
+        import ctypes
+        require(ctypes.windll.kernel32.GetDriveTypeW(str(path.anchor)) in (2, 3, 6))
     for part in (*reversed(path.parents), path):
         info = part.lstat()
         require(not stat.S_ISLNK(info.st_mode) and not
@@ -140,7 +144,7 @@ class Archive:
         require(local_file(self.path) == token)
 
     def select(self, key, *, start=0, end=None, roles=ROLES, finest=1, fields=FIELDS,
-               generation=1, alias="s1", expires=None, current=lambda: True, budget=None):
+               generation=1, alias="s1", expires=None, current=lambda: True, budget=None, utc=None):
         """Trusted host only. Bounds are integral slots relative to this session."""
         require(type(key) is str and re.fullmatch("[0-9a-f]{32}", key))
         with errors(), self.connect(budget or Budget()) as (db, token):
@@ -155,6 +159,9 @@ class Archive:
             cadence = cfg["cadence"]
             require(type(cadence) is int and 1 <= cadence <= 5)
             cutoff = math.ceil(stop-origin)
+            if utc is not None:
+                require(start == 0 and end is None)
+                start, end = clip(utc, origin, stop)
             end = cutoff if end is None else end
             require(all(type(n) is int for n in (start, end, finest, generation)))
             require(0 <= start < end <= cutoff and generation > 0)
@@ -166,10 +173,8 @@ class Archive:
 
     def window(self, selected, start, end, **options):
         """Resolve absolute Unix bounds to scheduled slots without rounding outwards."""
-        require(all(type(v) in (int, float) and math.isfinite(v) for v in (start, end)), "invalid")
-        require(selected.start <= start < end <= selected.end)
-        return self.read(selected, start=math.ceil(start-selected.start),
-                         end=math.ceil(end-selected.start), **options)
+        lo, hi = clip((start, end), selected.start, selected.end)
+        return self.read(selected, start=lo, end=hi, **options)
 
     def check(self, selected):
         with errors():
@@ -215,8 +220,8 @@ def chunks(db, selected, w, budget):
         end = min(w.end, pos+8*60)
         rows = db.execute(
             "SELECT m.slot,m.at,m.data,r.data FROM q_minute m LEFT JOIN q_raw r "
-            "ON m.id=r.id AND m.slot=r.slot WHERE m.id=? AND m.slot>=? AND m.slot<? "
-            "ORDER BY m.slot LIMIT 9", (key, pos, end)).fetchall()
+            "ON m.id=r.id AND m.slot=r.slot AND ? WHERE m.id=? AND m.slot>=? AND m.slot<? "
+            "ORDER BY m.slot LIMIT 9", (w.grain == 1, key, pos, end)).fetchall()
         require(len(rows) <= 8 and all(type(t) is int and t%60 == 0 and
                 at == selected.origin+t for t, at, _, _ in rows), "archive_unavailable")
         blocks = {slot: (data, raw) for slot, _, data, raw in rows}
@@ -326,7 +331,9 @@ def collect(db, s, w, kind, limit, budget, sample_detail):
         pair = dict(rounds=run["count"], gatewayReplies=run["gateway"].get("reply", 0),
                     unknown=run["count"]-sum(run["gateway"].get(k, 0) for k in VALID),
                     span_s=run["span"], nominal_s=run["coverage"], outage_s=None)
-    return dict(version="quality-window/2", source="saved-icmp", alias=g.alias,
+    resolution = ("mixed" if sources["raw"] and sources["minute"] else "raw" if sources["raw"]
+                  else "minute" if sources["minute"] else "none")
+    return dict(version="quality-window/2", resolution=resolution, source="saved-icmp", alias=g.alias,
                 start=start, end=end, zone="UTC", grain_s=w.grain, cadence_s=s.cadence,
                 observer="local", clock_uncertainty_ms=None, units="ms", rehearsal=s.rehearsal,
                 active_s=end-start, sources=sources, roles=roles, pair=pair,
@@ -334,17 +341,19 @@ def collect(db, s, w, kind, limit, budget, sample_detail):
                 detail=detail, truncated=clipped, limits=["icmp_only", "cause_unknown"]), histograms
 
 
-def selected_slots(archive, key, start, end, **options):
-    """The desktop passes Unix times. Never include a partial leading slot."""
-    whole = archive.select(key, **options)
-    require(all(type(v) in (int, float) and math.isfinite(v) for v in (start, end)), "invalid")
-    require(whole.start <= start < end <= whole.end)
-    lo = math.ceil(start-whole.origin)
-    hi = math.ceil(end-whole.origin) if end == whole.stop else math.floor(end-whole.origin)
+def clip(utc, origin, stop):
+    start, end = utc
+    require(all(type(v) in (int, float) and math.isfinite(v) for v in utc), "invalid")
+    require(origin <= start < end <= stop)
+    lo = math.ceil(start-origin)
+    hi = math.ceil(stop-origin) if end == stop else math.floor(end-origin)
     require(lo < hi, "missing_granularity")
-    selected = archive.select(key, start=lo, end=hi, **options)
-    require(whole.snapshot == selected.snapshot)
-    return selected
+    return lo, hi
+
+
+def selected_slots(archive, key, start, end, **options):
+    """Resolve UTC bounds in the same statement that checks session identity."""
+    return archive.select(key, utc=(start, end), **options)
 
 
 def review(path, key, start, end):

@@ -1,6 +1,7 @@
 """Opt-in history grants in private desktop preferences. No sampling or report authority."""
 from contextlib import closing
 import json
+import re
 import secrets
 import sqlite3
 from collections import deque
@@ -29,6 +30,14 @@ def load(db):
         return []
     items = json.loads(value[0])
     require(type(items) is list and len(items) <= MAX_WINDOWS)
+    for item in items:
+        require(type(item) is dict and set(item) == {"key", "snapshot", "start", "end", "fields",
+                "roles", "grain", "generation", "alias", "expires", "compare"})
+        require(type(item["compare"]) is bool and type(item["expires"]) is int
+                and re.fullmatch("s[0-9]{8}", item["alias"])
+                and re.fullmatch("[0-9a-f]{64}", item["snapshot"]))
+        require(type(item["fields"]) is list and type(item["roles"]) is list
+                and type(item["generation"]) is int and item["generation"] > 0)
     require(len({item["alias"] for item in items}) == len(items))
     return items
 
@@ -138,7 +147,9 @@ class Store:
                 db.execute("PRAGMA trusted_schema=OFF")
                 data = load(db)
             require(stamp == local_file(self.file))
-            return [item for item in data if item["expires"] > self.archive.now()]
+            now = self.archive.now()
+            require(all(item["expires"] <= now+3600 for item in data))
+            return [item for item in data if item["expires"] > now]
 
     def list(self, budget=None):
         budget = budget or Budget()

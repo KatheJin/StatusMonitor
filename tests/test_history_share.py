@@ -105,7 +105,8 @@ class Sharing(unittest.TestCase):
         self.store_time = 2**34
         with self.assertRaises(Unavailable):
             self.store.read("get_session_summary", args)
-        self.store_time = EPOCH+3000
+        from time import time
+        self.store_time = time()
         original = self.store.archive.read
 
         def revoke(*args, **kwargs):
@@ -157,6 +158,24 @@ class Sharing(unittest.TestCase):
         for client in (self.store, other):
             with self.assertRaises(Unavailable):
                 client.read("get_session_summary",args)
+
+    def test_bad_preference_and_single_use_ticket(self):
+        opts = dict(key=key(1), start=EPOCH, end=EPOCH+1200, grain=60,
+                    latency=False, roles=["gateway"], minutes=5, compare=False)
+        ticket = manage(self.owner, "historyPreview", opts)
+        self.assertEqual(self.store.list(), [])
+        grant = {"ticket":ticket["ticket"]}
+        manage(self.owner, "historyEnable", grant)
+        with self.assertRaises(Unavailable):
+            manage(self.owner, "historyEnable", grant)
+        with self.owner.db() as db:
+            items = json.loads(db.execute("SELECT value FROM desktop_preferences").fetchone()[0])
+            items[0]["compare"] = "private-marker"
+            db.execute("UPDATE desktop_preferences SET value=?", (json.dumps(items),))
+        with self.assertRaises(Unavailable):
+            self.store.read("list_sessions", {})
+        manage(self.owner, "historyRevoke", {})
+        self.assertFalse(self.store.list())
 
     def test_rate(self):
         for _ in range(60):

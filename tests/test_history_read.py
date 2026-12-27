@@ -144,6 +144,38 @@ class History(unittest.TestCase):
         with self.assertRaisesRegex(Unavailable, "busy"):
             self.db.summary(access)
 
+    def test_committed_change_between_chunks_discards_everything(self):
+        sid = self.seed(duration=1200)
+        checks = []
+
+        def current():
+            checks.append(True)
+            if len(checks) == 4:
+                with closing(sqlite3.connect(self.path, timeout=.1)) as db, db:
+                    db.execute("UPDATE q_profile SET latest=latest+1")
+            return True
+
+        access = self.db.select(sid, current=current)
+        with self.assertRaisesRegex(Unavailable,"authorization"):
+            self.db.summary(access)
+        self.assertGreaterEqual(len(checks),4)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT latest FROM q_profile").fetchone()[0], EPOCH+1201)
+
+    def test_no_fractional_edge_disclosure(self):
+        chosen = self.db.select(self.seed())
+        view = self.db.window(chosen, EPOCH+59.8, EPOCH+62.4, kind="events")
+        self.assertEqual((view["start"],view["end"]),(EPOCH+60,EPOCH+62))
+        self.assertEqual(len(view["detail"]),2)
+
+    def test_minute_grant_ignores_raw(self):
+        sid = self.seed(legacy=True)
+        chosen = self.db.select(sid, finest=60, fields=("counts",))
+        output = self.db.summary(chosen)
+        self.assertEqual(output["resolution"], "minute")
+        self.assertFalse(output["pairing"])
+        self.assertNotIn("maximum", output["roles"]["gateway"])
+
     def test_closed_only(self):
         with self.assertRaises(Unavailable):
             self.db.select(self.seed(closed=False))
