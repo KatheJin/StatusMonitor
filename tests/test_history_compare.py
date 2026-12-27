@@ -62,3 +62,51 @@ class Comparisons(unittest.TestCase):
         for grant in (dict(fields=("counts",)), dict(roles=("ref2",)), dict(current=lambda:False)):
             with self.subTest(grant=grant), self.assertRaises(Unavailable):
                 daily(self.archive, focus, [self.archive.select(key(1), **grant)])
+
+    def test_month(self):
+        focus, refs = self.generate((2, 12, 22), (4, 9), n=30)
+        result = daily(self.archive, focus, refs, days=30)
+        self.assertEqual((len(result["rows"]), result["validDays"], result["higher"]), (30, 28, 3))
+        self.assertEqual((result["referenceDays"], result["samples"]), (30, 900))
+        self.assertEqual(result["medianDelta"], 0)
+        self.assertEqual(result["rows"][2][1]["sources"], ["s3"])
+
+    def test_weighted_distribution(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            add(db, 1, EPOCH+19*3600, 120, lambda *_:10, raw=False)
+            add(db, 2, EPOCH+19*3600+180, 60, lambda *_:200, raw=False)
+            add(db, 3, EPOCH+DAY, 60)
+        refs = [self.archive.select(key(i),alias=f"s{i}") for i in (1,2)]
+        focus = self.archive.select(key(3),alias="s3")
+        row = daily(self.archive, focus, refs)["rows"][-1][1]
+        self.assertEqual((row["median"], row["p95"], row["active"]), (10,200,180))
+        self.assertEqual(row["jitter"], 0)
+        with self.assertRaisesRegex(Unavailable, "overlapping"):
+            daily(self.archive, focus, [refs[0],self.archive.select(key(1),alias="s9")])
+
+    def test_contrast_and_descriptive_only(self):
+        from desktop.history_compare import contrast
+        focus, refs = self.generate(changed=(5,))
+        self.assertEqual(contrast(self.archive, focus, refs[0])["medianDelta"],90)
+        for a,b in ((refs[0],focus),(focus,refs[5])):
+            with self.assertRaisesRegex(Unavailable,"incomparable"):
+                contrast(self.archive,a,b)
+            self.assertIsNone(contrast(self.archive,a,b,descriptive=True)["medianDelta"])
+
+    def test_event_context(self):
+        from desktop.history_compare import around
+        with closing(sqlite3.connect(self.path)) as db, db:
+            add(db, 1, duration=180, pattern=lambda _,s: 200 if s==62 else 10)
+            add(db, 2, duration=180, pattern=lambda r,s:
+                200 if s==dict(gateway=62,ref1=64,ref2=66)[r] else 10)
+            add(db, 3, duration=180, raw=False)
+        for i, expected in ((1,1),(2,0),(3,None)):
+            with self.subTest(i=i):
+                current = self.archive.select(key(i))
+                result = around(self.archive,current,60,120)
+                self.assertEqual(result["during"]["sameSlotHigh"],expected)
+                self.assertEqual(result["before"]["roles"]["ref1"]["valid"],30)
+                self.assertEqual(result["after"]["start"],EPOCH+120)
+        clipped = around(self.archive,self.archive.select(key(1)),0,30)
+        self.assertIsNone(clipped["before"])
+        self.assertTrue(clipped["clipped"][0])

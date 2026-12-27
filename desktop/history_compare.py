@@ -109,3 +109,51 @@ def finish(archive, selections, result, budget):
         archive.check(s)
     budget.check()
     return result
+
+def contrast(archive, focus, reference, *, role="ref1", descriptive=False, budget=None):
+    """Only a strictly prior, matched window supplies a delta."""
+    budget = budget or Budget()
+    require(type(descriptive) is bool and type(role) is str and role in ROLES, "invalid")
+    require(focus.grant.alias != reference.grant.alias)
+    matched = comparable(focus, reference)
+    prior = reference.end <= focus.start
+    require(descriptive or (matched and prior), "incomparable")
+    views = []
+    for s in (focus, reference):
+        require(role in s.grant.roles)
+        views.append(archive.summary(s, roles=(role,), budget=budget))
+    current, previous = [v["roles"][role] for v in views]
+    delta = None
+    if not descriptive and all(row.get("median") is not None for row in (current, previous)):
+        delta = round(current["median"]-previous["median"], 2)
+    return finish(archive, [focus, reference],
+                  dict(role=role, selected=views[0], referenceWindow=views[1], matched=matched,
+                       prior=prior, descriptive=descriptive, medianDelta=delta), budget)
+
+
+def around(archive, selection, start, end, margin=60, *, budget=None):
+    """Offsets inside the grant. Confirm only exact planned slots, never bucket maxima."""
+    budget = budget or Budget()
+    size = selection.grant.end-selection.grant.start
+    require(all(type(t) is int for t in (start, end, margin)) and
+            0 <= start < end <= size and 1 <= margin <= 300 and end-start <= 900, "invalid")
+    require("events" in selection.grant.fields and selection.grant.finest == 1)
+    sections = []
+    for a, b in ((max(0, start-margin), start), (start, end), (end, min(size, end+margin))):
+        if a == b:
+            sections.append(None)
+            continue
+        view = archive.read(selection, "events", start=a, end=b, limit=32, budget=budget)
+        # A detail cap or a summary-only interval cannot prove absence of shared peaks.
+        aligned = None
+        if (not view["truncated"] and view["pairing"] and "latency" in selection.grant.fields
+                and not view["sources"]["minute"]):
+            slots = [{event["slot"] for event in view["detail"]
+                      if event["role"] == role and event["status"] == "high_rtt"} for role in ROLES]
+            aligned = len(set.intersection(*slots))
+        view["sameSlotHigh"] = aligned
+        view["eventsShown"] = len(view.pop("detail"))
+        sections.append(view)
+    return finish(archive, [selection],
+                  dict(before=sections[0], during=sections[1], after=sections[2],
+                       clipped=[start < margin, end+margin > size], margin=margin), budget)
