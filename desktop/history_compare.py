@@ -56,13 +56,27 @@ def interval(archive, sessions, span, role, budget):
         return None
     replies = sum(hist.values())
     return dict(start=begin, active=round(active, 3), planned=planned, valid=valid,
+                validRatio=round(valid/planned, 4) if planned else None,
+                timeRatio=round(active/(end-begin), 4),
+                quality=quality(active, planned, valid, replies),
                 missing=missing, unavailable=unavailable, replies=replies,
                 median=quantile(hist, .5), p95=quantile(hist, .95), jitter=quantile(changes, .5),
                 sources=sources)
 
 
+def quality(active, planned, valid, replies):
+    """Classify the monitored portion before rounding any displayed ratios."""
+    if active < 1800:
+        return "short"
+    if not planned or valid * 5 < planned * 4:
+        return "sparse"
+    if replies < 3 or replies * 2 < valid:
+        return "few_replies"
+    return "ok"
+
+
 def sufficient(row):
-    return bool(row and row["replies"] >= 3 and row["valid"]*2 >= row["planned"])
+    return bool(row and row["quality"] == "ok")
 
 
 def daily(archive, focus, references, *, role="ref1", days=7, hour=19, control=18,
@@ -98,7 +112,7 @@ def daily(archive, focus, references, *, role="ref1", days=7, hour=19, control=1
                   selected=focus.start, typical=typical, referenceDays=len(prior),
                   samples=samples, validDays=len(deltas), higher=sum(d >= 20 for d in deltas),
                   medianDelta=median(deltas) if deltas else None, threshold_ms=20,
-                  method="equal-day-medians-v1", units="ms", cadence_s=focus.cadence)
+                  method="equal-day-medians-v2", units="ms", cadence_s=focus.cadence)
     return finish(archive, [focus, *sessions], result, budget)
 
 

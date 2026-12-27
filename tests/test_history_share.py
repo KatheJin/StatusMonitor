@@ -269,18 +269,18 @@ class Projection(unittest.TestCase):
         from desktop.history_share import bind
         with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
             for i in range(31):
-                add(db, i+3, EPOCH+i*DAY+19*3600-60, raw=False)
+                add(db, i+3, EPOCH+i*DAY+19*3600-1800, 3600, raw=False)
         aliases = []
         for i in range(31):
-            start = EPOCH+i*DAY+19*3600-60
-            aliases.append(self.owner.grant(key=key(i+3),start=start,end=start+120,compare=True))
+            start = EPOCH+i*DAY+19*3600-1800
+            aliases.append(self.owner.grant(key=key(i+3),start=start,end=start+3600,compare=True))
         windows = [bind(self.archive,i) for i in self.store.grants()]
         out = daily(self.archive,windows[-1],windows[:-1],days=30)
         args = dict(alias=aliases[-1],references=aliases[:-1],days=30)
         projected = self.store.read("get_baseline",args)
         self.assertEqual(out, projected)
         encoded = urlsafe_b64encode(b"".join(bytes.fromhex(key(i+3)) for i in range(30)))
-        shown = desktop_analysis(self.owner.monitor.path,key=key(33),start=start,end=start+120,
+        shown = desktop_analysis(self.owner.monitor.path,key=key(33),start=start,end=start+3600,
                                  mode="days",keys=encoded.decode(),days=30,zone="UTC")
         for k in ("validDays","higher","typical","samples","medianDelta","referenceDays"):
             self.assertEqual(shown[k],out[k])

@@ -23,8 +23,8 @@ class Comparisons(unittest.TestCase):
             for i in range(n+1):
                 start = EPOCH+i*DAY+19*3600
                 skip = i in missing
-                add(db, i+1, start if skip else start-60, 60 if skip else 120,
-                    lambda r, t: 100 if (i in raised and t>=60) or i==n else 10,
+                add(db, i+1, start if skip else start-1800, 1800 if skip else 3600,
+                    lambda r, t: 100 if (i in raised and t>=1800) or i==n else 10,
                     raw=False, path_group="changed" if i in changed else "a")
         windows = [self.archive.select(key(i+1), alias=f"s{i+1}") for i in range(n+1)]
         return windows[-1], windows[:-1]
@@ -40,8 +40,8 @@ class Comparisons(unittest.TestCase):
                 self.assertEqual(result["rows"][0][0], "2025-01-01")
                 self.assertIsNone(result["rows"][1][2])
                 self.assertIsNone(result["rows"][1][3])
-                self.assertEqual(result["rows"][0][1]["planned"], 30)
-                self.assertEqual(result["rows"][0][1]["valid"], 30)
+                self.assertEqual(result["rows"][0][1]["planned"], 900)
+                self.assertEqual(result["rows"][0][1]["valid"], 900)
                 with closing(sqlite3.connect(self.path)) as db, db:
                     for statement in ("DELETE FROM q_raw","DELETE FROM q_minute",
                                       "DELETE FROM q_profile","DELETE FROM sessions"):
@@ -50,7 +50,7 @@ class Comparisons(unittest.TestCase):
     def test_no_future_or_unselected_dates(self):
         focus, refs = self.generate()
         output = daily(self.archive, focus, [refs[0], refs[2], focus])
-        self.assertEqual(output["samples"], 60)
+        self.assertEqual(output["samples"], 1800)
         self.assertIsNone(output["typical"])
         self.assertEqual(output["validDays"], 2)
         self.assertIsNone(output["rows"][-1][1])
@@ -67,7 +67,7 @@ class Comparisons(unittest.TestCase):
         focus, refs = self.generate((2, 12, 22), (4, 9), n=30)
         result = daily(self.archive, focus, refs, days=30)
         self.assertEqual((len(result["rows"]), result["validDays"], result["higher"]), (30, 28, 3))
-        self.assertEqual((result["referenceDays"], result["samples"]), (30, 900))
+        self.assertEqual((result["referenceDays"], result["samples"]), (30, 27000))
         self.assertEqual(result["medianDelta"], 0)
         self.assertEqual(result["rows"][2][1]["sources"], ["s3"])
 
@@ -118,3 +118,33 @@ class Comparisons(unittest.TestCase):
         self.assertEqual(datetime.fromtimestamp(a), datetime(2025,1,1,23))
         self.assertEqual(datetime.fromtimestamp(b), datetime(2025,1,2,0))
         self.assertEqual(bounds(date(2025,1,1),0,"UTC"), (EPOCH,EPOCH+3600))
+
+    def test_short_is_reviewable_not_typical(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            for i in range(4):
+                add(db, i+1, EPOCH+i*DAY+19*3600-60, raw=False)
+        windows = [self.archive.select(key(i), alias=f"s{i}") for i in range(1,5)]
+        result = daily(self.archive, windows[-1], windows[:-1])
+        self.assertEqual(result["validDays"], 0)
+        self.assertIsNone(result["typical"])
+        row = result["rows"][-1][1]
+        self.assertEqual((row["active"], row["valid"], row["planned"]), (60, 30, 30))
+        self.assertEqual((row["validRatio"], row["timeRatio"], row["quality"]), (1, .0167, "short"))
+        self.assertIsNotNone(row["median"])
+        self.assertIsNone(result["rows"][0][1])
+
+    def test_sparse_misaligned_legacy_and_midnight(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            add(db, 1, EPOCH+23*3600+7, 3600, lambda r,t: 12 if t%10==0 else None, raw=False)
+            add(db, 2, EPOCH+DAY+23*3600, 7200, lambda r,t: 18, raw=False, legacy=True)
+            add(db, 3, EPOCH+3*DAY+23*3600, 3600, lambda r,t: "timeout" if t>30 else 9)
+            add(db, 4, EPOCH+5*DAY, 120)
+        refs = [self.archive.select(key(i),alias=f"s{i}") for i in range(1,5)]
+        result = daily(self.archive, refs[-1], refs[:-1], hour=23, control=0)
+        rows = result["rows"]
+        self.assertEqual(rows[-5][1]["quality"], "sparse")
+        self.assertGreater(rows[-5][1]["missing"], 0)
+        self.assertEqual(rows[-4][1]["quality"], "ok")
+        self.assertEqual(rows[-3][2]["active"], 3600)
+        self.assertEqual(rows[-2][1]["quality"], "few_replies")
+        self.assertEqual((result["referenceDays"], result["validDays"]), (1,0))
