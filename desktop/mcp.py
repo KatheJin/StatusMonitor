@@ -37,6 +37,23 @@ def ready(reader):
 
 def main():
     args = sys.argv[1:]
+    if args == ["--history"]:
+        try:
+            from desktop.activity import active
+            from desktop.features import root
+            from desktop.history_read import Archive
+            from desktop.history_share import Store
+            from desktop.history_stdio import serve_history
+            with active():
+                home = root()
+                store = Store(home/"History"/"network.db", Archive(home/"Monitoring"/"series.db"))
+                if not store.list():
+                    notice("sharing_disabled")
+                    return 2
+                return serve_history(store, sys.stdin.buffer, sys.stdout.buffer)
+        except Exception:
+            notice("history_unavailable")
+            return 5
     if args not in ([], ["--check"], ["--diagnose"]):
         notice("invalid_arguments")
         return 2

@@ -3,8 +3,11 @@ from contextlib import closing
 import json
 import secrets
 import sqlite3
+from collections import deque
+from threading import Lock
+from time import monotonic
 
-from desktop.history_read import Archive, Budget, errors, local_file, require, selected_slots
+from desktop.history_read import Archive, Budget, digest, errors, local_file, require, selected_slots
 from reporting.evidence_query import ROLES
 
 NAME = "history-grants-v1"
@@ -122,6 +125,9 @@ class Store:
 
     def __init__(self, preferences, archive):
         self.file, self.archive = preferences, archive
+        self.cursors = {}
+        self.lock = Lock()
+        self.hits = deque()
 
     def grants(self):
         with errors():
@@ -145,17 +151,72 @@ class Store:
 
     def read(self, name, args, budget=None):
         budget = budget or Budget()
-        require(type(args) is dict)
-        if name == "list_sessions":
-            require(not args)
-            return {"sessions": self.list(budget)}
-        require(name == "get_session_summary" and set(args) == {"alias"})
+        require(self.lock.acquire(blocking=False), "archive_busy")
+        try:
+            now = monotonic()
+            while self.hits and now-self.hits[0] >= 60:
+                self.hits.popleft()
+            require(len(self.hits) < 60, "rate_limited")
+            self.hits.append(now)
+            with errors():
+                return self._read(name, args, budget)
+        finally:
+            self.lock.release()
+
+    def _read(self, name, args, budget):
+        require(type(args) is dict and type(name) is str, "invalid")
         items = self.grants()
-        item = next((i for i in items if i["alias"] == args["alias"]), None)
+        if name == "list_sessions":
+            require(not args, "invalid")
+            result = {"sessions": self.list(budget)}
+        else:
+            result = self.query(name, args, items, budget)
+        require(len(json_text(result)) <= 16*1024, "narrow_window")
+        require(items == self.grants())
+        if items:
+            require(local_file(self.archive.path) == items[0]["snapshot"])
+        budget.check()
+        return result
+
+    def query(self, name, args, items, budget):
+        modes = {"get_monitoring_history": "history", "get_session_summary": "summary",
+                 "get_incidents": "events"}
+        require(name in modes, "unknown_tool")
+        require(set(args) <= {"alias", "start", "end", "roles", "cursor"}, "invalid")
+        alias = args.get("alias")
+        require(type(alias) is str)
+        item = next((i for i in items if i["alias"] == alias), None)
         require(item)
         chosen = bind(self.archive, item, budget)
-        result = self.archive.summary(chosen, budget=budget)
-        require(items == self.grants())
-        self.archive.check(chosen)
-        budget.check()
+        roles = args.get("roles", [])
+        require(type(roles) is list and all(type(r) is str for r in roles), "invalid")
+        lo, hi = args.get("start", 0), args.get("end", item["end"]-item["start"])
+        require(type(lo) is type(hi) is int and 0 <= lo < hi <= item["end"]-item["start"])
+        require(lo % item["grain"] == hi % item["grain"] == 0, "missing_granularity")
+        require("events" in item["fields"] or item["grain"] == 60 or
+                (lo == 0 and hi == item["end"]-item["start"]))
+        binding = digest([name, item, lo, hi, roles])
+        if "cursor" in args:
+            token = args["cursor"]
+            require(type(token) is str and token in self.cursors, "stale_cursor")
+            signature, offset = self.cursors[token]
+            require(binding == signature, "stale_cursor")
+            lo = offset
+        mode = modes[name]
+        # Bound scans independently of output truncation. Summary never returns a prefix.
+        if mode == "summary":
+            require(hi-lo <= 86400, "narrow_window")
+            top = hi
+        else:
+            top = min(hi, lo+(480 if mode == "history" else 900))
+        result = self.archive.read(chosen, mode, start=lo, end=top, roles=tuple(roles),
+                                   limit=32, budget=budget)
+        result["scanned"] = [lo, top]
+        result["complete"] = top == hi and "cursor" not in args and not result["truncated"]
+        if top < hi:
+            if len(self.cursors) >= 32:
+                del self.cursors[next(iter(self.cursors))]
+            token = secrets.token_hex(16)
+            self.cursors[token] = binding, top
+            result["next"] = token
         return result

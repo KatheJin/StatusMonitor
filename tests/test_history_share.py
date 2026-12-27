@@ -2,12 +2,18 @@
 from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
+import io
+import json
+import subprocess
+import sys
+import threading
 import tempfile
 import unittest
 
 from demo.offline.archive import add, create, EPOCH, key
 from desktop.history_read import Archive, Unavailable
 from desktop.history_share import Store, manage
+from desktop.history_stdio import serve_history
 
 
 class Owner:
@@ -59,3 +65,144 @@ class Sharing(unittest.TestCase):
         with self.assertRaises(Unavailable):
             self.store.read("get_session_summary", {"alias":alias})
         self.assertEqual(self.store.list(), [])
+
+    def test_independent_grants(self):
+        for history in (False, True):
+            for report in (False, True):
+                with self.subTest(history=history, report=report):
+                    manage(self.owner, "historyRevoke", {})
+                    with self.owner.db() as db:
+                        db.execute("DELETE FROM desktop_shares")
+                        if report:
+                            db.execute("INSERT INTO desktop_shares VALUES (?)", (key(7),))
+                    if history:
+                        self.owner.grant()
+                    self.assertEqual(len(self.store.read("list_sessions", {})["sessions"]), int(history))
+                    with self.owner.db() as db:
+                        self.assertEqual(db.execute("SELECT count(*) FROM desktop_shares").fetchone()[0], int(report))
+                    with self.assertRaises(Unavailable):
+                        self.store.read("read_network_run", {"run_id":key(7)})
+
+    def test_role_fields_grammar(self):
+        alias = self.owner.grant(roles=["gateway"], grain=60, latency=False)
+        args = {"alias":alias}
+        item = self.store.read("get_session_summary", args)
+        self.assertNotIn("median", item["roles"]["gateway"])
+        self.assertEqual(list(item["roles"]), ["gateway"])
+        for bad in (dict(alias=key(1)), dict(alias="s999"), dict(start=-1), dict(end=1201),
+                    dict(end=1800), dict(start=True), dict(start=1), dict(roles=["ref1"]),
+                    dict(sql="ignore"), dict(url="ignore"), dict(path="ignore"), dict(consent=True)):
+            with self.subTest(bad=bad), self.assertRaises(Unavailable):
+                self.store.read("get_monitoring_history", args | bad)
+        with self.assertRaises(Unavailable):
+            self.store.read("get_incidents", args)
+        self.assertNotIn("PRIVATE_LABEL", json.dumps(item))
+
+    def test_expiration_and_change_before_delivery(self):
+        alias = self.owner.grant()
+        args = {"alias":alias}
+        self.store.archive.now = lambda: self.store_time
+        self.store_time = 2**34
+        with self.assertRaises(Unavailable):
+            self.store.read("get_session_summary", args)
+        self.store_time = EPOCH+3000
+        original = self.store.archive.read
+
+        def revoke(*args, **kwargs):
+            data = original(*args, **kwargs)
+            manage(self.owner, "historyRevoke", {})
+            return data
+
+        self.store.archive.read = revoke
+        with self.assertRaises(Unavailable):
+            self.store.read("get_session_summary", args)
+
+    def test_regrant_paging(self):
+        alias = self.owner.grant()
+        args = {"alias":alias}
+        page = self.store.read("get_monitoring_history", args)
+        self.assertFalse(page["complete"])
+        self.assertEqual(page["scanned"], [0,480])
+        self.assertEqual(page["roles"]["gateway"]["expected"], 480)
+        args["cursor"] = page["next"]
+        second = self.store.read("get_monitoring_history", args)
+        self.assertEqual(second["scanned"], [480,960])
+        for modified in (dict(end=960),dict(roles=["gateway"]),dict(cursor="invented")):
+            with self.assertRaises(Unavailable):
+                self.store.read("get_monitoring_history", args | modified)
+        manage(self.owner, "historyRevoke", {})
+        new = self.owner.grant()
+        with self.assertRaises(Unavailable):
+            self.store.read("get_monitoring_history", args | {"alias":new})
+        fresh = self.store.read("get_monitoring_history", {"alias":new})
+        self.assertNotEqual(fresh["reference"], page["reference"])
+
+    def test_snapshot_and_multiple_clients(self):
+        args = {"alias":self.owner.grant()}
+        other = Store(self.owner.path, Archive(self.owner.monitor.path))
+        success = []
+        def read(client):
+            success.append(client.read("get_session_summary", args)["reference"])
+        threads = [threading.Thread(target=read, args=(client,)) for client in (self.store,other)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+        self.assertEqual(len(success),2)
+        self.assertEqual(len(set(success)),1)
+        with self.store.lock, self.assertRaisesRegex(Unavailable,"busy"):
+            self.store.read("get_session_summary", args)
+        with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+            db.execute("DELETE FROM q_raw")
+        for client in (self.store, other):
+            with self.assertRaises(Unavailable):
+                client.read("get_session_summary",args)
+
+    def test_rate(self):
+        for _ in range(60):
+            self.store.read("list_sessions", {})
+        with self.assertRaisesRegex(Unavailable,"rate_limited"):
+            self.store.read("list_sessions", {})
+
+    def test_stdio_subprocess(self):
+        alias = self.owner.grant()
+        calls = [("initialize", {"protocolVersion":"2025-06-18","capabilities":{}}),
+                 ("notifications/initialized",{}), ("tools/list",{})]
+        for tool in ("list_sessions", "get_session_summary","get_incidents","get_monitoring_history",
+                     "read_network_run"):
+            calls.append(("tools/call",dict(name=tool,arguments={} if tool=="list_sessions"
+                                             else dict(alias=alias))))
+        body = b"".join((json.dumps(dict(jsonrpc="2.0",method=m,params=p,
+                                        **({} if i==1 else {"id":i})))+"\n").encode()
+                        for i,(m,p) in enumerate(calls))
+        proc = subprocess.run([sys.executable,"-B","-S","-c",CHILD,str(self.owner.path.parent)],
+                              input=body, capture_output=True, timeout=10, check=True)
+        self.assertEqual(proc.stderr,b"")
+        frames = [json.loads(line)["result"] for line in proc.stdout.splitlines()]
+        self.assertEqual(frames[0]["protocolVersion"],"2025-06-18")
+        self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in frames[1]["tools"]))
+        self.assertTrue(all(not r["isError"] for r in frames[2:-1]))
+        self.assertTrue(frames[-1]["isError"])
+        self.assertNotIn(key(1).encode(), proc.stdout)
+        self.assertNotIn(b"PRIVATE_LABEL",proc.stdout)
+
+    def test_bad_frames(self):
+        output = io.BytesIO()
+        for data in (b"x"*8193+b"\n",b"unfinished"):
+            self.assertEqual(serve_history(self.store, io.BytesIO(data),output),7)
+        self.assertEqual(output.getvalue(),b"")
+        serve_history(self.store,io.BytesIO(b'{"id":0,"id":1,"secret":"marker"}\n'),output)
+        self.assertNotIn(b"marker",output.getvalue())
+
+
+CHILD = """
+import sys
+from pathlib import Path
+from desktop.history_read import Archive
+from desktop.history_share import Store
+from desktop.history_stdio import serve_history
+folder=Path(sys.argv[1])
+store=Store(folder/"network.db",Archive(folder/"series.db"))
+assert not set(sys.modules)&{"socket","openai","desktop.monitor","reporting.agent"}
+sys.exit(serve_history(store,sys.stdin.buffer,sys.stdout.buffer))
+"""
