@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { languages, type Lang } from "./i18n";
+import { roleNames, textFor, type Selection } from "./evidenceText";
+import { ShareSelection } from "./HistorySharing";
 import { request } from "./desktopData";
 import "./evidenceReview.css";
 
-export type Selection = { lang: Lang; id: string; start: number; end: number };
 type Review = {
   start: number; end: number; reference: string;
   sources: { raw: number; minute: number; missing: number; excluded: number };
@@ -13,12 +13,6 @@ type Review = {
   pairing: boolean; truncated: boolean;
   detail: { role: string; slot: number; observed_ms: number|null; status: string }[];
 };
-export const textFor = (lang: Lang) => (zh: string, ja: string, en: string) => [zh,ja,en][languages.indexOf(lang)];
-export const roleNames = (lang: Lang): Record<string,string> => {
-  const t=textFor(lang);
-  return {gateway:t("网关","ゲートウェイ","Gateway"),ref1:t("参考 1","参照先 1","Reference 1"),ref2:t("参考 2","参照先 2","Reference 2")};
-};
-
 export function EvidenceReview(props: Selection & {zoom: (a:number,b:number)=>void}) {
   const {lang,id,start,end,zoom}=props;
   const [view,set]=useState<Review>();
@@ -36,6 +30,7 @@ export function EvidenceReview(props: Selection & {zoom: (a:number,b:number)=>vo
   }
   return <div className="ev-review">
     <button type="button" onClick={load}>{t("核对选区证据","選択範囲を検証","Check selected evidence")}</button>
+    <ShareSelection {...props}/>
     {status && <p role="status">{status}</p>}
     {view && <div>
       <p>{stamp(view.start)} – {stamp(view.end)} · {t("本地时间","現地時刻","Local time")}</p>

@@ -1,3 +1,4 @@
+import { HistoryGrants } from "./HistorySharing";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -789,6 +790,7 @@ export function DesktopApp() {
                 </details>
               )}
               </>}
+              <HistoryGrants lang={lang} client={info.client}/>
             </section>
           </>
         )}

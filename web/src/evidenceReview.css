@@ -7,3 +7,6 @@
 .ev-review th, .ev-review td { text-align: right; border-bottom: 1px solid #8298ac44; padding: 8px; white-space: nowrap; }
 .ev-review th:first-child, .ev-review td:first-child { text-align: left; }
 .ev-review small { display: block; margin-block: 6px; line-height: 1.5; }
+.ev-grant { padding: 10px; border-left: 3px solid #168679; line-height: 1.65; font-size: 13px; margin-block: 10px; overflow-wrap: anywhere; }
+.ev-review pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-share fieldset { border: 0; padding: 0; margin: 10px 0; }
