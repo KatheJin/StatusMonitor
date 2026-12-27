@@ -1,8 +1,10 @@
 """Dedicated read-only MCP over stdio. No listeners and no report-tool fallback."""
+from concurrent.futures import ThreadPoolExecutor
 import json
+from threading import Event, Lock
 import re
 
-from desktop.history_read import Unavailable, require
+from desktop.history_read import Budget, Unavailable, require
 from desktop.history_share import json_text
 from reporting.evidence_query import ROLES
 
@@ -52,7 +54,7 @@ def unique(pairs):
     return value
 
 
-def handle(store, method, params):
+def handle(store, method, params, budget=None):
     if method == "ping":
         return {}
     if method == "tools/list":
@@ -63,7 +65,9 @@ def handle(store, method, params):
         name = params.get("name")
         args = params.get("arguments", {})
         require(type(args) is dict, "invalid")
-        value = store.read(name, args)
+        if budget is not None:
+            budget.check()
+        value = store.read(name, args, budget)
         return {"isError": False, "content": [{"type": "text", "text": json_text(value)}]}
     except Unavailable as error:
         code = str(error)
@@ -74,10 +78,46 @@ def handle(store, method, params):
 
 
 def serve_history(store, source, sink):
-    """Sequential requests, bounded input and a single writer. No server log on stdout."""
+    """Read cancellations while a single worker handles bounded, ordered tool calls."""
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        return receive(store, source, sink, worker)
+
+
+def receive(store, source, sink, worker):
+    pending = {}
+    lock = Lock()
+    failed = Event()
+
+    def send(ident, reply, cancel=None):
+        frame = json_text(dict(reply, id=ident, jsonrpc="2.0")).encode("ascii")
+        with lock:
+            if cancel is not None:
+                pending.pop(ident, None)
+                if cancel.is_set():
+                    return
+            if len(frame) > 32768 or failed.is_set():
+                failed.set()
+                return
+            try:
+                sink.write(frame+b"\n")
+                sink.flush()
+            except (OSError, ValueError):
+                failed.set()
+
+    def run(ident, params, cancel, budget):
+        if cancel.is_set() or failed.is_set():
+            with lock:
+                pending.pop(ident, None)
+            return
+        try:
+            reply = {"result": handle(store, "tools/call", params, budget)}
+        except Exception:
+            reply = {"error": {"code": -32600, "message": "Invalid request"}}
+        send(ident, reply, cancel)
+
     state = "new"
     while line := source.readline(FRAME+1):
-        if len(line) > FRAME or not line.endswith(b"\n"):
+        if failed.is_set() or len(line) > FRAME or not line.endswith(b"\n"):
             return 7
         ident = None
         reply = {}
@@ -89,6 +129,12 @@ def serve_history(store, source, sink):
             if "id" not in message:
                 if state == "starting" and method == "notifications/initialized":
                     state = "ready"
+                elif state == "ready" and method == "notifications/cancelled":
+                    request_id = params.get("requestId")
+                    if type(request_id) in (int, str):
+                        with lock:
+                            if request_id in pending:
+                                pending[request_id].set()
                 continue
             raw = message["id"]
             require(type(raw) is int and abs(raw) <= 2**53 or
@@ -105,13 +151,20 @@ def serve_history(store, source, sink):
                 state = "starting"
             else:
                 require(state == "ready")
+                with lock:
+                    if ident in pending:
+                        failed.set()
+                        return 7
+                    if method == "tools/call":
+                        if len(pending) >= 16:
+                            failed.set()
+                            return 7
+                        cancel = pending[ident] = Event()
+                        worker.submit(run, ident, params, cancel, Budget(cancelled=cancel.is_set))
+                        continue
                 result = handle(store, method, params)
             reply = {"result": result}
         except Exception:
             reply = {"error": {"code": -32600, "message": "Invalid request"}}
-        frame = json_text(dict(reply, id=ident, jsonrpc="2.0")).encode("ascii")
-        if len(frame) > 32768:
-            return 7
-        sink.write(frame+b"\n")
-        sink.flush()
-    return 0
+        send(ident, reply)
+    return 7 if failed.is_set() else 0
