@@ -171,6 +171,20 @@ class Archive:
         budget.check()
         require(local_file(self.path) == token)
 
+    @contextmanager
+    def _request(self, budget):
+        """One checked handle for one result. No transaction spans two block reads."""
+        with errors(), self.connect(budget) as (db, token):
+            yield _Request(self, db, token, budget)
+
+    def window_result(self, key, kind="summary", *, utc=None, current=lambda: True):
+        budget = Budget()
+        with self._request(budget) as request:
+            selected = request.select(key, utc=utc, current=current, budget=budget)
+            result = request.read(selected, kind, budget=budget)
+        require(selected.authority.valid())
+        return result
+
     def select(self, key, *, start=0, end=None, roles=ROLES, finest=1, fields=FIELDS,
                generation=1, alias="s1", expires=None, current=lambda: True, budget=None, utc=None, pinned=False):
         """Trusted host only. Bounds are integral slots relative to this session."""
@@ -241,6 +255,22 @@ class Archive:
             require("latency" in g.fields)
             distribution.update(histograms)
         return result
+
+
+class _Request(Archive):
+    """Internal to a single query. Never cache a connection, grant or statement across calls."""
+
+    def __init__(self, source, db, token, budget):
+        super().__init__(source.path, source.now)
+        self.db, self.token, self.budget = db, token, budget
+
+    @contextmanager
+    def connect(self, budget):
+        require(budget is self.budget)
+        budget.check()
+        require(not self.db.in_transaction)
+        yield self.db, self.token
+        budget.check()
 
 
 def chunks(db, selected, w, budget):
@@ -389,6 +419,4 @@ def selected_slots(archive, key, start, end, **options):
 
 
 def review(path, key, start, end):
-    archive = Archive(path)
-    selected = selected_slots(archive, key, start, end)
-    return archive.read(selected, "events")
+    return Archive(path).window_result(key, "events", utc=(start, end))

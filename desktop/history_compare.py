@@ -180,18 +180,19 @@ def desktop_analysis(path, *, key, start, end, mode, keys="", role="ref1", days=
 
     archive = Archive(path)
     budget = Budget()
-    selected = selected_slots(archive, key, start, end, alias="s0", budget=budget)
-    if mode == "context":
-        return around(archive, selected, offset, offset+duration, margin, budget=budget)
-    require(type(keys) is str and len(keys) <= 700, "invalid")
-    raw = b64decode(keys, altchars=b"-_", validate=True)
-    require(0 < len(raw) <= 32*16 and len(raw)%16 == 0, "invalid")
-    ids = [raw[i:i+16].hex() for i in range(0,len(raw),16)]
-    require(len(set(ids)) == len(ids), "invalid")
-    refs = [archive.select(k, alias=f"s{i+1}", budget=budget) for i,k in enumerate(ids)]
-    if mode == "compare":
-        require(len(refs)==1, "invalid")
-        return contrast(archive, selected, refs[0], role=role, descriptive=descriptive, budget=budget)
-    require(mode == "days", "invalid")
-    return daily(archive, selected, refs, role=role, days=days, hour=hour, control=control,
-                 zone=zone, budget=budget)
+    with archive._request(budget) as archive:
+        selected = selected_slots(archive, key, start, end, alias="s0", budget=budget)
+        if mode == "context":
+            return around(archive, selected, offset, offset+duration, margin, budget=budget)
+        require(type(keys) is str and len(keys) <= 700, "invalid")
+        raw = b64decode(keys, altchars=b"-_", validate=True)
+        require(0 < len(raw) <= 32*16 and len(raw)%16 == 0, "invalid")
+        ids = [raw[i:i+16].hex() for i in range(0,len(raw),16)]
+        require(len(set(ids)) == len(ids), "invalid")
+        refs = [archive.select(k, alias=f"s{i+1}", budget=budget) for i,k in enumerate(ids)]
+        if mode == "compare":
+            require(len(refs)==1, "invalid")
+            return contrast(archive, selected, refs[0], role=role, descriptive=descriptive, budget=budget)
+        require(mode == "days", "invalid")
+        return daily(archive, selected, refs, role=role, days=days, hour=hour, control=control,
+                     zone=zone, budget=budget)

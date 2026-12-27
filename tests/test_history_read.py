@@ -25,6 +25,26 @@ class History(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db, db:
             return add(db, **opts)
 
+    def test_request_rejects_changes_during_reuse(self):
+        sid = self.seed()
+        before = self.path.read_bytes()
+        view = self.db.window_result(sid)
+        self.assertEqual(view, self.db.summary(self.db.select(sid)))
+        self.assertEqual(self.path.read_bytes(), before)
+        for revoke in (True, False):
+            calls = []
+            def current():
+                calls.append(1)
+                if len(calls) == 3:
+                    if revoke:
+                        return False
+                    with closing(sqlite3.connect(self.path, timeout=.05)) as db, db:
+                        db.execute("UPDATE sessions SET spent=spent+1")
+                return True
+            with self.assertRaises(Unavailable):
+                self.db.window_result(sid, current=current)
+            self.assertGreaterEqual(len(calls), 3)
+
     def test_no_creation_or_write(self):
         missing = self.path.with_name("missing.db")
         with self.assertRaises(Unavailable):
