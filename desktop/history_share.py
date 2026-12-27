@@ -89,7 +89,7 @@ def preview(archive, args):
     selected = selected_slots(archive, args["key"], args["start"], args["end"])
     lo, hi = selected.grant.start, selected.grant.end
     if args["grain"] == 60:
-        lo, hi = ((lo+59)//60)*60, (hi//60)*60
+        lo, hi = ((lo+59)//60)*60, (int(selected.end-selected.origin)//60)*60
     require(lo < hi, "missing_granularity")
     item = dict(key=args["key"], snapshot=selected.snapshot, start=lo, end=hi, fields=fields,
                 roles=list(roles), grain=args["grain"], generation=secrets.randbits(120)+1,

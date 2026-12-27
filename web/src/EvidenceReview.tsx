@@ -48,7 +48,7 @@ export function EvidenceReview(props: Selection & {zoom: (a:number,b:number)=>vo
       <p>{t("数据块 · 逐样本 / 仅汇总 / 缺失或跨界","ブロック · 生データ / 集計のみ / 欠測・境界","Blocks · samples / summaries / missing or excluded")}{" "}
         {view.sources.raw} / {view.sources.minute} / {view.sources.excluded+view.sources.missing}</p>
       {view.pair && <p>{t("两参考连续未应答时，最长一组中网关回复","両参照先の最長連続無応答時のゲートウェイ応答","Gateway replies in longest joint reference silence")}{" "}
-        <b>{view.pair.gatewayReplies}/{view.pair.rounds}</b> · {t("未知","不明","Unknown")} {view.pair.unknown} ·
+        <b>{view.pair.unknown ? "—" : view.pair.gatewayReplies+"/"+view.pair.rounds}</b> · {t("未知","不明","Unknown")} {view.pair.unknown} ·
         {t(" 首尾跨度 / 名义覆盖"," 最初から最後 / 名目時間"," Span / nominal")} {view.pair.span_s}s / {view.pair.nominal_s}s</p>}
       {!view.pairing && <p>{t("部分时段没有同轮依据。","一部の区間に同時刻の根拠がありません。","Some intervals lack same-slot evidence.")}</p>}
       <small>{t("回显结果无法证明应用丢包、断网时长或故障原因。","応答結果だけでアプリの損失、切断時間、原因は断定できません。","Echo results cannot establish application loss, outage duration or cause.")}</small>

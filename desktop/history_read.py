@@ -165,6 +165,8 @@ class Archive:
             end = cutoff if end is None else end
             require(all(type(n) is int for n in (start, end, finest, generation)))
             require(0 <= start < end <= cutoff and generation > 0)
+            if finest == 60:
+                require(end <= stop-origin, "missing_granularity")
             g = Grant(generation, int(key, 16), alias, start, end, int(token[:12], 16), cutoff,
                       self.now()+60 if expires is None else expires, roles, fields, finest)
             auth = Authority(g, lambda: g if current() else None, self.now)

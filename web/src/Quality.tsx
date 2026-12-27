@@ -850,6 +850,13 @@ export function qualityPeriod(session: Pick<Session,"id"|"start"|"end">,preset=0
     day:preset===3?"weekend":"all",single:!seven&&preset!==6};
 }
 
+// The date controls display whole seconds, but stored session boundaries can be fractional.
+export function evidenceInterval(session: Pick<Session,"start"|"end">, from:number, to:number) {
+  if (session.end == null) return null;
+  const start = Math.max(from, session.start), end = Math.min(to, session.end);
+  return start < end ? {start, end} : null;
+}
+
 function Period({
   lang,
   session,
@@ -872,6 +879,7 @@ function Period({
   function choose(next:typeof query){mark(false);set(undefined);reset(i=>i+1);update(next)}
   function zoom(start:number,end:number){choose({...query,start,end})}
   const source = sessions.find((x) => x.id === query.key) ?? session;
+  const selection = evidenceInterval(source, query.start, query.end);
   const [result, set] = useState<Report>(),
     [status, show] = useState("loading"),
     [saving, save] = useState(false);
@@ -1030,9 +1038,9 @@ function Period({
       {result && (
         <>
           <Evidence key={JSON.stringify(query)} lang={lang} view={result} zoom={zoom}/>
-          {source.end && query.single && query.day==="all" && query.begin===0 && query.finish===24 && !dirty &&
+          {selection && query.single && query.day==="all" && query.begin===0 && query.finish===24 && !dirty &&
             <EvidenceReview key={JSON.stringify(query)} lang={lang} id={source.id}
-              start={query.start} end={query.end} zoom={zoom} sessions={sessions}
+              {...selection} zoom={zoom} sessions={sessions}
               open={(id,a,b)=>choose({...query,key:id,start:a,end:b})}/>}
           <p>{l("note")}</p>
           <fieldset disabled={dirty||saving} className="q-row exports">

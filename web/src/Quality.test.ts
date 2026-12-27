@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { hourlyCost, localInput, qualityPeriod } from "./Quality";
+import { evidenceInterval, hourlyCost, localInput, qualityPeriod } from "./Quality";
 
 vi.mock("./desktopData", () => ({ native: vi.fn(), request: vi.fn() }));
 
@@ -29,4 +29,12 @@ it("uses the full retained session by default, with explicit relative windows",(
   const now=new Date(2026,4,6,11).getTime()/1000;
   expect(qualityPeriod(s,6,now)).toMatchObject({start:new Date(2026,4,6).getTime()/1000,end:now,single:false});
   expect(qualityPeriod({...s,end:4000000}).start).toBe(4000000-30*86400);
+});
+
+it("keeps the chosen seconds inside one closed session without widening the grant",()=>{
+  const session={start:100.25,end:180.75};
+  expect(evidenceInterval(session,100,181)).toEqual({start:100.25,end:180.75});
+  expect(evidenceInterval(session,111,140)).toEqual({start:111,end:140});
+  expect(evidenceInterval(session,0,100)).toBeNull();
+  expect(evidenceInterval({...session,end:null},100,180)).toBeNull();
 });

@@ -83,6 +83,15 @@ class Sharing(unittest.TestCase):
                     with self.assertRaises(Unavailable):
                         self.store.read("read_network_run", {"run_id":key(7)})
 
+    def test_last_fraction_does_not_authorize_a_whole_minute(self):
+        stop = EPOCH + 119.75
+        with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+            db.execute("UPDATE sessions SET end=? WHERE id=?", (stop, key(1)))
+        alias = self.owner.grant(grain=60, end=stop)
+        self.assertEqual(self.store.list()[0]["end"], EPOCH + 60)
+        with self.assertRaises(Unavailable):
+            self.store.read("get_session_summary", {"alias": alias, "end": 120})
+
     def test_role_fields_grammar(self):
         alias = self.owner.grant(roles=["gateway"], grain=60, latency=False)
         args = {"alias":alias}
