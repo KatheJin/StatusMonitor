@@ -1,0 +1,161 @@
+"""Opt-in history grants in private desktop preferences. No sampling or report authority."""
+from contextlib import closing
+import json
+import secrets
+import sqlite3
+
+from desktop.history_read import Archive, Budget, errors, local_file, require, selected_slots
+from reporting.evidence_query import ROLES
+
+NAME = "history-grants-v1"
+MAX_WINDOWS = 32
+
+
+def json_text(value):
+    return json.dumps(value, allow_nan=False, separators=(",", ":"), ensure_ascii=True)
+
+
+def load(db):
+    db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 128*1024)
+    require(db.execute("PRAGMA application_id").fetchone() == (0x534D4E44,))
+    require(db.execute("PRAGMA user_version").fetchone() == (1,))
+    kind = db.execute("SELECT type FROM sqlite_schema WHERE name='desktop_preferences'").fetchone()
+    require(kind is not None and kind[0] == "table")
+    value = db.execute("SELECT value FROM desktop_preferences WHERE name=?", (NAME,)).fetchone()
+    if value is None:
+        return []
+    items = json.loads(value[0])
+    require(type(items) is list and len(items) <= MAX_WINDOWS)
+    require(len({item["alias"] for item in items}) == len(items))
+    return items
+
+
+def change(runs, items):
+    """Only called by the native owner. A clear works even for a malformed or expired list."""
+    with runs.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if items:
+            require(len(items) <= MAX_WINDOWS)
+            db.execute("INSERT OR REPLACE INTO desktop_preferences VALUES (?,?)",
+                       (NAME, json_text(items)))
+        else:
+            db.execute("DELETE FROM desktop_preferences WHERE name=?", (NAME,))
+
+
+def bind(archive, item, budget=None):
+    require(item["expires"] > archive.now())
+    view = archive.select(item["key"], start=item["start"], end=item["end"],
+                          roles=tuple(item["roles"]), finest=item["grain"],
+                          fields=tuple(item["fields"]), generation=item["generation"],
+                          alias=item["alias"], expires=item["expires"], budget=budget)
+    require(view.snapshot == item["snapshot"])
+    return view
+
+
+def describe(item, selected):
+    return dict(alias=item["alias"], start=selected.start, end=selected.end,
+                grain_s=item["grain"], roles=item["roles"], fields=item["fields"],
+                compare=item["compare"], expires=item["expires"], zone="UTC")
+
+
+def preview(archive, args):
+    require(type(args) is dict and set(args) == {
+        "key", "start", "end", "roles", "grain", "latency", "compare", "minutes"})
+    require(type(args["minutes"]) is int and args["minutes"] in (5, 15, 60))
+    require(type(args["roles"]) is list and type(args["grain"]) is int
+            and args["grain"] in (1, 60))
+    require(type(args["latency"]) is bool and type(args["compare"]) is bool)
+    roles = tuple(args["roles"])
+    require(roles and roles == tuple(r for r in ROLES if r in roles))
+    fields = ["counts"]
+    if args["latency"]:
+        fields.append("latency")
+    if args["grain"] == 1:
+        fields.append("events")
+        if roles == ROLES:
+            fields.append("pairs")
+    selected = selected_slots(archive, args["key"], args["start"], args["end"])
+    lo, hi = selected.grant.start, selected.grant.end
+    if args["grain"] == 60:
+        lo, hi = ((lo+59)//60)*60, (hi//60)*60
+    require(lo < hi, "missing_granularity")
+    item = dict(key=args["key"], snapshot=selected.snapshot, start=lo, end=hi, fields=fields,
+                roles=list(roles), grain=args["grain"], generation=secrets.randbits(120)+1,
+                alias="s"+str(secrets.randbelow(90000000)+10000000),
+                expires=int(archive.now())+args["minutes"]*60, compare=args["compare"])
+    return item, describe(item, bind(archive, item))
+
+
+def manage(runs, action, args):
+    """Preview is bound to the currently open owner process, never accepted from a client."""
+    if action == "historyRevoke":
+        runs.pending_history = None
+        change(runs, [])
+        return {"enabled": False}
+    archive = Archive(runs.monitor.path)
+    if action == "historyPreview":
+        runs.pending_history = None
+        item, public = preview(archive, args)
+        ticket = secrets.token_hex(16)
+        runs.pending_history = (ticket, item, archive.now()+90)
+        return {"ticket": ticket, "preview": public}
+    if action == "historyEnable":
+        pending = getattr(runs, "pending_history", None)
+        runs.pending_history = None
+        require(pending and args == {"ticket": pending[0]} and archive.now() < pending[2])
+        item = pending[1]
+        bind(archive, item)
+        with runs.read_db() as db:
+            previous = load(db)
+        # Keep only live windows on this pinned archive. No implicit grant for other sessions.
+        keep = [i for i in previous if i["expires"] > archive.now() and i["snapshot"] == item["snapshot"]
+                and (i["key"],i["start"],i["end"]) != (item["key"],item["start"],item["end"])]
+        require(all(i["alias"] != item["alias"] for i in keep))
+        change(runs, keep+[item])
+        return {"enabled": True, "alias": item["alias"]}
+    require(action == "historyStatus")
+    return {"shared": Store(runs.path, archive).list()}
+
+
+class Store:
+    """Read-only side. Neither the profile nor a session key comes from the protocol."""
+
+    def __init__(self, preferences, archive):
+        self.file, self.archive = preferences, archive
+
+    def grants(self):
+        with errors():
+            stamp = local_file(self.file)
+            with closing(sqlite3.connect(self.file.as_uri()+"?mode=ro", uri=True,
+                                         timeout=.04)) as db:
+                db.execute("PRAGMA query_only=ON")
+                db.execute("PRAGMA trusted_schema=OFF")
+                data = load(db)
+            require(stamp == local_file(self.file))
+            return [item for item in data if item["expires"] > self.archive.now()]
+
+    def list(self, budget=None):
+        budget = budget or Budget()
+        items = self.grants()
+        public = [describe(item, bind(self.archive, item, budget)) for item in items]
+        require(items == self.grants())
+        if items:
+            require(items[0]["snapshot"] == local_file(self.archive.path))
+        return public
+
+    def read(self, name, args, budget=None):
+        budget = budget or Budget()
+        require(type(args) is dict)
+        if name == "list_sessions":
+            require(not args)
+            return {"sessions": self.list(budget)}
+        require(name == "get_session_summary" and set(args) == {"alias"})
+        items = self.grants()
+        item = next((i for i in items if i["alias"] == args["alias"]), None)
+        require(item)
+        chosen = bind(self.archive, item, budget)
+        result = self.archive.summary(chosen, budget=budget)
+        require(items == self.grants())
+        self.archive.check(chosen)
+        budget.check()
+        return result

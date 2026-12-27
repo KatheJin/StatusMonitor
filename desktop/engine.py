@@ -173,6 +173,9 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action in ("historyPreview", "historyEnable", "historyRevoke", "historyStatus"):
+        from desktop.history_share import manage
+        return manage(runs, action, json.loads(command["value"]))
     if action in ("qualityCsv","qualityReport","qualitySamples"):
         from desktop.quality_export import export, samples
         as_csv = action!="qualityReport"
@@ -203,6 +206,8 @@ def control(command, runs, references):
     if action == "monitorPower":
         return runs.monitor.power(command["value"])
     if action == "monitorClear" and command["value"] == "delete-series":
+        from desktop.history_share import manage
+        manage(runs, "historyRevoke", {})
         return runs.monitor.clear()
     if action in {"listNodes","saveNode","deleteNode","testNode","compareWebsite"}:
         data = json.loads(command.get("value") or "null")

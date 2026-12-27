@@ -208,6 +208,7 @@ def restore(base, file):
             db.execute("INSERT OR IGNORE INTO desktop_accounting VALUES (?,?)", (r["record"], json.dumps(r)))
         require(db.execute("SELECT count(*) FROM desktop_accounting").fetchone()[0] <= 1024)
         db.execute("DELETE FROM desktop_shares")
+        db.execute("DELETE FROM desktop_preferences WHERE name='history-grants-v1'")
         if archive["language"]:
             db.execute("INSERT OR REPLACE INTO desktop_preferences VALUES ('language',?)", (archive["language"],))
 
