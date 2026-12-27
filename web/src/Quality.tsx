@@ -20,6 +20,7 @@ const words: Record<string, string[]> = {
   secondStep:["两个公网目标","2つの公開宛先","Two references"],
   thirdStep:["电脑负载","端末負荷","PC load"],
   evidence: ["查看依据、反例及限制","根拠・反証と制約","Evidence, counterexamples and limits"],
+  viewed: ["当前回看时段（本机时间）", "表示中の時間帯（端末時刻）", "Review interval (local time)"],
   full: ["完整会话", "セッション全体", "Full session"],
   hour: ["最近 1 小时", "直近1時間", "Last hour"],
   dayNow: ["今天", "今日", "Today"],
@@ -862,7 +863,7 @@ function Period({
   session,
   sessions,
   second = false,
-  compact = false, rolling, history, initial, findTime, preset=0,
+  compact = false, rolling, history, initial, findTime, preset=0, onReview,
 }: {
   lang: Lang;
   session: Session;
@@ -871,6 +872,7 @@ function Period({
   compact?: boolean;
   rolling?:number;history?:(span:[number,number])=>void;
   initial?:[number,number]; findTime?:boolean; preset?:number;
+  onReview?:(id:string, span:[number,number])=>void;
 }) {
   const l = translator(lang);
   const [query, update] = useState(() => ({...qualityPeriod(session,preset),...(initial?{start:initial[0],end:initial[1]}:{})}));
@@ -928,6 +930,8 @@ function Period({
   return (
     <section className="panel q-panel period">
       {second&&<h2>{l("window")}</h2>}
+      {query.single && selection && (selection.start!==source.start || selection.end!==source.end) &&
+        <p className="ev-interval"><b>{l("viewed")}</b> {date(selection.start,lang)} – {date(selection.end,lang)}</p>}
       <div className="q-row">
         {([["full",0],["refresh",4],["hour",5],["dayNow",6],["week",7]] as const).map(([k,i]) =>
           <button disabled={status==="loading"} key={k} onClick={()=>choose(qualityPeriod(source,i))}>{l(k)}</button>)}
@@ -1041,7 +1045,10 @@ function Period({
           {selection && query.single && query.day==="all" && query.begin===0 && query.finish===24 && !dirty &&
             <EvidenceReview key={JSON.stringify(query)} lang={lang} id={source.id}
               {...selection} zoom={zoom} sessions={sessions}
-              open={(id,a,b)=>choose({...query,key:id,start:a,end:b})}/>}
+              open={(id,a,b)=>{
+                if(!second && onReview && id!==session.id) onReview(id,[a,b]);
+                else choose({...query,key:id,start:a,end:b});
+              }}/>}
           <p>{l("note")}</p>
           <fieldset disabled={dirty||saving} className="q-row exports">
             <button disabled={saving} onClick={() => download("qualityCsv")}>
@@ -1067,6 +1074,7 @@ export function QualityHistory(props: {
   session: Session;
   sessions: Session[];
   initial?:[number,number]; evening?:boolean;findTime?:boolean;
+  onReview:(id:string, span:[number,number])=>void;
 }) {
   const [compare, toggle] = useState(!!props.evening);
   return (
