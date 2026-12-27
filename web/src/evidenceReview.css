@@ -1,0 +1,9 @@
+.ev-review { margin: 14px 0; padding: 14px 16px; border: 1px solid #8298ac55; border-radius: 12px; }
+.ev-review > div { margin-top: 10px; }
+.ev-review details { margin-block: 12px; }
+.ev-review summary { cursor: pointer; font-weight: 600; }
+.ev-scroll { max-width: 100%; overflow: auto; }
+.ev-review table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ev-review th, .ev-review td { text-align: right; border-bottom: 1px solid #8298ac44; padding: 8px; white-space: nowrap; }
+.ev-review th:first-child, .ev-review td:first-child { text-align: left; }
+.ev-review small { display: block; margin-block: 6px; line-height: 1.5; }

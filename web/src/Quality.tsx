@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EvidenceReview } from "./EvidenceReview";
 import { ReviewTimeline, type TimelineData } from "./ReviewTimeline";
 import { Activity, Play, Square, History, Timer, FlaskConical, ArrowRight, X } from "lucide-react";
 import { languages, type Lang } from "./i18n";
@@ -1029,6 +1030,9 @@ function Period({
       {result && (
         <>
           <Evidence key={JSON.stringify(query)} lang={lang} view={result} zoom={zoom}/>
+          {source.end && query.single && query.day==="all" && query.begin===0 && query.finish===24 && !dirty &&
+            <EvidenceReview key={JSON.stringify(query)} lang={lang} id={source.id}
+              start={query.start} end={query.end} zoom={zoom}/>}
           <p>{l("note")}</p>
           <fieldset disabled={dirty||saving} className="q-row exports">
             <button disabled={saving} onClick={() => download("qualityCsv")}>

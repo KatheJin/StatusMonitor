@@ -1,0 +1,344 @@
+"""Closed-session evidence. No monitor construction, migration, cache or live fallback."""
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from hashlib import sha256
+import json
+import math
+from pathlib import Path
+import re
+import sqlite3
+import stat
+from time import monotonic, time
+import zlib
+
+from desktop.quality_schedule import NO_REPLY, VALID
+from desktop.quality_stats import Totals, summarize
+from reporting.evidence_query import Authority, Error, FIELDS, Grant, Query, ROLES, resolve
+
+
+class Unavailable(ValueError):
+    """Only closed codes cross the transport boundary."""
+
+
+def require(condition, code="authorization_unavailable"):
+    if not condition:
+        raise Unavailable(code)
+
+
+def digest(obj):
+    return sha256(json.dumps(obj, sort_keys=True, allow_nan=False,
+                             separators=(",", ":")).encode()).hexdigest()
+
+
+@dataclass(frozen=True)
+class Selection:
+    authority: Authority
+    origin: float
+    stop: float
+    cohort: str
+    cadence: int
+    snapshot: str
+    rehearsal: bool
+
+    @property
+    def grant(self):
+        return self.authority.selected
+
+    @property
+    def start(self):
+        return self.origin + self.grant.start
+
+    @property
+    def end(self):
+        return min(self.stop, self.origin + self.grant.end)
+
+
+class Budget:
+    def __init__(self, deadline=None, cancelled=lambda: False):
+        self.deadline = min(monotonic()+3, deadline) if deadline is not None else monotonic()+3
+        self.cancelled = cancelled
+        self.remaining = 64 * 1024**2
+
+    def check(self):
+        require(not self.cancelled(), "cancelled")
+        require(monotonic() < self.deadline, "read_timeout")
+
+    def unpack(self, data):
+        self.check()
+        require(type(data) is bytes and len(data) <= 2**20, "too_large")
+        decoder = zlib.decompressobj()
+        payload = decoder.decompress(data, 2**20)
+        self.remaining -= len(payload)
+        require(self.remaining >= 0 and decoder.eof and not decoder.unused_data, "too_large")
+        return json.loads(payload.decode("utf8"))
+
+
+@contextmanager
+def errors():
+    try:
+        yield
+    except Unavailable:
+        raise
+    except sqlite3.OperationalError as exc:
+        code = getattr(exc, "sqlite_errorcode", 0)
+        if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise Unavailable("archive_busy") from None
+        if code == sqlite3.SQLITE_INTERRUPT:
+            raise Unavailable("read_timeout") from None
+        raise Unavailable("archive_unavailable") from None
+    except (OSError, sqlite3.Error, ValueError, TypeError, LookupError, AttributeError,
+            ArithmeticError, RecursionError, zlib.error):
+        raise Unavailable("archive_unavailable") from None
+
+
+def local_file(path):
+    require(path.is_absolute() and not str(path).startswith(("\\\\", "//")))
+    for part in (*reversed(path.parents), path):
+        info = part.lstat()
+        require(not stat.S_ISLNK(info.st_mode) and not
+                getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and 100 <= info.st_size <= 96*1024**2)
+    for suffix in ("-journal", "-wal", "-shm"):
+        try:
+            path.with_name(path.name+suffix).lstat()
+        except FileNotFoundError:
+            continue
+        raise Unavailable("archive_busy")
+    with path.open("rb") as source:
+        header = source.read(100)
+    require(header[:16] == b"SQLite format 3\0" and header[18:20] == b"\1\1")
+    return digest([info.st_dev, info.st_ino, info.st_mtime_ns, info.st_size, header.hex()])
+
+
+def comparable(left, right):
+    return (left.cohort == right.cohort and left.cadence == right.cadence
+            and left.rehearsal == right.rehearsal)
+
+
+class Archive:
+    def __init__(self, path, now=time):
+        self.path = Path(path)
+        self.now = now
+
+    @contextmanager
+    def connect(self, budget):
+        budget.check()
+        token = local_file(self.path)
+        with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro", uri=True, timeout=.04,
+                                     isolation_level=None)) as db:
+            db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 3*1024**2)
+            db.set_progress_handler(lambda: int(budget.cancelled() or monotonic() >= budget.deadline), 500)
+            db.execute("PRAGMA query_only=ON")
+            db.execute("PRAGMA trusted_schema=OFF")
+            require(db.execute("PRAGMA application_id").fetchone() == (0x534D4354,))
+            require(db.execute("PRAGMA user_version").fetchone() == (1,))
+            require(db.execute("SELECT count(*) FROM sqlite_schema WHERE type='table' AND "
+                               "name IN ('sessions','q_profile','q_minute','q_raw') "
+                               "AND sql NOT LIKE 'CREATE VIRTUAL%'").fetchone() == (4,))
+            yield db, token
+        budget.check()
+        require(local_file(self.path) == token)
+
+    def select(self, key, *, start=0, end=None, roles=ROLES, finest=1, fields=FIELDS,
+               generation=1, alias="s1", expires=None, current=lambda: True, budget=None):
+        """Trusted host only. Bounds are integral slots relative to this session."""
+        require(type(key) is str and re.fullmatch("[0-9a-f]{32}", key))
+        with errors(), self.connect(budget or Budget()) as (db, token):
+            row = db.execute("SELECT s.start,s.end,p.cohort,p.config FROM sessions s "
+                             "JOIN q_profile p USING(id) WHERE s.id=? AND s.scope='quality' "
+                             "AND s.end IS NOT NULL AND s.state!='running'", (key,)).fetchone()
+            require(row is not None)
+            origin, stop, cohort, config = row
+            require(0 < origin < stop <= self.now()+1 and stop-origin <= 366*86400)
+            require(re.fullmatch("[0-9a-f]{64}", cohort) and len(config) <= 8192)
+            cfg = json.loads(config)
+            cadence = cfg["cadence"]
+            require(type(cadence) is int and 1 <= cadence <= 5)
+            cutoff = math.ceil(stop-origin)
+            end = cutoff if end is None else end
+            require(all(type(n) is int for n in (start, end, finest, generation)))
+            require(0 <= start < end <= cutoff and generation > 0)
+            g = Grant(generation, int(key, 16), alias, start, end, int(token[:12], 16), cutoff,
+                      self.now()+60 if expires is None else expires, roles, fields, finest)
+            auth = Authority(g, lambda: g if current() else None, self.now)
+            require(auth.valid())
+            return Selection(auth, origin, stop, cohort, cadence, token, bool(cfg.get("rehearsal")))
+
+    def window(self, selected, start, end, **options):
+        """Resolve absolute Unix bounds to scheduled slots without rounding outwards."""
+        require(all(type(v) in (int, float) and math.isfinite(v) for v in (start, end)), "invalid")
+        require(selected.start <= start < end <= selected.end)
+        return self.read(selected, start=math.ceil(start-selected.start),
+                         end=math.ceil(end-selected.start), **options)
+
+    def check(self, selected):
+        with errors():
+            require(selected.authority.valid() and local_file(self.path) == selected.snapshot)
+
+    def summary(self, selected, **options):
+        return self.read(selected, "summary", **options)
+
+    def read(self, selected, kind, *, start=None, end=None, roles=(), limit=16, budget=None,
+             distribution=None):
+        """Subranges are relative to the visible grant. A reference is never an input."""
+        budget = budget or Budget()
+        require(selected.authority.valid())
+        g = selected.grant
+        require(kind in ("summary", "history", "events"), "invalid")
+        require(all(i is None or type(i) is int for i in (start, end)), "invalid")
+        q = Query("events" if kind == "events" else "summary", g.alias,
+                  None if start is None else start+g.start, None if end is None else end+g.start,
+                  roles, g.finest, limit)
+        w = resolve(g, q)
+        if isinstance(w, Error):
+            raise Unavailable(w.value)
+        require(w.end-w.start <= 31*86400, "narrow_window")
+        with errors(), self.connect(budget) as (db, token):
+            require(token == selected.snapshot)
+            result, histograms = collect(db, selected, w, kind, limit, budget)
+            result["reference"] = digest([g.generation, g.snapshot, g.session_key, g.start, g.end,
+                                          g.roles, g.fields, kind, result])
+        require(selected.authority.valid())
+        if distribution is not None:
+            require("latency" in g.fields)
+            distribution.update(histograms)
+        return result
+
+
+def chunks(db, selected, w, budget):
+    """Materialize at most eight small compressed blocks before releasing each statement."""
+    key = f"{selected.grant.session_key:032x}"
+    for pos in range(w.start//60*60, w.end, 8*60):
+        budget.check()
+        require(selected.authority.valid())
+        end = min(w.end, pos+8*60)
+        rows = db.execute(
+            "SELECT m.slot,m.at,m.data,r.data FROM q_minute m LEFT JOIN q_raw r "
+            "ON m.id=r.id AND m.slot=r.slot WHERE m.id=? AND m.slot>=? AND m.slot<? "
+            "ORDER BY m.slot LIMIT 9", (key, pos, end)).fetchall()
+        require(len(rows) <= 8 and all(type(t) is int and t%60 == 0 and
+                at == selected.origin+t for t, at, _, _ in rows), "archive_unavailable")
+        blocks = {slot: (data, raw) for slot, _, data, raw in rows}
+        for slot in range(pos, end, 60):
+            budget.check()
+            yield slot, *blocks.get(slot, (None, None))
+
+
+def block_for(s, w, spec, slot, left, right, data, raw, budget):
+    if data is None:
+        return summarize([], spec, s.origin, left, right), "missing", []
+    partial = left != slot or right != slot+60
+    details = w.grain == 1 and w.end-w.start <= 3600
+    block = None if partial else budget.unpack(data)
+    legacy = block is not None and "losses" not in block.get("diagnostic", {})
+    if raw is not None and (partial or legacy or details):
+        raw = budget.unpack(raw)
+        require(type(raw) is list and len(raw) <= 360, "archive_unavailable")
+        rows, seen = [], set()
+        for r in raw:
+            role, t = r["role"], r["slot"]
+            if role not in w.roles or not left <= t < right:
+                continue
+            require(type(t) is int and t % (1 if role == "gateway" else s.cadence) == 0
+                    and (role, t) not in seen and math.isfinite(r["at"]), "archive_unavailable")
+            seen.add((role, t))
+            # Do not carry spikes, host counters or seeded baselines across a grant boundary.
+            rows.append({k: r[k] for k in ("role", "slot", "at", "status", "rtt") if k in r})
+        return summarize(rows, spec, s.origin, left, right), "raw", rows
+    if partial:
+        if left != slot or right != math.ceil(s.stop-s.origin):
+            return summarize([], spec, s.origin, left, right), "excluded", []
+        block = budget.unpack(data)
+        for role in w.roles:
+            block["roles"][role]["n"] = math.ceil((right-left)/(1 if role=="gateway" else s.cadence))
+    return block, "minute", []
+
+
+def collect(db, s, w, kind, limit, budget):
+    g = s.grant
+    spec = dict(cadence=s.cadence, custom="", site="", hostStep=10)
+    totals = Totals(spec)
+    sources = dict(raw=0, minute=0, missing=0, excluded=0)
+    detail, clipped, legacy = [], False, False
+    start, end = s.origin+w.start, min(s.stop, s.origin+w.end)
+    allow_pair = "pairs" in g.fields and w.roles == ROLES and w.grain == 1
+    for slot, data, raw in chunks(db, s, w, budget):
+        left, right = max(w.start, slot), min(w.end, slot+60)
+        block, source, rows = block_for(s, w, spec, slot, left, right, data, raw, budget)
+        sources[source] += 1
+        legacy |= "losses" not in block.get("diagnostic", {})
+        for role in w.roles:
+            lane = block["roles"][role]
+            step = 1 if role == "gateway" else s.cadence
+            expected = math.ceil(right/step)-math.ceil(left/step)
+            require(lane["n"] == expected and sum(lane["counts"].values()) <= expected
+                    and all(type(n) is int and n >= 0 for n in lane["counts"].values()),
+                    "archive_unavailable")
+        totals.add(block, "selected")
+        if kind == "history":
+            lane_view = {}
+            for role in w.roles:
+                lane = block["roles"][role]
+                c = lane["counts"]
+                lane_view[role] = dict(planned=lane["n"], valid=sum(c.get(k, 0) for k in VALID),
+                                       unanswered=sum(c.get(k, 0) for k in NO_REPLY))
+            detail.append(dict(start=left-w.start, end=right-w.start, source=source, roles=lane_view))
+        if kind == "events":
+            if source == "raw":
+                points = [(r["slot"], r["role"], r["status"], r["at"]) for r in rows
+                          if r["status"] in NO_REPLY or (r["status"] == "reply" and
+                          "latency" in g.fields and r["rtt"] >= 150)]
+            else:
+                losses = block.get("diagnostic", {}).get("losses", {})
+                points = [(t, role, status, stamp) for role in w.roles
+                          for t, stamp, status, _ in losses.get(role, ()) if status in NO_REPLY]
+            for t, role, status, stamp in sorted(points):
+                require(left <= t < right, "archive_unavailable")
+                detail.append(dict(slot=t-w.start, role=role, status="high_rtt" if status=="reply" else status,
+                                   observed_ms=round((stamp-start)*1000) if start <= stamp < end else None))
+        if len(detail) > limit:
+            clipped = True
+            del detail[limit:]
+    stats = totals.finish()
+    roles, histograms = {}, {}
+    for role in w.roles:
+        r = stats["roles"][role]
+        counts = {k: r["counts"].get(k, 0) for k in VALID}
+        row = {k: r[k] for k in ("valid", "expected", "missing", "unavailable", "coverage", "noReply")}
+        row["counts"] = counts
+        if "latency" in g.fields:
+            row.update({k: r[k] for k in ("median", "p95", "maximum", "jitter")})
+            histograms[role] = totals.roles[role]["rtt"]
+        roles[role] = row
+    loss = stats["findings"]["loss"]
+    run = loss["longest"].get("both") if allow_pair else None
+    pair = None
+    if run:
+        pair = dict(rounds=run["count"], gatewayReplies=run["gateway"].get("reply", 0),
+                    unknown=run["count"]-sum(run["gateway"].get(k, 0) for k in VALID),
+                    span_s=run["span"], nominal_s=run["coverage"], outage_s=None)
+    return dict(version="quality-window/2", source="saved-icmp", alias=g.alias,
+                start=start, end=end, zone="UTC", grain_s=w.grain, cadence_s=s.cadence,
+                observer="local", clock_uncertainty_ms=None, units="ms", rehearsal=s.rehearsal,
+                active_s=end-start, sources=sources, roles=roles, pair=pair,
+                pairing=allow_pair and not legacy and not sources["missing"] and not sources["excluded"],
+                detail=detail, truncated=clipped, limits=["icmp_only", "cause_unknown"]), histograms
+
+
+def selected_slots(archive, key, start, end, **options):
+    """The desktop passes Unix times. Never include a partial leading slot."""
+    whole = archive.select(key, **options)
+    require(all(type(v) in (int, float) and math.isfinite(v) for v in (start, end)), "invalid")
+    require(whole.start <= start < end <= whole.end)
+    lo = math.ceil(start-whole.origin)
+    hi = math.ceil(end-whole.origin) if end == whole.stop else math.floor(end-whole.origin)
+    require(lo < hi, "missing_granularity")
+    selected = archive.select(key, start=lo, end=hi, **options)
+    require(whole.snapshot == selected.snapshot)
+    return selected
+
+
+def review(path, key, start, end):
+    archive = Archive(path)
+    selected = selected_slots(archive, key, start, end)
+    return archive.read(selected, "events")

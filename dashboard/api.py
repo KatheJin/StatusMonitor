@@ -65,6 +65,12 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
     if network is not None and hasattr(network, "monitor"):
         allowed["network-quality"] = {"key","start","end","day","begin","finish","single"}
         allowed["network-live"] = set()
+        allowed["network-evidence"] = {"key", "start", "end"}
+
+        @app.get(BASE + "/network-evidence")
+        def desktop_evidence(key: str, start: float, end: float):
+            from desktop.history_read import review
+            return review(network.monitor.path, key, start, end)
 
         @app.get(BASE + "/network-live")
         def desktop_live():
