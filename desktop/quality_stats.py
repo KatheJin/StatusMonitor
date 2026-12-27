@@ -3,7 +3,7 @@ from collections import Counter, deque
 from math import ceil
 
 from desktop.quality_diagnosis import Findings, describe_minute
-from desktop.quality import ECHOES, NO_REPLY, VALID, lanes
+from desktop.quality_schedule import ECHOES, NO_REPLY, VALID, lanes
 
 HOST = ("cpu", "available_memory", "read_latency", "write_latency", "rx", "tx", "links")
 

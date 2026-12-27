@@ -10,13 +10,11 @@ from time import monotonic, time
 from urllib.parse import urlsplit
 
 from desktop import monitor as m
+from desktop.quality_schedule import ECHOES, NO_REPLY, VALID, lanes
 from reporting import active_network as network
 from reporting.observer_gateway import website
 
 REHEARSAL = (0, "127.0.0.1", "rehearsal")
-ECHOES = ("gateway", "ref1", "ref2", "custom")
-NO_REPLY = ("timeout", "unreachable")
-VALID = ("reply", *NO_REPLY)
 DURATIONS = (0, 60, 900, 3600, 86400)
 OPTIONS = {"scope", "seconds", "cadence", "hostStep", "refs", "custom", "site", "https",
            "budget", "consent", "label"}
@@ -49,12 +47,6 @@ def validate(spec):
     if spec["budget"] != cost:
         raise ValueError("quality_grant")
     return dict(spec, site=site, label=spec["label"].strip())
-
-
-def lanes(spec):
-    return {"gateway": 1, "ref1": spec["cadence"], "ref2": spec["cadence"],
-            **({"custom": spec["cadence"]} if spec["custom"] else {}),
-            "host": spec["hostStep"], **({"web": 60} if spec["site"] else {})}
 
 
 def targets(spec):

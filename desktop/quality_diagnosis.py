@@ -2,7 +2,7 @@
 from collections import Counter, deque
 from datetime import datetime, timezone
 
-from desktop.quality import ECHOES, NO_REPLY, VALID
+from desktop.quality_schedule import ECHOES, NO_REPLY, VALID
 
 LANGUAGES = ("en-US", "zh-CN", "ja-JP")
 
