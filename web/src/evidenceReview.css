@@ -10,3 +10,29 @@
 .ev-grant { padding: 10px; border-left: 3px solid #168679; line-height: 1.65; font-size: 13px; margin-block: 10px; overflow-wrap: anywhere; }
 .ev-review pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ev-share fieldset { border: 0; padding: 0; margin: 10px 0; }
+.ev-compare fieldset { border: 0; padding: 0; min-width: 0; }
+.ev-compare select { max-width: 100%; }
+.ev-compare .ev-picker { max-height: 210px; overflow-y: auto; padding: 6px 12px; background: #8298ac0c; border-radius: 8px; }
+.ev-picker label { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.ev-review .ev-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 8px; margin: 12px 0; }
+.ev-metrics div { background: #1686790d; border-radius: 8px; padding: 12px; font-size: 13px; }
+.ev-metrics b { display: block; font-size: 22px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.ev-compare .ev-scroll { max-height: 460px; }
+.ev-review .ev-link { padding: 2px 6px; min-height: 24px; font-size: 12px; }
+.ev-review .ev-go { margin: 8px 0; }
+.ev-review .ev-go:disabled { opacity: .55; }
+.ev-review button[aria-pressed=true] { outline: 2px solid #168679; }
+.ev-review .ev-go, .ev-review .ev-go:hover:enabled { background: var(--accent); border-color: var(--accent); color: white; }
+.ev-review .ev-go:hover:enabled { background: var(--pressed); }
+.ev-compare .ev-metrics div { background: var(--canvas); }
+.ev-chart { margin-block: 12px; font-size: 12px; color: var(--muted); }
+.ev-chart > div { display: flex; align-items: center; }
+.ev-chart > div:first-child { gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
+.ev-chart > div:first-child span:last-child { margin-left: auto; }
+.ev-chart > div:nth-child(2) { height: 88px; border-block: 1px solid var(--edge); background: linear-gradient(transparent 49%,var(--edge) 50%,transparent 51%); }
+.ev-chart > div:nth-child(2) div { display:flex; align-items: end; height:100%; justify-content: center; gap: 2px; }
+.ev-chart > div:nth-child(n+2) > * { text-align:center; flex:1; min-width:0; }
+.ev-chart i { display:inline-block; width:29%; max-width:22px; border-radius: 3px 3px 0 0; background: var(--accent); }
+.ev-chart > div:first-child i { width: 10px; height:10px; border-radius: 2px; margin-right: 5px; }
+.ev-chart i:nth-child(2), .ev-chart > div:first-child span:nth-child(3) i { background: #4c9b94; }
+.ev-chart > div:last-child { padding-top:4px; }

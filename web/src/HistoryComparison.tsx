@@ -1,0 +1,185 @@
+import { useState } from "react";
+import { request } from "./desktopData";
+import { roleNames, textFor, type Selection } from "./evidenceText";
+
+export type Saved = {id:string;start:number;end:number|null;scope:string;target:string};
+type Lane = {valid:number;expected:number;median:number|null;p95:number|null;counts:{reply:number}};
+type Snapshot = {start:number;end:number;roles:Record<string,Lane>;reference:string;
+  sameSlotHigh:number|null;eventsShown:number;truncated:boolean};
+type Segment = {median:number|null;p95:number|null;planned:number;valid:number;active:number;
+  start:number;replies:number;missing:number;unavailable:number;sources:string[]};
+type Daily = {days:number;validDays:number;higher:number;selected:number;zone:string;role:string;
+  typical:number|null;medianDelta:number|null;referenceDays:number;samples:number;
+  rows:[string,Segment|null,Segment|null,number|null][];reference:string};
+type Contrast = {selected:Snapshot;referenceWindow:Snapshot;matched:boolean;prior:boolean;
+  medianDelta:number|null;descriptive:boolean;reference:string};
+type Around = {before:Snapshot|null;during:Snapshot;after:Snapshot|null;clipped:boolean[]};
+type Open = (id:string,start:number,end:number)=>void;
+
+const ms=(n:number|null)=>n==null?"—":n+" ms";
+const ratio=(n:number,total:number)=>total?n+"/"+total:"—";
+const pad=(h:number)=>String(h).padStart(2,"0")+":00";
+
+function keys(ids:string[]){
+  const bytes=ids.flatMap(id=>(id.match(/../g)??[]).map(x=>parseInt(x,16)));
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_");
+}
+
+function endpoint(props:Selection, options:Record<string,string|number>){
+  const args=new URLSearchParams({key:props.id,start:String(props.start),end:String(props.end)});
+  for(const [key,value] of Object.entries(options)) args.set(key,String(value));
+  return "history-compare?"+args;
+}
+
+export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}){
+  const {lang,sessions,open,start,end}=props;
+  const t=textFor(lang),names=roleNames(lang);
+  const [mode,setMode]=useState("days"),[days,setDays]=useState(7);
+  const [role,setRole]=useState("ref1"),[zone,setZone]=useState("local");
+  const [hour,setHour]=useState(19),[control,setControl]=useState(18);
+  const [ids,choose]=useState<string[]>([]);
+  const [descriptive,allow]=useState(false);
+  const [result,set]=useState<Daily|Contrast>();
+  const [busy,wait]=useState(false),[error,fail]=useState(false);
+  const stamp=(v:number)=>new Date(v*1000).toLocaleString(lang,{hour12:false});
+  const options=sessions.filter(s=>s.scope==="quality" && s.end!=null &&
+    (mode==="compare"?s.id!==props.id:s.start<start && s.end>start-(days+2)*86400));
+  const title=(s:Saved)=>stamp(s.start)+" · "+s.target;
+  const hours=Array.from({length:24},(_,i)=><option value={i} key={i}>{pad(i)}</option>);
+  async function calculate(){
+    wait(true);fail(false);set(undefined);
+    try{
+      const url=endpoint(props,{mode,days,hour,control,role,zone,descriptive:String(descriptive),keys:keys(ids)});
+      set(await request<Daily|Contrast>(url));
+    }catch{fail(true)}finally{wait(false)}
+  }
+  const openSegment=(part:Segment,alias:string)=>{
+    const id=ids[Number(alias.slice(1))-1],s=sessions.find(s=>s.id===id);
+    if(s?.end) open(id,Math.max(s.start,part.start),Math.min(s.end,part.start+3600));
+  };
+  const peak=result && "rows" in result ? Math.max(1,...result.rows.flatMap(([,a,b])=>[a?.median??0,b?.median??0])):1;
+  const segment=(part:Segment|null)=>part?<td>
+    <b>{ms(part.median)}</b> · {ms(part.p95)}
+    <small>{part.active}s · {ratio(part.valid,part.planned)} · {ratio(part.valid-part.replies,part.valid)}</small>
+    {(part.missing>0 || part.unavailable>0) && <small>{t("漏采 / 不可测","欠測 / 測定不可","Missing / unavailable")} {part.missing} / {part.unavailable}</small>}
+    {part.sources.map((alias,i)=><button className="ev-link" key={alias} onClick={()=>openSegment(part,alias)}>
+      {t("回看","表示","Review")}{part.sources.length>1?" "+(i+1):""}</button>)}
+  </td>:<td>{t("无记录","記録なし","No record")}</td>;
+  return <details className="ev-compare">
+    <summary>{t("与平常相比","普段との比較","Compare with previous days")}</summary>
+    <p>{stamp(start)} – {stamp(end)} · {t("选区时间","選択期間","Selected interval")}</p>
+    <fieldset disabled={busy} onChange={()=>{set(undefined);fail(false)}}>
+      <div className="q-row">
+        <select aria-label={t("比较方式","比較方法","Comparison")} value={mode} onChange={e=>{setMode(e.target.value);choose([])}}>
+          <option value="days">{t("每日时段","日別の時間帯","Daily hours")}</option>
+          <option value="compare">{t("另一个会话","別のセッション","Another session")}</option>
+        </select>
+        <select aria-label={t("目标","対象","Target")} value={role} onChange={e=>setRole(e.target.value)}>
+          {Object.entries(names).map(([k,v])=><option value={k} key={k}>{v}</option>)}
+        </select>
+        {mode==="days" && <>
+          <select aria-label={t("天数","日数","Days")} value={days} onChange={e=>{setDays(+e.target.value);choose([])}}>
+            {[7,30].map(n=><option key={n} value={n}>{n} {t("天","日","days")}</option>)}
+          </select>
+          <label>{t("观察","対象","Target hour")} <select value={hour} onChange={e=>setHour(+e.target.value)}>{hours}</select></label>
+          <label>{t("对照","比較","Control hour")} <select value={control} onChange={e=>setControl(+e.target.value)}>{hours}</select></label>
+          <select aria-label={t("时区","時間帯","Time zone")} value={zone} onChange={e=>setZone(e.target.value)}>
+            <option value="local">{t("本机时区","端末の時間帯","Local time")}</option><option>UTC</option>
+          </select>
+        </>}
+      </div>
+      {mode==="days"?<>
+        <p>{t("选择参照会话。只比较选区开始日前的完整日期，每个时段为一小时。","参照セッションを選択します。選択開始日より前の各日を1時間ずつ比較します。","Select reference sessions. Compare one-hour intervals on complete dates before the selection starts.")}</p>
+        <details className="ev-picker"><summary>{t("选择参照会话","参照セッションを選択","Select reference sessions")} · {ids.length}/32</summary>
+          {options.map(s=><label key={s.id}><input type="checkbox" checked={ids.includes(s.id)}
+            disabled={ids.length>=32&&!ids.includes(s.id)}
+            onChange={e=>choose(e.target.checked?[...ids,s.id]:ids.filter(x=>x!==s.id))}/>{title(s)}</label>)}
+        </details>
+      </>:<>
+        <select aria-label={t("参照会话","参照セッション","Reference session")} value={ids[0]??""} onChange={e=>choose(e.target.value?[e.target.value]:[])}>
+          <option value="">{t("选择参照会话","参照セッションを選択","Select a reference session")}</option>
+          {options.map(s=><option key={s.id} value={s.id}>{title(s)}</option>)}
+        </select>
+        <label><input type="checkbox" checked={descriptive} onChange={e=>allow(e.target.checked)}/>
+          {t("仅并排显示，允许不同路径或较晚的会话","並べて表示のみ。異なる経路や後の記録も可","Side by side only, including other paths or later sessions")}</label>
+      </>}
+      {!options.length && <p>{t("没有可选的已结束会话。","選べる終了済みセッションがありません。","No eligible closed sessions.")}</p>}
+      <button className="ev-go" disabled={!ids.length||(mode==="days"&&hour===control)} onClick={calculate}>
+        {busy?t("计算中…","計算中…","Calculating…"):t("计算对照","比較する","Calculate comparison")}</button>
+    </fieldset>
+    {error&&<p role="alert">{t("无法比较。请选择同路径、不重叠的较早记录，或减少选择。","比較できません。同じ経路の重複しない過去の記録を選ぶか、件数を減らしてください。","Choose fewer, non-overlapping earlier records with the same path and settings.")}</p>}
+    {result && "rows" in result && <>
+      <p>{names[role]} · {result.rows[0][0]} – {result.rows.at(-1)?.[0]} · {zone==="UTC"?"UTC":t("本机时区","端末の時間帯","Local time")}</p>
+      <div className="ev-metrics">
+        <div>{t("可比天数","比較可能な日","Comparable days")}<b>{result.validDays}/{days}</b></div>
+        <div>{t("缺少对照","比較不足","Insufficient pairs")}<b>{days-result.validDays}</b></div>
+        <div>{t("升高 ≥20 ms","上昇 ≥20 ms","Higher by ≥20 ms")}<b>{ratio(result.higher,result.validDays)}</b></div>
+        <div>{t("日差中位数","日別差の中央値","Median daily change")}<b>{ms(result.medianDelta)}</b></div>
+      </div>
+      <p>{t("观察时段的日常中位数","対象時間の通常の中央値","Typical target-hour median")} <b>{ms(result.typical)}</b>
+        {" · "}{result.referenceDays} {t("天","日","days")} · {result.samples} {t("个应答","応答","replies")}</p>
+      <div className="ev-chart" aria-hidden="true">
+        <div><span>{t("每日中位数","日別中央値","Daily medians")}</span>
+          <span><i/>{pad(hour)}</span><span><i/>{pad(control)}</span><span>{peak} ms</span>
+        </div>
+        <div>{result.rows.map(([day,a,b])=><div key={day} title={day+" · "+ms(a?.median??null)+" / "+ms(b?.median??null)}>
+          {[a,b].map((v,i)=>v?.median!=null?<i key={i} style={{height:Math.max(2,v.median/peak*100)+"%"}}/>:<span key={i}>–</span>)}
+        </div>)}</div>
+        <div>{result.rows.map(([day],i)=><span key={day}>{days===7?day.slice(5):i%5===0?day.slice(8):""}</span>)}</div>
+      </div>
+      <small>{t("每小时至少 3 个应答且覆盖 ≥50%。日常水平至少需 3 天。重复升高不能证明周期或原因。","各時間帯に3応答以上かつ網羅率50%以上。通常値は3日以上必要です。繰り返しは周期や原因の証明ではありません。","Each hour needs ≥3 replies and ≥50% coverage of planned slots. Typical levels need ≥3 days. Repetition does not establish periodicity or cause.")}</small>
+      <small>{t("每格依次显示中位数、P95、监测秒数、有效/计划、未应答/有效。","各欄に中央値、P95、監視秒数、有効/予定、無応答/有効を表示。","Each cell shows median, P95, monitored seconds, valid/planned and no reply/valid.")}</small>
+      <div className="ev-scroll"><table><thead><tr>
+        <th>{t("日期","日付","Date")}</th><th>{pad(hour)} – {pad((hour+1)%24)}</th>
+        <th>{pad(control)} – {pad((control+1)%24)}</th><th>Δ</th>
+      </tr></thead><tbody>{result.rows.map(([day,a,b,d])=><tr key={day}>
+        <td>{day}</td>{segment(a)}{segment(b)}<td>{ms(d)}</td>
+      </tr>)}</tbody></table></div>
+    </>}
+    {result && "selected" in result && !("rows" in result) && <>
+      <p>{names[role]} · {result.descriptive?t("仅描述，不作为历史基准","記述のみ、基準外","Descriptive only"):
+        t("中位数差","中央値の差","Median change")+" "+ms(result.medianDelta)}</p>
+      {!result.matched&&<p>{t("路径或采样设置不同","経路または設定が異なります","Different path or settings")}</p>}
+      {!result.prior&&<p>{t("参照会话并非完全早于选区","参照先は過去のみではありません","Reference does not entirely precede selection")}</p>}
+      {[result.selected,result.referenceWindow].map((s,i)=>{
+        const r=s.roles[role];
+        return <div className="ev-grant" key={i}>
+          {i?t("参照","参照","Reference"):t("选区","選択範囲","Selection")} · {stamp(s.start)} – {stamp(s.end)}
+          <p>{t("有效 / 计划","有効 / 予定","Valid / planned")} {ratio(r.valid,r.expected)} ·
+            {t(" 未应答 / 有效"," 無応答 / 有効"," No reply / valid")} {ratio(r.valid-r.counts.reply,r.valid)} ·
+            {t(" 中位数"," 中央値"," Median")} {ms(r.median)} · P95 {ms(r.p95)}</p>
+          {i===1&&<button onClick={()=>open(ids[0],s.start,s.end)}>{t("回看","表示","Review")}</button>}
+        </div>
+      })}
+    </>}
+    {result && <small>{t("证据","証拠","Evidence")} · {result.reference.slice(0,16)}</small>}
+  </details>
+}
+
+export function IncidentContext(props:Selection & {slot:number;duration:number}){
+  const t=textFor(props.lang), names=roleNames(props.lang);
+  const [margin,change]=useState(60),[data,set]=useState<Around>(),[failed,fail]=useState(false);
+  const [busy,wait]=useState(false);
+  async function load(){
+    wait(true);fail(false);set(undefined);
+    try{
+      set(await request<Around>(endpoint(props,{mode:"context",offset:props.slot,duration:props.duration,margin})));
+    }catch{fail(true)}finally{wait(false)}
+  }
+  return <div>
+    <label>{t("前后各","前後","Either side")} <select disabled={busy} value={margin} onChange={e=>{change(+e.target.value);set(undefined)}}>
+      {[15,30,60,120,300].map(v=><option key={v} value={v}>{v} s</option>)}</select></label>
+    <button onClick={load} disabled={busy}>{t("核对事件前后","前後を確認","Compare before and after")}</button>
+    {failed&&<p role="alert">{t("证据不可用","記録を利用できません","Evidence unavailable")}</p>}
+    {data && <>
+      {data.clipped.some(Boolean)&&<p>{t("已按选区边界截短。","選択範囲内に制限しました。","Clipped to the selected window.")}</p>}
+      {[data.before,data.during,data.after].map((x,i)=><div key={i} className="ev-grant">
+        <b>{[t("之前","前","Before"),t("期间","該当区間","During"),t("之后","後","After")][i]}</b> ·
+        {x?<>{new Date(x.start*1000).toLocaleTimeString(props.lang)} – {new Date(x.end*1000).toLocaleTimeString(props.lang)}
+          <p>{t("未应答 / 有效","無応答 / 有効","No reply / valid")} · {Object.entries(x.roles).map(([k,v])=>names[k]+" "+ratio(v.valid-v.counts.reply,v.valid)).join(" · ")}</p>
+          <small>{t("三路同轮 ≥150 ms","3経路同時 ≥150 ms","All three ≥150 ms in same slot")} {x.sameSlotHigh??"—"} ·
+            {t(" 异常记录"," 異常記録"," Incident records")} {x.eventsShown}{x.truncated?"+":""}</small></>:t("无记录","記録なし","No record")}
+      </div>)}
+    </>}
+  </div>
+}

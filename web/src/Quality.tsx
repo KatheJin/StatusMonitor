@@ -1032,7 +1032,8 @@ function Period({
           <Evidence key={JSON.stringify(query)} lang={lang} view={result} zoom={zoom}/>
           {source.end && query.single && query.day==="all" && query.begin===0 && query.finish===24 && !dirty &&
             <EvidenceReview key={JSON.stringify(query)} lang={lang} id={source.id}
-              start={query.start} end={query.end} zoom={zoom}/>}
+              start={query.start} end={query.end} zoom={zoom} sessions={sessions}
+              open={(id,a,b)=>choose({...query,key:id,start:a,end:b})}/>}
           <p>{l("note")}</p>
           <fieldset disabled={dirty||saving} className="q-row exports">
             <button disabled={saving} onClick={() => download("qualityCsv")}>
