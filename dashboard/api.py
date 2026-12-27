@@ -67,6 +67,21 @@ def create_app(workspace, *, port=8765, dist=None, journal=None, diagnostic_mode
         allowed["network-live"] = set()
         allowed["network-evidence"] = {"key", "start", "end"}
 
+        allowed["network-history-compare"] = {
+            "key", "start", "end", "mode", "keys", "role", "days", "hour", "control",
+            "zone", "descriptive", "offset", "duration", "margin"}
+
+        @app.get(BASE + "/network-history-compare")
+        def history_compare(key: str, start: float, end: float, mode: str, keys: str = "",
+                            role: str = "ref1", days: int = 7, hour: int = 19, control: int = 18,
+                            zone: str = "local", descriptive: bool = False, offset: int = 0,
+                            duration: int = 1, margin: int = 60):
+            from desktop.history_compare import desktop_analysis
+            return desktop_analysis(network.monitor.path, key=key, start=start, end=end, mode=mode,
+                                    keys=keys, role=role, days=days, hour=hour, control=control,
+                                    zone=zone, descriptive=descriptive, offset=offset,
+                                    duration=duration, margin=margin)
+
         @app.get(BASE + "/network-evidence")
         def desktop_evidence(key: str, start: float, end: float):
             from desktop.history_read import review

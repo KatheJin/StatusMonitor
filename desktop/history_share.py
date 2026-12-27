@@ -179,6 +179,9 @@ class Store:
         return result
 
     def query(self, name, args, items, budget):
+        if name in ("get_baseline", "compare_sessions") or (
+                name == "get_incidents" and "margin" in args):
+            return self.analyze(name, args, items, budget)
         modes = {"get_monitoring_history": "history", "get_session_summary": "summary",
                  "get_incidents": "events"}
         require(name in modes, "unknown_tool")
@@ -220,3 +223,30 @@ class Store:
             self.cursors[token] = binding, top
             result["next"] = token
         return result
+
+    def analyze(self, name, args, items, budget):
+        from desktop.history_compare import around, contrast, daily
+
+        def window(alias, comparison=True):
+            require(type(alias) is str)
+            item = next((i for i in items if i["alias"] == alias), None)
+            require(item and (not comparison or item["compare"] is True))
+            return bind(self.archive, item, budget)
+
+        if name == "get_incidents":
+            require(set(args) == {"alias", "start", "end", "margin"}, "invalid")
+            return around(self.archive, window(args["alias"], False),
+                          args["start"], args["end"], args["margin"], budget=budget)
+        focus = window(args.get("alias"))
+        role = args.get("role", "ref1")
+        if name == "compare_sessions":
+            require(not set(args)-{"alias", "reference", "role", "descriptive"}, "invalid")
+            return contrast(self.archive, focus, window(args.get("reference")), role=role,
+                            descriptive=args.get("descriptive", False), budget=budget)
+        require(not set(args)-{"alias", "references", "role", "days", "hour", "control"}, "invalid")
+        refs = args.get("references")
+        require(type(refs) is list and 1 <= len(refs) <= MAX_WINDOWS and
+                all(type(a) is str for a in refs) and len(set(refs)) == len(refs), "invalid")
+        return daily(self.archive, focus, [window(a) for a in refs], role=role,
+                     days=args.get("days", 7), hour=args.get("hour", 19),
+                     control=args.get("control", 18), zone="UTC", budget=budget)

@@ -157,3 +157,27 @@ def around(archive, selection, start, end, margin=60, *, budget=None):
     return finish(archive, [selection],
                   dict(before=sections[0], during=sections[1], after=sections[2],
                        clipped=[start < margin, end+margin > size], margin=margin), budget)
+
+def desktop_analysis(path, *, key, start, end, mode, keys="", role="ref1", days=7, hour=19,
+                     control=18, zone="local", descriptive=False, offset=0, duration=1, margin=60):
+    """Window-only route. Resolve only keys the owner explicitly selected in the history view."""
+    from base64 import b64decode
+    from desktop.history_read import Archive, selected_slots
+
+    archive = Archive(path)
+    budget = Budget()
+    selected = selected_slots(archive, key, start, end, alias="s0", budget=budget)
+    if mode == "context":
+        return around(archive, selected, offset, offset+duration, margin, budget=budget)
+    require(type(keys) is str and len(keys) <= 700, "invalid")
+    raw = b64decode(keys, altchars=b"-_", validate=True)
+    require(0 < len(raw) <= 32*16 and len(raw)%16 == 0, "invalid")
+    ids = [raw[i:i+16].hex() for i in range(0,len(raw),16)]
+    require(len(set(ids)) == len(ids), "invalid")
+    refs = [archive.select(k, alias=f"s{i+1}", budget=budget) for i,k in enumerate(ids)]
+    if mode == "compare":
+        require(len(refs)==1, "invalid")
+        return contrast(archive, selected, refs[0], role=role, descriptive=descriptive, budget=budget)
+    require(mode == "days", "invalid")
+    return daily(archive, selected, refs, role=role, days=days, hour=hour, control=control,
+                 zone=zone, budget=budget)

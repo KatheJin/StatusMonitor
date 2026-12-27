@@ -23,6 +23,8 @@ def tools():
     window = dict(alias=ALIAS, start=OFFSET, end=OFFSET,
                   roles=dict(type="array", uniqueItems=True, items={"enum": list(ROLES)}))
     page = dict(window, cursor={"type": "string", "maxLength": 32})
+    hour = {"type": "integer", "minimum": 0, "maximum": 23}
+    role = {"enum": list(ROLES)}
     return [
         schema("list_sessions", "Only explicitly shared closed windows. Unix seconds, UTC.", {}, ()),
         schema("get_session_summary", "Coverage, ICMP denominators and optional latency. "
@@ -30,7 +32,17 @@ def tools():
         schema("get_monitoring_history", "Up to eight minutes per page. Send next as cursor with "
                "unchanged arguments. Offsets in seconds. Statistics apply only to scanned.", page),
         schema("get_incidents", "Up to 15 minutes per page. Offsets in seconds. Narrow the window "
-               "if truncated. Reply latency >=150 ms requires retained samples.", page),
+               "if truncated. For before/during/after send alias, start, end and margin only.",
+               dict(page, margin={"type":"integer", "minimum":1, "maximum":300})),
+        schema("compare_sessions", "Compare two independently approved windows. Use descriptive "
+               "for differing paths or later windows, with no historical delta.",
+               dict(alias=ALIAS, reference=ALIAS, role=role, descriptive={"type":"boolean"}),
+               ("alias", "reference")),
+        schema("get_baseline", "Prior complete UTC dates only. Supply approved reference aliases. "
+               "Rows contain date, target, control and median difference in ms. No periodicity inference.",
+               dict(alias=ALIAS, references=dict(type="array", minItems=1, maxItems=32,
+                    uniqueItems=True, items=ALIAS), days={"enum":[7,30]}, role=role, hour=hour,
+                    control=hour), ("alias", "references")),
     ]
 
 
