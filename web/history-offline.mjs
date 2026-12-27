@@ -101,6 +101,10 @@ try{
         }
         const cols=q(".ev-chart > div:nth-child(2) > div");
         assert.ok((await cols.nth(days-7).locator("i").first().boundingBox()).height>0);
+        const colors=icons=>icons.map(i=>getComputedStyle(i).backgroundColor);
+        const legend=await q(".ev-chart > div:first-child i").evaluateAll(colors);
+        assert.notEqual(legend[0],legend[1]);
+        assert.deepEqual(await cols.nth(days-3).locator("i").evaluateAll(colors),legend);
         assert.equal(await cols.nth(days-2).innerText(),"×");
         assert.equal(await cols.last().innerText(),"?");
         assert.match(await cells.last().innerText(),/30\/30/);
