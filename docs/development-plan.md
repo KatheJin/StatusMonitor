@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Tasks 026B–D · Local history candidate
+
+Review [saved evidence, scoped stdio access and calendar comparisons](task-026bcd.md) alongside the [desktop controls](windows-desktop.md). This branch uses synthetic archives for local verification. Native distribution, external client acceptance and live model work remain separate.
+
 ## Task 026A · Offline evidence and decision tests
 
 The [offline verification guide](task-026a.md) covers the [shared read contract](evidence-query.md), synthetic fixtures and a removable decision harness. Real history access, local protocol integration and model providers remain separate work.

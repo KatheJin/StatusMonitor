@@ -237,3 +237,13 @@ Open a closed multi-target session in History. Use one session, all days and all
 This mode uses a separate local stdio invocation with the additional argument `--history` after `desktop.mcp`. The existing one-time report configuration retains its original scope. Settings shows a history-only example. Do not register it for offline tests. The grant applies to the current Windows user. Any permitted local client can retain or forward the returned data. Revocation cannot recall copies. Same-user file access is outside this protocol boundary.
 
 The list contains only shared windows. Supply an alias and optional whole-second offsets relative to the shared start. Summary accepts up to one day per call. History and incident pages report the actual scanned offsets. Pass the next cursor with unchanged arguments to the same process. A truncated incident list needs a narrower request. Avoid drawing full-period conclusions from pages. No tool accepts a path, command, address or database query.
+
+### Compare saved hours and review an incident
+
+From the same selection, open **Compare with previous days**. Choose a role, local time or UTC, 7 or 30 days, the target hour and a different control hour. Select the closed sessions to include. The selection's start date and later dates are excluded. Switch the trend between median, P95, coverage and no reply. **Review** in the table reopens the contributing session and hour. Check monitored seconds as well as coverage. A minute of observations can cover all its planned slots while leaving most of the hour unobserved.
+
+Only hours with three or more replies and at least half of scheduled observations valid enter the daily comparisons. A typical level needs three qualifying target dates. A daily rise of 20 ms or more is a descriptive flag. Repetition alone cannot establish periodicity, cause or responsibility. For **Another session**, choose an earlier matching session. Explicit side-by-side mode permits a different path or later session without a historical difference.
+
+In **Review incidents**, choose a scheduled event to open the timeline or compare before, during and after. Adjust the margin and check for clipping. Triple peaks require aligned samples of at least 150 ms. A dash means the evidence is unavailable. A summary can retain timed non-replies after individual RTT observations expire.
+
+Allow comparisons separately for each shared window, including the focus. The history tools use UTC. Include latency statistics on every window for a daily baseline. See [offline checks and limits](task-026bcd.md) before assessing an isolated candidate.
