@@ -40,6 +40,7 @@ class Selection:
     cadence: int
     snapshot: str
     rehearsal: bool
+    seal: str | None = None
 
     @property
     def grant(self):
@@ -59,6 +60,7 @@ class Budget:
         self.deadline = min(monotonic()+3, deadline) if deadline is not None else monotonic()+3
         self.cancelled = cancelled
         self.remaining = 64 * 1024**2
+        self.inspect_bytes = 96 * 1024**2
 
     def check(self):
         require(not self.cancelled(), "cancelled")
@@ -119,6 +121,32 @@ def comparable(left, right):
             and left.rehearsal == right.rehearsal)
 
 
+def selection_seal(db, path, key, meta, start, end, finest, budget):
+    """Persist a closed selection across unrelated commits, never across file replacement."""
+    info = path.stat()
+    require(info.st_ino != 0)
+    identity = (info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", None))
+    h = sha256(digest(["closed-window/1", identity, key, meta, start, end, finest]).encode())
+    # Hash the entire contributing block at either edge. Never decode or disclose the
+    # adjacent observations. Release each statement before hashing its result.
+    for pos in range(start//60*60, end, 480):
+        budget.check()
+        rows = db.execute(
+            "SELECT m.slot,m.at,m.data,r.data FROM q_minute m LEFT JOIN q_raw r "
+            "ON m.id=r.id AND m.slot=r.slot AND ? WHERE m.id=? AND m.slot>=? AND m.slot<? "
+            "ORDER BY m.slot LIMIT 9", (finest == 1, key, pos, min(pos+480, end))).fetchall()
+        require(len(rows) <= 8, "archive_unavailable")
+        for slot, stamp, data, raw in rows:
+            h.update(digest([slot, stamp, raw is not None]).encode())
+            for blob in (data,) if raw is None else (data, raw):
+                require(type(blob) is bytes and len(blob) <= 2**20, "too_large")
+                budget.inspect_bytes -= len(blob)
+                require(budget.inspect_bytes >= 0, "too_large")
+                h.update(len(blob).to_bytes(4, "big"))
+                h.update(blob)
+    return h.hexdigest()
+
+
 class Archive:
     def __init__(self, path, now=time):
         self.path = Path(path)
@@ -144,15 +172,16 @@ class Archive:
         require(local_file(self.path) == token)
 
     def select(self, key, *, start=0, end=None, roles=ROLES, finest=1, fields=FIELDS,
-               generation=1, alias="s1", expires=None, current=lambda: True, budget=None, utc=None):
+               generation=1, alias="s1", expires=None, current=lambda: True, budget=None, utc=None, pinned=False):
         """Trusted host only. Bounds are integral slots relative to this session."""
         require(type(key) is str and re.fullmatch("[0-9a-f]{32}", key))
-        with errors(), self.connect(budget or Budget()) as (db, token):
-            row = db.execute("SELECT s.start,s.end,p.cohort,p.config FROM sessions s "
+        budget = budget or Budget()
+        with errors(), self.connect(budget) as (db, token):
+            row = db.execute("SELECT s.start,s.end,p.cohort,p.config,s.state FROM sessions s "
                              "JOIN q_profile p USING(id) WHERE s.id=? AND s.scope='quality' "
                              "AND s.end IS NOT NULL AND s.state!='running'", (key,)).fetchone()
-            require(row is not None)
-            origin, stop, cohort, config = row
+            require(row is not None, "selection_changed" if pinned else "authorization_unavailable")
+            origin, stop, cohort, config, _ = row
             require(0 < origin < stop <= self.now()+1 and stop-origin <= 366*86400)
             require(re.fullmatch("[0-9a-f]{64}", cohort) and len(config) <= 8192)
             cfg = json.loads(config)
@@ -167,11 +196,12 @@ class Archive:
             require(0 <= start < end <= cutoff and generation > 0)
             if finest == 60:
                 require(end <= stop-origin, "missing_granularity")
-            g = Grant(generation, int(key, 16), alias, start, end, int(token[:12], 16), cutoff,
+            seal = selection_seal(db, self.path, key, row, start, end, finest, budget) if pinned else None
+            g = Grant(generation, int(key, 16), alias, start, end, int((seal or token)[:12], 16), cutoff,
                       self.now()+60 if expires is None else expires, roles, fields, finest)
             auth = Authority(g, lambda: g if current() else None, self.now)
             require(auth.valid())
-            return Selection(auth, origin, stop, cohort, cadence, token, bool(cfg.get("rehearsal")))
+            return Selection(auth, origin, stop, cohort, cadence, token, bool(cfg.get("rehearsal")), seal)
 
     def window(self, selected, start, end, **options):
         """Resolve absolute Unix bounds to scheduled slots without rounding outwards."""

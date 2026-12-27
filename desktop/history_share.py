@@ -8,7 +8,7 @@ from collections import deque
 from threading import Lock
 from time import monotonic
 
-from desktop.history_read import Archive, Budget, digest, errors, local_file, require, selected_slots
+from desktop.history_read import Archive, Budget, Unavailable, digest, errors, local_file, require, selected_slots
 from reporting.evidence_query import ROLES
 
 NAME = "history-grants-v1"
@@ -59,8 +59,8 @@ def bind(archive, item, budget=None):
     view = archive.select(item["key"], start=item["start"], end=item["end"],
                           roles=tuple(item["roles"]), finest=item["grain"],
                           fields=tuple(item["fields"]), generation=item["generation"],
-                          alias=item["alias"], expires=item["expires"], budget=budget)
-    require(view.snapshot == item["snapshot"])
+                          alias=item["alias"], expires=item["expires"], budget=budget, pinned=True)
+    require(view.seal == item["snapshot"], "selection_changed")
     return view
 
 
@@ -91,7 +91,9 @@ def preview(archive, args):
     if args["grain"] == 60:
         lo, hi = ((lo+59)//60)*60, (int(selected.end-selected.origin)//60)*60
     require(lo < hi, "missing_granularity")
-    item = dict(key=args["key"], snapshot=selected.snapshot, start=lo, end=hi, fields=fields,
+    pinned = archive.select(args["key"], start=lo, end=hi, finest=args["grain"], pinned=True)
+    require(pinned.snapshot == selected.snapshot)
+    item = dict(key=args["key"], snapshot=pinned.seal, start=lo, end=hi, fields=fields,
                 roles=list(roles), grain=args["grain"], generation=secrets.randbits(120)+1,
                 alias="s"+str(secrets.randbelow(90000000)+10000000),
                 expires=int(archive.now())+args["minutes"]*60, compare=args["compare"])
@@ -119,10 +121,10 @@ def manage(runs, action, args):
         bind(archive, item)
         with runs.read_db() as db:
             previous = load(db)
-        # Keep only live windows on this pinned archive. No implicit grant for other sessions.
-        keep = [i for i in previous if i["expires"] > archive.now() and i["snapshot"] == item["snapshot"]
+        # Each window carries its own seal. Always revalidate on lookup, including list.
+        keep = [i for i in previous if i["expires"] > archive.now()
                 and (i["key"],i["start"],i["end"]) != (item["key"],item["start"],item["end"])]
-        require(all(i["alias"] != item["alias"] for i in keep))
+        require(all(i["alias"] != item["alias"] for i in previous))
         change(runs, keep+[item])
         return {"enabled": True, "alias": item["alias"]}
     require(action == "historyStatus")
@@ -154,11 +156,20 @@ class Store:
     def list(self, budget=None):
         budget = budget or Budget()
         items = self.grants()
-        public = [describe(item, bind(self.archive, item, budget)) for item in items]
-        require(items == self.grants())
-        if items:
-            require(items[0]["snapshot"] == local_file(self.archive.path))
-        return public
+        with errors():
+            stamp = local_file(self.archive.path) if items else None
+            public = []
+            for item in items:
+                try:
+                    public.append(describe(item, bind(self.archive, item, budget)))
+                except Unavailable as exc:
+                    if str(exc) != "selection_changed":
+                        raise
+            require(items == self.grants())
+            if items:
+                require(stamp == local_file(self.archive.path))
+            budget.check()
+            return public
 
     def read(self, name, args, budget=None):
         budget = budget or Budget()
@@ -177,6 +188,7 @@ class Store:
     def _read(self, name, args, budget):
         require(type(args) is dict and type(name) is str, "invalid")
         items = self.grants()
+        stamp = local_file(self.archive.path) if items else None
         if name == "list_sessions":
             require(not args, "invalid")
             result = {"sessions": self.list(budget)}
@@ -185,7 +197,7 @@ class Store:
         require(len(json_text(result)) <= 16*1024, "narrow_window")
         require(items == self.grants())
         if items:
-            require(local_file(self.archive.path) == items[0]["snapshot"])
+            require(local_file(self.archive.path) == stamp)
         budget.check()
         return result
 

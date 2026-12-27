@@ -147,6 +147,83 @@ class Sharing(unittest.TestCase):
         fresh = self.store.read("get_monitoring_history", {"alias":new})
         self.assertNotEqual(fresh["reference"], page["reference"])
 
+    def test_unrelated_writer_keeps_alias_and_cursor(self):
+        args = {"alias": self.owner.grant()}
+        first = self.store.read("get_monitoring_history", args)
+        ready = threading.Event()
+        release = threading.Event()
+        def writer():
+            with closing(sqlite3.connect(self.owner.monitor.path)) as db:
+                with db:
+                    db.execute("UPDATE q_profile SET latest=latest+1 WHERE id=?", (key(2),))
+                    db.execute("DELETE FROM q_raw WHERE id=?", (key(2),))
+                ready.set()
+                release.wait(5)
+        worker = threading.Thread(target=writer)
+        worker.start()
+        try:
+            self.assertTrue(ready.wait(3))
+            self.assertEqual(self.store.list()[0]["alias"], args["alias"])
+            self.assertEqual(self.store.read("get_monitoring_history", args)["reference"], first["reference"])
+            second = self.store.read("get_monitoring_history", dict(args, cursor=first["next"]))
+            self.assertEqual(second["scanned"], [480,960])
+        finally:
+            release.set()
+            worker.join(5)
+
+    def test_mutations_and_replacement_break_alias_and_cursor(self):
+        import shutil
+        for change in ("minute", "raw", "session", "prune", "replacement"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                owner = Owner(Path(tmp).absolute())
+                path = owner.monitor.path
+                store = Store(owner.path, Archive(path))
+                args = dict(alias=owner.grant())
+                token = store.read("get_monitoring_history", args)["next"]
+                if change == "replacement":
+                    clone = path.with_suffix(".copy")
+                    shutil.copy2(path, clone)
+                    clone.replace(path)
+                else:
+                    with closing(sqlite3.connect(path)) as db, db:
+                        db.execute({
+                            "minute": "UPDATE q_minute SET data=x'00' WHERE id=? AND slot=900",
+                            "raw": "DELETE FROM q_raw WHERE id=? AND slot=1140",
+                            "session": "UPDATE sessions SET end=end-1 WHERE id=?",
+                            "prune": "DELETE FROM sessions WHERE id=?",
+                        }[change], (key(1),))
+                for request in (args, dict(args, cursor=token)):
+                    with self.assertRaises(Unavailable):
+                        store.read("get_monitoring_history", request)
+
+    def test_unrelated_commits_between_pages_and_change_at_delivery(self):
+        alias = self.owner.grant()
+        args = {"alias": alias}
+        page = self.store.read("get_monitoring_history", args)
+        with closing(sqlite3.connect(self.owner.monitor.path)) as db:
+            for offset in (480, 960):
+                def commit():
+                    with closing(sqlite3.connect(self.owner.monitor.path)) as writer, writer:
+                        writer.execute("UPDATE sessions SET spent=spent+1 WHERE id=?", (key(2),))
+                thread = threading.Thread(target=commit)
+                thread.start()
+                thread.join(5)
+                self.assertEqual(db.execute("SELECT spent FROM sessions WHERE id=?", (key(2),)).fetchone()[0],
+                                 offset//480)
+                page = self.store.read("get_monitoring_history", dict(args, cursor=page["next"]))
+                self.assertEqual(page["scanned"][0], offset)
+        other = self.owner.grant(key=key(2), start=EPOCH+1500, end=EPOCH+1620)
+        original = self.store.archive.read
+        def prune_before_return(*a, **kw):
+            result = original(*a, **kw)
+            with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+                db.execute("DELETE FROM q_minute WHERE id=? AND slot=900", (key(1),))
+            return result
+        self.store.archive.read = prune_before_return
+        with self.assertRaises(Unavailable):
+            self.store.read("get_session_summary", args)
+        self.assertEqual([row["alias"] for row in self.store.list()], [other])
+
     def test_snapshot_and_multiple_clients(self):
         args = {"alias":self.owner.grant()}
         other = Store(self.owner.path, Archive(self.owner.monitor.path))

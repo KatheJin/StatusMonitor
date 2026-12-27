@@ -117,7 +117,7 @@ def daily(archive, focus, references, *, role="ref1", days=7, hour=19, control=1
 
 
 def finish(archive, selections, result, budget):
-    result["reference"] = digest([[(s.grant.generation, s.grant.alias, s.snapshot,
+    result["reference"] = digest([[(s.grant.generation, s.grant.alias, s.seal or s.snapshot,
                                     s.grant.start, s.grant.end) for s in selections], result])
     for s in selections:
         archive.check(s)
