@@ -93,6 +93,13 @@ def build(output):
             (app / "WebView2Loader.dll").write_bytes(archive.read("runtimes/win-x64/native/WebView2Loader.dll"))
             license_name = next(n for n in archive.namelist() if n.lower() == "license.txt")
             (notices / "WebView2.txt").write_bytes(archive.read(license_name))
+    assemble(output, sdk_hash)
+
+
+def assemble(output, sdk_hash, *, native_notices=None):
+    """Assemble current sources with an already verified Windows runtime and SDK."""
+    app = output / "StatusMonitor"
+    runtime, notices = app / "runtime", app / "notices"
     source = app / "application"
     for package, names in MODULES.items():
         folder = source / package
@@ -140,7 +147,10 @@ def build(output):
     ssl_info = subprocess.check_output([runtime / "python.exe", "-I", "-B", "-c",
         "import ssl; from cryptography.hazmat.backends.openssl.backend import backend; "
         "print(ssl.OPENSSL_VERSION.split()[1], backend.openssl_version_text().split()[1])"], text=True)
-    collect(notices / "native-components.zip", native_versions, ssl_info.split())
+    if native_notices is None:
+        collect(notices / "native-components.zip", native_versions, ssl_info.split())
+    else:
+        (notices / "native-components.zip").write_bytes(native_notices)
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([csc, "/nologo", "/codepage:65001", "/platform:x64", "/target:winexe", "/optimize+",
                     "/out:" + str(app / "StatusMonitor.exe"), "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
