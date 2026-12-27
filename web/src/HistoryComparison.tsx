@@ -20,6 +20,12 @@ type Open = (id:string,start:number,end:number)=>void;
 const ms=(n:number|null)=>n==null?"—":n+" ms";
 const ratio=(n:number,total:number)=>total?n+"/"+total:"—";
 const labelPercent=(n:number|null)=>n==null?"—":Math.round(n*10000)/100+"%";
+const percent=(n:number,d:number)=>d>0 ? Math.round(n*10000/d)/100 : null;
+// Only these two classifications passed both unrounded coverage checks on the server.
+function unanswered(part:Segment){
+  if(part.quality!=="ok" && part.quality!=="few_replies") return null;
+  return percent(part.valid-part.replies,part.valid);
+}
 const pad=(h:number)=>String(h).padStart(2,"0")+":00";
 
 function keys(ids:string[]){
@@ -45,7 +51,9 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
   const [descriptive,allow]=useState(false);
   const [result,set]=useState<Daily|Contrast>();
   const [busy,wait]=useState(false),[error,fail]=useState(false);
-  const stamp=(v:number)=>new Date(v*1000).toLocaleString(lang,{hour12:false});
+  const stamp=(v:number)=>new Date(v*1000).toLocaleString(lang,{
+    hour12:false,timeZone:mode==="days" && zone==="UTC"?"UTC":undefined
+  })+(mode==="days" && zone==="UTC"?" UTC":"");
   const midnight=new Date(start*1000);
   if(zone==="UTC") midnight.setUTCHours(0,0,0,0);
   else midnight.setHours(0,0,0,0);
@@ -87,31 +95,41 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
     const id=ids[Number(alias.slice(1))-1],s=sessions.find(s=>s.id===id);
     if(s?.end) open(id,Math.max(s.start,part.start),Math.min(s.end,part.start+3600));
   };
-  const percent=(n:number,d:number)=>d ? Math.round(n*10000/d)/100 : null;
   const chartValue=(part:Segment|null)=>{
     if(!part) return null;
     if(chart==="coverage") return percent(part.valid,part.planned);
     if(chart==="time") return percent(part.active,3600);
+    if(chart==="unanswered") return unanswered(part);
     if(part.quality!=="ok") return null;
-    if(chart==="unanswered") return percent(part.valid-part.replies,part.valid);
     return chart==="p95" ? part.p95 : part.median;
   };
+  const noRecord=t("无记录","記録なし","No record");
+  const noValid=t("无有效观测","有効な観測なし","No valid observations");
+  const limited=t("覆盖不足","観測不足","Insufficient coverage");
+  const partial=t("仅覆盖部分时段","時間帯の一部のみ","Partial coverage");
+  const reason=(p:Segment|null)=>!p ? noRecord : !p.valid ? noValid :
+    p.quality==="few_replies" ? labels.few_replies : limited;
   const series=result && "rows" in result
-    ? result.rows.map(([day,a,b])=>({day,values:[chartValue(a),chartValue(b)]})) : [];
+    ? result.rows.map(([day,a,b])=>({day,parts:[a,b],values:[chartValue(a),chartValue(b)]})) : [];
   const percentChart=["coverage","time","unanswered"].includes(chart);
   const peak=percentChart ? 100 : Math.max(1,...series.flatMap(row=>row.values.map(v=>v??0)));
   const label=(value:number|null)=>value==null?"—":value+(percentChart?"%":" ms");
+  const note=(p:Segment|null,v:number|null)=>v==null?reason(p):p && p.active<3600?partial:"";
   const duration=(seconds:number)=>seconds%60===0
     ? seconds/60+t(" 分钟","分"," min") : Math.round(seconds*1000)/1000+t(" 秒","秒"," s");
   const segment=(part:Segment|null)=>part?<td>
     <b>{ms(part.median)}</b> · {ms(part.p95)}
     <small>{t("监测","監視","Monitored")} {duration(part.active)} ({labelPercent(part.timeRatio)}) · {t("缺口","空白","Gap")} {duration(3600-part.active)}</small>
-    <small>{t("有效","有効","Valid")} {ratio(part.valid,part.planned)} ({labelPercent(part.validRatio)}) · {t("未答","無応答","No reply")} {ratio(part.valid-part.replies,part.valid)}</small>
-    {part.quality!=="ok"&&<small className="ev-limit">{labels[part.quality]}</small>}
+    {part.active<3600 && <small className="ev-partial">{partial}</small>}
+    <small>{t("有效","有効","Valid")} {ratio(part.valid,part.planned)} ({labelPercent(part.validRatio)})</small>
+    <small className="ev-rate">{t("未答","無応答","No reply")} {part.valid
+      ? <>{ratio(part.valid-part.replies,part.valid)} · <b>{unanswered(part)==null?limited:unanswered(part)+"%"}</b></>
+      : noValid}</small>
+    {part.quality!=="ok"&&<small className="ev-limit">{part.quality==="few_replies"?"RTT · ":""}{labels[part.quality]}</small>}
     {(part.missing>0 || part.unavailable>0) && <small>{t("漏采 / 不可测","欠測 / 測定不可","Missing / unavailable")} {part.missing} / {part.unavailable}</small>}
     {part.sources.map((alias,i)=><button className="ev-link" key={alias} onClick={()=>openSegment(part,alias)}>
       {t("回看","表示","Review")}{part.sources.length>1?" "+(i+1):""}</button>)}
-  </td>:<td>{t("无记录","記録なし","No record")}</td>;
+  </td>:<td>{noRecord}</td>;
   return <details className="ev-compare">
     <summary>{t("与平常相比","普段との比較","Compare with previous days")}</summary>
     <p>{stamp(start)} – {stamp(end)} · {t("选区时间","選択期間","Selected interval")}</p>
@@ -165,12 +183,13 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
       <button className="ev-go" disabled={!ids.length||(mode==="days"&&hour===control)} onClick={calculate}>
         {busy?t("计算中…","計算中…","Calculating…"):t("计算对照","比較する","Calculate comparison")}</button>
     </fieldset>
-    {error&&<p role="alert">{t("无法比较。请选择同路径、不重叠的较早记录，或减少选择。","比較できません。同じ経路の重複しない過去の記録を選ぶか、件数を減らしてください。","Choose fewer, non-overlapping earlier records with the same path and settings.")}</p>}
+    {error&&<p role="alert">{t("本次未取得结果。请确认档案可读、设置可比且时段不重叠，或稍后重试。","今回は結果を取得できません。記録へのアクセス・設定・時間帯の重複を確認するか、後で再試行してください。","No result returned. Check archive access, settings and overlapping hours, or try again later.")}</p>}
     {result && "rows" in result && <>
       <p>{names[role]} · {result.rows[0][0]} – {result.rows.at(-1)?.[0]} · {zone==="UTC"?"UTC":t("本机时区","端末の時間帯","Local time")}</p>
+      <strong>{t("延迟对照 · 仅依据已覆盖样本","遅延比較 · 観測できた範囲のみ","Latency comparison · observed samples only")}</strong>
       <div className="ev-metrics">
         <div>{t("可比天数","比較可能な日","Comparable days")}<b>{result.validDays}/{days}</b></div>
-        <div>{t("缺少对照","比較不足","Insufficient pairs")}<b>{days-result.validDays}</b></div>
+        <div>{t("不可比天数","比較できない日","Unpaired days")}<b>{days-result.validDays}</b></div>
         <div>{t("升高 ≥20 ms","上昇 ≥20 ms","Higher by ≥20 ms")}<b>{ratio(result.higher,result.validDays)}</b></div>
         <div>{t("日差中位数","日別差の中央値","Median daily change")}<b>{ms(result.medianDelta)}</b></div>
       </div>
@@ -183,16 +202,27 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
         <option value="time">{t("监测时长占比","監視時間の割合","Monitored time / hour")}</option>
         <option value="unanswered">{t("未应答率","無応答率","No reply rate")}</option>
       </select></label>
-      <div className="ev-chart" aria-hidden="true">
+      <div className="ev-chart" data-labels={days===7 && chart==="unanswered"}>
         <div><span>{names[role]}</span>
           <span><i/>{pad(hour)}</span><span><i/>{pad(control)}</span><span>{label(peak)}</span>
         </div>
-        <div>{series.map(({day,values})=><div key={day} title={day+" · "+values.map(label).join(" / ")}>
-          {values.map((v,i)=>v==null?<span key={i}>–</span>:<i key={i} style={{height:v/peak*100+"%"}}/>)}
-        </div>)}</div>
+        <div>{series.map(({day,parts,values})=>{
+          const notes=values.map((v,i)=>note(parts[i],v));
+          const title=day+" · "+values.map(label).join(" / ")+
+            notes.map((n,i)=>n?" · "+pad(i?control:hour)+" "+n:"").join("");
+          return <div key={day} title={title} role="img" aria-label={title}>
+            {days===7 && chart==="unanswered" && values[0]!=null &&
+              <b className="ev-target-value">{label(values[0])}</b>}
+            {values.map((v,i)=>v==null
+              ? <span key={i}>{!parts[i]?"—":!parts[i].valid?"×":"?"}</span>
+              : <i key={i} style={{height:v/peak*100+"%"}}/>)}
+          </div>;
+        })}</div>
         <div>{result.rows.map(([day],i)=><span key={day}>{days===7?day.slice(5):i%5===0?day.slice(8):""}</span>)}</div>
       </div>
-      <small>{t("每小时监测至少 30 分钟，计划采样有效率至少 80%。应答至少 3 次，且不少于有效样本的一半。日常水平至少需 3 天。重复升高不能证明周期或原因。","各時間帯で監視30分以上、有効率80%以上、応答3件以上かつ有効数の半分以上。通常値には3日必要です。繰り返しは周期や原因を証明しません。","Each hour needs ≥30 monitored minutes, ≥80% valid slots and ≥3 replies covering at least half the valid observations. Typical levels need ≥3 days. Repetition cannot establish periodicity or cause.")}</small>
+      <small>— {noRecord} · × {noValid} · ? {t("依据不足","根拠不足","Insufficient evidence")}</small>
+      <small>{t("未应答率 =（超时 + 不可达）/ 有效观测。未应答和延迟趋势都要求监测至少 30 分钟、计划有效率至少 80%。延迟另需至少 3 次应答且不少于有效数的一半，日常水平至少需 3 天。","無応答率 =（タイムアウト + 到達不能）/ 有効観測数。両推移とも監視30分以上、有効率80%以上が必要です。遅延には応答3件以上かつ有効数の半分以上、通常値には3日以上が必要です。","No reply = (timeouts + unreachable) / valid observations. Both trends need ≥30 min monitored and ≥80% valid slots. Latency also needs ≥3 replies covering at least half the valid observations. Typical latency needs ≥3 days.")}</small>
+      <small>{t("升高仅指已观测样本，不能证明整小时、周期或原因。ICMP 未应答不能确定应用丢包或中断时长。","上昇は観測範囲のみで、時間帯全体・周期性・原因を示しません。ICMP 無応答からアプリの損失や停止時間は判断できません。","Rises concern observed samples only. They cannot establish a whole-hour pattern, periodicity or cause. ICMP silence cannot determine application loss or outage duration.")}</small>
       <small>{t("表中显示实测片段的中位数和 P95。依据不足时仅供回看，不计入时段结论。","表は観測部分の中央値と P95 です。根拠不足の区間は確認用のみです。","The table shows median and P95 for observed segments. Insufficient segments are available for review only.")}</small>
       <div className="ev-scroll"><table><thead><tr>
         <th>{t("日期","日付","Date")}</th><th>{pad(hour)} – {pad((hour+1)%24)}</th>

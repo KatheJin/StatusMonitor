@@ -65,7 +65,10 @@ def interval(archive, sessions, span, role, budget):
 
 
 def quality(active, planned, valid, replies):
-    """Classify the monitored portion before rounding any displayed ratios."""
+    """Check coverage before reply sufficiency, using unrounded observations.
+
+    Both ok and few_replies support a no-reply trend. Only ok supports RTT.
+    """
     if active < 1800:
         return "short"
     if not planned or valid * 5 < planned * 4:

@@ -39,3 +39,14 @@
 .ev-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .ev-review .ev-limit { font-weight: 600; border-inline-end: 3px solid var(--accent); padding-inline-end: 6px; }
 .ev-compare .ev-scroll thead { position: sticky; top: 0; background: var(--canvas); }
+
+.ev-chart > div:nth-child(2) i { min-height: 2px; }
+.ev-chart > div:nth-child(2) span { font-weight: 600; color: var(--muted); }
+.ev-compare .ev-rate b { font-size: inherit; }
+.ev-compare .ev-partial { font-weight: 600; }
+.ev-chart > div:nth-child(2) div { position: relative; }
+.ev-chart[data-labels="true"] > div:first-child { margin-bottom: 26px; }
+.ev-target-value { position:absolute; bottom:calc(100% + 3px); font-size:12px; color:var(--accent); }
+@media (max-width: 500px) {
+  .ev-target-value { font-size: 10px; }
+}
