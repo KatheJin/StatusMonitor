@@ -1,4 +1,5 @@
 """The existing writer and history API versus the independent reader."""
+import sqlite3
 from contextlib import closing
 from types import SimpleNamespace
 
@@ -32,3 +33,20 @@ def test_same_saved_selection(tmp_path, pattern, bounds):
     else:
         assert new["pair"] is None
     assert before == path.read_bytes()
+
+
+def test_window_routes_without_listener(tmp_path):
+    from dashboard.api import BASE, create_app
+    from demo.offline.archive import add, create, EPOCH
+    from desktop.history_read import review
+    path = tmp_path/"series.db"
+    create(path)
+    with closing(sqlite3.connect(path)) as db, db:
+        sid = add(db)
+    host = SimpleNamespace(monitor=SimpleNamespace(path=path), history=lambda: {})
+    app = create_app(None, network=host)
+    endpoints = {r.path: r.endpoint for r in app.routes}
+    args = dict(key=sid, start=EPOCH, end=EPOCH+120)
+    assert endpoints[BASE+"/network-evidence"](**args) == review(path, **args)
+    result = endpoints[BASE+"/network-history-compare"](**args, mode="context", offset=60, duration=8)
+    assert result["during"]["pair"]["rounds"] == 4

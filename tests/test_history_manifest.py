@@ -37,6 +37,9 @@ SMOKE = """
 import sys, os
 sys.path.insert(0, os.getcwd())
 from desktop.history_read import Archive
+from desktop.history_compare import contrast, daily, around
+from desktop.history_stdio import tools
+assert len(tools()) == 6
 from pathlib import Path
 a=Archive(Path.cwd()/'series.db')
 assert a.summary(a.select('0'*31+'1'))['pair']['rounds']==4

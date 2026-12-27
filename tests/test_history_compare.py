@@ -110,3 +110,11 @@ class Comparisons(unittest.TestCase):
         clipped = around(self.archive,self.archive.select(key(1)),0,30)
         self.assertIsNone(clipped["before"])
         self.assertTrue(clipped["clipped"][0])
+
+    def test_local_hour_boundaries(self):
+        from datetime import datetime, date
+        from desktop.history_compare import bounds
+        a,b = bounds(date(2025,1,1),23,"local")
+        self.assertEqual(datetime.fromtimestamp(a), datetime(2025,1,1,23))
+        self.assertEqual(datetime.fromtimestamp(b), datetime(2025,1,2,0))
+        self.assertEqual(bounds(date(2025,1,1),0,"UTC"), (EPOCH,EPOCH+3600))

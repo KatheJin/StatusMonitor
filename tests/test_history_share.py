@@ -184,13 +184,15 @@ class Sharing(unittest.TestCase):
             self.store.read("list_sessions", {})
 
     def test_stdio_subprocess(self):
-        alias = self.owner.grant()
+        alias = self.owner.grant(compare=True)
+        later = self.owner.grant(key=key(2),start=EPOCH+1500,end=EPOCH+1620,compare=True)
         calls = [("initialize", {"protocolVersion":"2025-06-18","capabilities":{}}),
                  ("notifications/initialized",{}), ("tools/list",{})]
         for tool in ("list_sessions", "get_session_summary","get_incidents","get_monitoring_history",
-                     "read_network_run"):
-            calls.append(("tools/call",dict(name=tool,arguments={} if tool=="list_sessions"
-                                             else dict(alias=alias))))
+                     "compare_sessions","get_baseline","read_network_run"):
+            arguments = {"list_sessions": {}, "compare_sessions": dict(alias=later,reference=alias),
+                         "get_baseline": dict(alias=later,references=[alias])}
+            calls.append(("tools/call",dict(name=tool,arguments=arguments.get(tool,dict(alias=alias)))))
         body = b"".join((json.dumps(dict(jsonrpc="2.0",method=m,params=p,
                                         **({} if i==1 else {"id":i})))+"\n").encode()
                         for i,(m,p) in enumerate(calls))
@@ -199,6 +201,7 @@ class Sharing(unittest.TestCase):
         self.assertEqual(proc.stderr,b"")
         frames = [json.loads(line)["result"] for line in proc.stdout.splitlines()]
         self.assertEqual(frames[0]["protocolVersion"],"2025-06-18")
+        self.assertEqual(len(frames[1]["tools"]),6)
         self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in frames[1]["tools"]))
         self.assertTrue(all(not r["isError"] for r in frames[2:-1]))
         self.assertTrue(frames[-1]["isError"])
