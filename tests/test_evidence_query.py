@@ -8,9 +8,9 @@ import sys
 import tempfile
 import unittest
 
-from demo.offline.direct import run
+from demo.offline.direct import minute, run
 from demo.offline.history import Host, Memory, Session, example, legacy, project, scope, series
-from reporting.evidence_query import Error, Pair, Query, facts, query, verify
+from reporting.evidence_query import Counts, Data, Error, Pair, Query, facts, query, verify
 
 
 SUMMARY = Query("summary", "s1")
@@ -21,6 +21,16 @@ def read(s, request=SUMMARY, **changes):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_13_minute(self):
+        sample = minute()
+        data = sample["summary"]["data"]
+        g, a, b = data["counts"]
+        self.assertEqual((g["valid"], g["planned"], g["timeout"]), (58, 60, 1))
+        self.assertEqual((g["missing"], g["unavailable"]), (1, 1))
+        self.assertEqual((a["timeout"], b["timeout"], data["pair"]["replies"]), (30, 30, 30))
+        self.assertEqual([e["slot"] for e in sample["gateway_events"]["data"]["events"]],
+                         [3, 11, 13])
+
     def test_13_whole_and_matched(self):
         item = example(3)
         g, a, b = item.data.counts
@@ -50,7 +60,7 @@ class EvidenceTests(unittest.TestCase):
                 shutil.copyfile(root / name, path)
             child = subprocess.run([sys.executable, "-B", "-I", "-S", "-c", ISOLATED],
                                    cwd=temp, capture_output=True, check=True, timeout=10)
-            self.assertEqual(json.loads(child.stdout), json.loads(json.dumps(run())))
+            self.assertEqual(json.loads(child.stdout), json.loads(json.dumps([run(), minute()])))
 
     def test_16_projection(self):
         for slot, expected in ((3, 4), (2, 3)):
@@ -92,6 +102,9 @@ class EvidenceTests(unittest.TestCase):
         item = read(series(120), replace(SUMMARY, start=60), finest=60, end=120)
         self.assertEqual(item.data.counts[0].reply, 60)
         self.assertIsNone(item.data.pair)
+
+    def test_17_summary_only(self):
+        self.assertEqual(read(series(), replace(SUMMARY, start=1), fields=("counts",)), Error.GRAIN)
 
     def test_17_fields_and_roles(self):
         item = read(series(), fields=("counts",), roles=("gateway",))
@@ -161,6 +174,14 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(row.unavailable, 8 if state == "unavailable" else 0)
                 self.assertEqual(row.missing, 8 if state == "missing" else 0)
 
+    def test_19_unknown_matched_gateway(self):
+        s = series()
+        changed = replace(s, rows=(replace(s.rows[0], status="missing", rtt_ms=None,
+                                           observed_ms=None), *s.rows[1:]))
+        item = read(changed)
+        self.assertEqual(item.data.pair.unknown_gateway, 1)
+        self.assertFalse(any(f.predicate == "matched_reply" for f in facts(item)))
+
     def test_19_legacy(self):
         self.assertEqual(read(legacy(), end=60), Error.GRAIN)
         item = read(legacy(), end=60, finest=60)
@@ -198,6 +219,19 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(update=update):
                 changed = replace(s, rows=(replace(s.rows[0], **update), *s.rows[1:]))
                 self.assertEqual(read(changed), error)
+
+    def test_17_reader_envelope(self):
+        for bad in (Data(counts=(Counts("ref1", 1, 0, 0, 0, 0),)),
+                    Data(counts=(Counts("gateway", 0, 8, 0, 0, 0, maximum_ms=0),)),
+                    Data(counts=(Counts("gateway", 9, 0, 0, 0, 0),)),
+                    Data(limits=("private",))):
+            with self.subTest(bad=bad):
+                class BadReader:
+                    def read(self, *args):
+                        return bad
+
+                auth = Host(scope(roles=("gateway",))).bind()
+                self.assertEqual(query(auth, BadReader(), SUMMARY), Error.INTERNAL)
 
     def test_typed_errors(self):
         for q in (replace(SUMMARY, start=False), replace(SUMMARY, grain=1.0),
@@ -243,7 +277,7 @@ if hasattr(_thread, 'start_joinable_thread'):
     _thread.start_joinable_thread = deny
 sys.meta_path.insert(0, Guard())
 sys.addaudithook(audit)
-from demo.offline.direct import run
-print(json.dumps(run()))
+from demo.offline.direct import minute, run
+print(json.dumps([run(), minute()]))
 assert not attempts
 """

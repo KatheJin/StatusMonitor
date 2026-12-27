@@ -1,5 +1,6 @@
 """Versioned, transport-free read contract. The host owns authority and storage."""
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
+import math
 from enum import Enum
 from hashlib import sha256
 import json
@@ -99,13 +100,12 @@ class Counts:
     observer: str | None = None
     uncertainty_ms: int | None = None
 
-    @property
-    def valid(self):
-        return self.reply + self.timeout + self.unreachable
+    valid: int = field(init=False)
+    planned: int = field(init=False)
 
-    @property
-    def planned(self):
-        return self.valid + self.unavailable + self.missing
+    def __post_init__(self):
+        object.__setattr__(self, "valid", self.reply + self.timeout + self.unreachable)
+        object.__setattr__(self, "planned", self.valid + self.unavailable + self.missing)
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +117,7 @@ class Pair:
     span_s: int
     nominal_s: int
     outage_s: None = None
+    unknown_gateway: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,11 +179,69 @@ def resolve(g: Grant, q: Query) -> Window | Error:
         return Error.DENIED
     if q.operation == "events" and "events" not in g.fields:
         return Error.DENIED
+    if ("events" not in g.fields and g.finest == 1
+            and (start != g.start or end != g.end)):
+        return Error.GRAIN
     if (grain not in (1, 60) or grain < g.finest or start % grain or end % grain
             or q.operation == "events" and grain != 1):
         return Error.GRAIN
     roles = tuple(role for role in ROLES if role in (q.roles or g.roles))
     return Window(g.alias, start, end, roles, grain, g.snapshot)
+
+
+LIMITS = ("minute_only", "no_pairing", "observed_events_only", "icmp_only",
+          "outage_duration_unknown", "different_observers")
+
+
+def valid_data(data, window, request, grant):
+    """Reject malformed or over-disclosing reader envelopes before issuing a reference."""
+    if (type(data) is not Data or type(data.truncated) is not bool
+            or any(type(items) is not tuple for items in (data.limits, data.counts, data.events))
+            or data.limits and not choices(data.limits, LIMITS)):
+        return False
+    if request.operation == "sessions":
+        return data == Data()
+    if request.operation == "events":
+        return (not data.counts and data.pair is None and len(data.events) <= request.limit
+                and all(type(e) is Event and type(e.role) is str and e.role in window.roles
+                        and type(e.slot) is int and window.start <= e.slot < window.end
+                        and type(e.status) is str and e.status in
+                        ("timeout", "unreachable", "missing", "unavailable")
+                        and (e.observed_ms is None or type(e.observed_ms) is int
+                             and window.start*1000 <= e.observed_ms < window.end*1000)
+                        for e in data.events))
+    if (data.events or not data.counts or len(data.counts) > len(window.roles)
+            or any(type(c) is not Counts for c in data.counts)
+            or not choices(tuple(c.role for c in data.counts), window.roles)):
+        return False
+    duration = window.end - window.start
+    for c in data.counts:
+        if (any(type(v) is not int or not 0 <= v <= duration for v in
+                (c.reply, c.timeout, c.unreachable, c.unavailable, c.missing, c.inactive_s, c.planned))
+                or c.observer is not None and not re.fullmatch(r"o[0-9]{1,8}", c.observer)
+                or c.uncertainty_ms is not None and
+                (type(c.uncertainty_ms) is not int or c.uncertainty_ms < 0)):
+            return False
+        for value, required in ((c.maximum_ms, 1), (c.jitter_ms, 2)):
+            if value is not None and ("latency" not in grant.fields or c.reply < required
+                                      or type(value) not in (int, float)
+                                      or not math.isfinite(value) or value < 0):
+                return False
+    p = data.pair
+    if p is None:
+        return True
+    return (type(p) is Pair and window.grain == 1 and "pairs" in grant.fields
+            and tuple(c.role for c in data.counts) == ROLES
+            and len({c.observer for c in data.counts}) == 1 and data.counts[0].observer is not None
+            and p.outage_s is None and all(type(v) is int for v in
+                (p.first_slot, p.last_slot, p.replies, p.rounds, p.span_s, p.nominal_s,
+                 p.unknown_gateway))
+            and 0 <= p.unknown_gateway <= p.rounds - p.replies
+            and window.start <= p.first_slot <= p.last_slot < window.end
+            and 0 <= p.replies <= min(p.rounds, data.counts[0].reply)
+            and 1 <= p.rounds <= min(c.timeout + c.unreachable for c in data.counts[1:])
+            and p.span_s == p.last_slot - p.first_slot == (p.rounds - 1) * 2
+            and p.nominal_s == p.rounds * 2)
 
 
 def query(auth: Authority, reader: Reader, request: Query) -> Evidence | Error:
@@ -196,7 +255,7 @@ def query(auth: Authority, reader: Reader, request: Query) -> Evidence | Error:
     try:
         data = (Data() if request.operation == "sessions" else
                 reader.read(g, window, request.operation, request.limit))
-        if type(data) is Data:
+        if valid_data(data, window, request, g):
             item = Evidence(request.operation, window, data)
             # Scope the content reference without including hidden source records.
             payload = (g.generation, g.session_key, g.fields, g.roles, g.start, g.end,
@@ -242,7 +301,8 @@ def facts(item: Evidence) -> tuple[Fact, ...]:
         add(row.role, "jitter", row.jitter_ms, "ms")
     p = item.data.pair
     if p:
-        add("gateway", "matched_reply", p.replies, "ratio", p.rounds)
+        if not p.unknown_gateway:
+            add("gateway", "matched_reply", p.replies, "ratio", p.rounds)
         add("both", "span", p.span_s, "s")
         add("both", "nominal", p.nominal_s, "s")
     return tuple(result)

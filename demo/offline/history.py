@@ -78,18 +78,18 @@ def count(role, rows, latency, end):
 def longest_pair(rows):
     """One fixture cadence. Join planned slots, never marginal minute counts."""
     by_slot = {(r.role, r.slot): r.status for r in rows}
-    longest, run = [], []
+    runs = []
     for t in sorted(r.slot for r in rows if r.role == "ref1"):
         if all(by_slot.get((role, t)) in ("timeout", "unreachable") for role in ROLES[1:]):
-            if run and t != run[-1] + 2:
-                run = []
-            run.append(t)
-            if len(run) > len(longest):
-                longest = run.copy()
-    if longest:
-        replied = sum(by_slot.get(("gateway", t)) == "reply" for t in longest)
-        return Pair(longest[0], longest[-1], replied, len(longest),
-                    longest[-1] - longest[0], len(longest) * 2)
+            if not runs or t != runs[-1][-1] + 2:
+                runs.append([])
+            runs[-1].append(t)
+    if runs:
+        longest = max(runs, key=len)
+        matched = [by_slot.get(("gateway", t)) for t in longest]
+        unknown = sum(v not in ("reply", "timeout", "unreachable") for v in matched)
+        return Pair(longest[0], longest[-1], matched.count("reply"), len(longest),
+                    longest[-1] - longest[0], len(longest) * 2, unknown_gateway=unknown)
 
 
 @dataclass(frozen=True)
