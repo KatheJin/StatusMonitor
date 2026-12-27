@@ -172,6 +172,29 @@ def around(archive, selection, start, end, margin=60, *, budget=None):
                   dict(before=sections[0], during=sections[1], after=sections[2],
                        clipped=[start < margin, end+margin > size], margin=margin), budget)
 
+def matching(focus, refs, days, hour, control, zone):
+    """Desktop-only metadata preview. Input order determines priority for overlaps."""
+    require(days in (7, 30) and zone in ("UTC", "local")
+            and 0 <= hour <= 23 and 0 <= control <= 23 and hour != control, "invalid")
+    day = datetime.fromtimestamp(focus.start, timezone.utc if zone == "UTC" else None).date()
+    spans = [bounds(day-timedelta(days=n), h, zone) for n in range(1, days+1)
+             for h in (hour, control)]
+    taken, reasons = [], []
+    for ref in refs:
+        segments = [(max(ref.start, s[0]), min(ref.end, s[1])) for s in spans
+                    if s and s[0] < ref.end and s[1] > ref.start]
+        if not comparable(focus, ref):
+            reasons.append("path")
+        elif not segments:
+            reasons.append("outside")
+        elif any(lo < b and hi > a for lo, hi in segments for a, b in taken):
+            reasons.append("overlap")
+        else:
+            reasons.append("match")
+            taken.extend(segments)
+    return {"reasons": reasons}
+
+
 def desktop_analysis(path, *, key, start, end, mode, keys="", role="ref1", days=7, hour=19,
                      control=18, zone="local", descriptive=False, offset=0, duration=1, margin=60):
     """Window-only route. Resolve only keys the owner explicitly selected in the history view."""
@@ -190,6 +213,8 @@ def desktop_analysis(path, *, key, start, end, mode, keys="", role="ref1", days=
         ids = [raw[i:i+16].hex() for i in range(0,len(raw),16)]
         require(len(set(ids)) == len(ids), "invalid")
         refs = [archive.select(k, alias=f"s{i+1}", budget=budget) for i,k in enumerate(ids)]
+        if mode == "match":
+            return matching(selected, refs, days, hour, control, zone)
         if mode == "compare":
             require(len(refs)==1, "invalid")
             return contrast(archive, selected, refs[0], role=role, descriptive=descriptive, budget=budget)

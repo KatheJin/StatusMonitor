@@ -7,6 +7,7 @@ type Lane = {valid:number;expected:number;median:number|null;p95:number|null;cou
 type Snapshot = {start:number;end:number;roles:Record<string,Lane>;reference:string;
   sameSlotHigh:number|null;eventsShown:number;truncated:boolean};
 type Segment = {median:number|null;p95:number|null;planned:number;valid:number;active:number;
+  timeRatio:number;validRatio:number|null;quality:"ok"|"short"|"sparse"|"few_replies";
   start:number;replies:number;missing:number;unavailable:number;sources:string[]};
 type Daily = {days:number;validDays:number;higher:number;selected:number;zone:string;role:string;
   typical:number|null;medianDelta:number|null;referenceDays:number;samples:number;
@@ -18,6 +19,7 @@ type Open = (id:string,start:number,end:number)=>void;
 
 const ms=(n:number|null)=>n==null?"—":n+" ms";
 const ratio=(n:number,total:number)=>total?n+"/"+total:"—";
+const labelPercent=(n:number|null)=>n==null?"—":Math.round(n*10000)/100+"%";
 const pad=(h:number)=>String(h).padStart(2,"0")+":00";
 
 function keys(ids:string[]){
@@ -39,12 +41,39 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
   const [hour,setHour]=useState(19),[control,setControl]=useState(18);
   const [chart,setChart]=useState("median");
   const [ids,choose]=useState<string[]>([]);
+  const [reasons,explain]=useState<Record<string,string>>({});
   const [descriptive,allow]=useState(false);
   const [result,set]=useState<Daily|Contrast>();
   const [busy,wait]=useState(false),[error,fail]=useState(false);
   const stamp=(v:number)=>new Date(v*1000).toLocaleString(lang,{hour12:false});
+  const midnight=new Date(start*1000);
+  if(zone==="UTC") midnight.setUTCHours(0,0,0,0);
+  else midnight.setHours(0,0,0,0);
+  const boundary=midnight.getTime()/1000;
+  if(zone==="UTC") midnight.setUTCDate(midnight.getUTCDate()-days);
+  else midnight.setDate(midnight.getDate()-days);
   const options=sessions.filter(s=>s.scope==="quality" && s.end!=null &&
-    (mode==="compare"?s.id!==props.id:s.start<start && s.end>start-(days+2)*86400));
+    (mode==="compare"?s.id!==props.id:s.start<boundary && s.end>midnight.getTime()/1000));
+  const labels:Record<string,string>={
+    path:t("路径或设置不同","経路・設定が異なる","Different path or settings"),
+    outside:t("不在目标时段","対象時間外","Outside chosen hours"),
+    overlap:t("时段重叠","時間が重複","Overlapping time"),
+    short:t("监测不足 30 分钟","監視が30分未満","Under 30 minutes"),
+    sparse:t("有效率不足 80%","有効率80%未満","Under 80% valid"),
+    few_replies:t("应答不足","応答不足","Too few replies")
+  };
+  async function match(){
+    wait(true);fail(false);set(undefined);explain({});choose([]);
+    try{
+      const candidates=options.slice().sort((a,b)=>b.start-a.start).slice(0,32);
+      const url=endpoint(props,{mode:"match",days,hour,control,zone,keys:keys(candidates.map(s=>s.id))});
+      const data=await request<{reasons:string[]}>(url);
+      if(data.reasons.length!==candidates.length) throw Error("selection changed");
+      const map=Object.fromEntries(candidates.map((s,i)=>[s.id,data.reasons[i]]));
+      explain(map);
+      choose(options.filter(s=>map[s.id]==="match").map(s=>s.id));
+    }catch{fail(true)}finally{wait(false)}
+  }
   const title=(s:Saved)=>stamp(s.start)+" · "+s.target;
   const hours=Array.from({length:24},(_,i)=><option value={i} key={i}>{pad(i)}</option>);
   async function calculate(){
@@ -62,17 +91,23 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
   const chartValue=(part:Segment|null)=>{
     if(!part) return null;
     if(chart==="coverage") return percent(part.valid,part.planned);
+    if(chart==="time") return percent(part.active,3600);
+    if(part.quality!=="ok") return null;
     if(chart==="unanswered") return percent(part.valid-part.replies,part.valid);
     return chart==="p95" ? part.p95 : part.median;
   };
   const series=result && "rows" in result
     ? result.rows.map(([day,a,b])=>({day,values:[chartValue(a),chartValue(b)]})) : [];
-  const percentChart=chart==="coverage"||chart==="unanswered";
+  const percentChart=["coverage","time","unanswered"].includes(chart);
   const peak=percentChart ? 100 : Math.max(1,...series.flatMap(row=>row.values.map(v=>v??0)));
   const label=(value:number|null)=>value==null?"—":value+(percentChart?"%":" ms");
+  const duration=(seconds:number)=>seconds%60===0
+    ? seconds/60+t(" 分钟","分"," min") : Math.round(seconds*1000)/1000+t(" 秒","秒"," s");
   const segment=(part:Segment|null)=>part?<td>
     <b>{ms(part.median)}</b> · {ms(part.p95)}
-    <small>{part.active}s · {ratio(part.valid,part.planned)} · {ratio(part.valid-part.replies,part.valid)}</small>
+    <small>{t("监测","監視","Monitored")} {duration(part.active)} ({labelPercent(part.timeRatio)}) · {t("缺口","空白","Gap")} {duration(3600-part.active)}</small>
+    <small>{t("有效","有効","Valid")} {ratio(part.valid,part.planned)} ({labelPercent(part.validRatio)}) · {t("未答","無応答","No reply")} {ratio(part.valid-part.replies,part.valid)}</small>
+    {part.quality!=="ok"&&<small className="ev-limit">{labels[part.quality]}</small>}
     {(part.missing>0 || part.unavailable>0) && <small>{t("漏采 / 不可测","欠測 / 測定不可","Missing / unavailable")} {part.missing} / {part.unavailable}</small>}
     {part.sources.map((alias,i)=><button className="ev-link" key={alias} onClick={()=>openSegment(part,alias)}>
       {t("回看","表示","Review")}{part.sources.length>1?" "+(i+1):""}</button>)}
@@ -81,7 +116,7 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
     <summary>{t("与平常相比","普段との比較","Compare with previous days")}</summary>
     <p>{stamp(start)} – {stamp(end)} · {t("选区时间","選択期間","Selected interval")}</p>
     <fieldset disabled={busy} onChange={()=>{set(undefined);fail(false)}}>
-      <div className="q-row">
+      <div className="q-row" onChange={()=>{explain({});choose([])}}>
         <select aria-label={t("比较方式","比較方法","Comparison")} value={mode} onChange={e=>{setMode(e.target.value);choose([])}}>
           <option value="days">{t("每日时段","日別の時間帯","Daily hours")}</option>
           <option value="compare">{t("另一个会话","別のセッション","Another session")}</option>
@@ -102,10 +137,21 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
       </div>
       {mode==="days"?<>
         <p>{t("选择参照会话。只比较选区开始日前的完整日期，每个时段为一小时。","参照セッションを選択します。選択開始日より前の各日を1時間ずつ比較します。","Select reference sessions. Compare one-hour intervals on complete dates before the selection starts.")}</p>
+        <div className="ev-actions">
+          <button type="button" className="ev-match" disabled={!options.length||hour===control} onClick={match}>
+            {t("选中可比会话","比較可能な記録を選択","Select matching sessions")}</button>
+          <button type="button" disabled={!ids.length} onClick={()=>{choose([]);set(undefined);explain({})}}>
+            {t("清空选择","選択解除","Clear selection")}</button>
+        </div>
+        <small>{t("检查最近 32 个候选，优先选择较新的非重叠会话。仅用于本页，不改变 MCP 授权。","最新32件から重複しない新しい記録を優先します。MCP の許可は変わりません。","Checks the latest 32 candidates, preferring newer non-overlapping sessions. MCP access stays unchanged.")}</small>
+        {Object.keys(reasons).length>0&&<small role="status">{["path","outside","overlap"].map(k=>{
+          const n=Object.values(reasons).filter(v=>v===k).length;
+          return n ? labels[k]+" × "+n : "";
+        }).filter(Boolean).join(" · ")}</small>}
         <details className="ev-picker"><summary>{t("选择参照会话","参照セッションを選択","Select reference sessions")} · {ids.length}/32</summary>
           {options.map(s=><label key={s.id}><input type="checkbox" checked={ids.includes(s.id)}
-            disabled={ids.length>=32&&!ids.includes(s.id)}
-            onChange={e=>choose(e.target.checked?[...ids,s.id]:ids.filter(x=>x!==s.id))}/>{title(s)}</label>)}
+            disabled={(ids.length>=32&&!ids.includes(s.id))||!!labels[reasons[s.id]]}
+            onChange={e=>choose(e.target.checked?[...ids,s.id]:ids.filter(x=>x!==s.id))}/>{title(s)} {labels[reasons[s.id]]}</label>)}
         </details>
       </>:<>
         <select aria-label={t("参照会话","参照セッション","Reference session")} value={ids[0]??""} onChange={e=>choose(e.target.value?[e.target.value]:[])}>
@@ -133,7 +179,8 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
       <label>{t("每日趋势","日別推移","Daily trend")} <select className="ev-chart-metric" value={chart} onChange={e=>setChart(e.target.value)}>
         <option value="median">{t("中位数","中央値","Median")}</option>
         <option value="p95">P95</option>
-        <option value="coverage">{t("覆盖率","網羅率","Coverage")}</option>
+        <option value="coverage">{t("计划采样有效率","予定に対する有効率","Valid / planned")}</option>
+        <option value="time">{t("监测时长占比","監視時間の割合","Monitored time / hour")}</option>
         <option value="unanswered">{t("未应答率","無応答率","No reply rate")}</option>
       </select></label>
       <div className="ev-chart" aria-hidden="true">
@@ -145,8 +192,8 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
         </div>)}</div>
         <div>{result.rows.map(([day],i)=><span key={day}>{days===7?day.slice(5):i%5===0?day.slice(8):""}</span>)}</div>
       </div>
-      <small>{t("每小时至少 3 个应答且覆盖 ≥50%。日常水平至少需 3 天。重复升高不能证明周期或原因。","各時間帯に3応答以上かつ網羅率50%以上。通常値は3日以上必要です。繰り返しは周期や原因の証明ではありません。","Each hour needs ≥3 replies and ≥50% coverage of planned slots. Typical levels need ≥3 days. Repetition does not establish periodicity or cause.")}</small>
-      <small>{t("每格依次显示中位数、P95、监测秒数、有效/计划、未应答/有效。","各欄に中央値、P95、監視秒数、有効/予定、無応答/有効を表示。","Each cell shows median, P95, monitored seconds, valid/planned and no reply/valid.")}</small>
+      <small>{t("每小时监测至少 30 分钟，计划采样有效率至少 80%。应答至少 3 次，且不少于有效样本的一半。日常水平至少需 3 天。重复升高不能证明周期或原因。","各時間帯で監視30分以上、有効率80%以上、応答3件以上かつ有効数の半分以上。通常値には3日必要です。繰り返しは周期や原因を証明しません。","Each hour needs ≥30 monitored minutes, ≥80% valid slots and ≥3 replies covering at least half the valid observations. Typical levels need ≥3 days. Repetition cannot establish periodicity or cause.")}</small>
+      <small>{t("表中显示实测片段的中位数和 P95。依据不足时仅供回看，不计入时段结论。","表は観測部分の中央値と P95 です。根拠不足の区間は確認用のみです。","The table shows median and P95 for observed segments. Insufficient segments are available for review only.")}</small>
       <div className="ev-scroll"><table><thead><tr>
         <th>{t("日期","日付","Date")}</th><th>{pad(hour)} – {pad((hour+1)%24)}</th>
         <th>{pad(control)} – {pad((control+1)%24)}</th><th>Δ</th>

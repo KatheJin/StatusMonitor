@@ -36,3 +36,6 @@
 .ev-chart > div:first-child i { width: 10px; height:10px; border-radius: 2px; margin-right: 5px; }
 .ev-chart i:nth-child(2), .ev-chart > div:first-child span:nth-child(3) i { background: #4c9b94; }
 .ev-chart > div:last-child { padding-top:4px; }
+.ev-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ev-review .ev-limit { font-weight: 600; border-inline-end: 3px solid var(--accent); padding-inline-end: 6px; }
+.ev-compare .ev-scroll thead { position: sticky; top: 0; background: var(--canvas); }

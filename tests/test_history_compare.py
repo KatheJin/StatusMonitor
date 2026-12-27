@@ -148,3 +148,20 @@ class Comparisons(unittest.TestCase):
         self.assertEqual(rows[-3][2]["active"], 3600)
         self.assertEqual(rows[-2][1]["quality"], "few_replies")
         self.assertEqual((result["referenceDays"], result["validDays"]), (1,0))
+
+    def test_explicit_matching_uses_metadata_only(self):
+        from base64 import urlsafe_b64encode
+        from desktop.history_compare import desktop_analysis
+        with closing(sqlite3.connect(self.path)) as db, db:
+            add(db, 1, EPOCH+19*3600)
+            add(db, 2, EPOCH+19*3600+1)
+            add(db, 3, EPOCH+18*3600, path_group="elsewhere")
+            add(db, 4, EPOCH+12*3600)
+            add(db, 5, EPOCH+DAY)
+            db.execute("UPDATE q_minute SET data=x'00'")
+        before = self.path.read_bytes()
+        encoded = urlsafe_b64encode(b"".join(bytes.fromhex(key(i)) for i in range(1,5)))
+        result = desktop_analysis(self.path, key=key(5), start=EPOCH+DAY, end=EPOCH+DAY+120,
+                                  mode="match", keys=encoded.decode(), zone="UTC")
+        self.assertEqual(result, {"reasons": ["match", "overlap", "path", "outside"]})
+        self.assertEqual(self.path.read_bytes(), before)

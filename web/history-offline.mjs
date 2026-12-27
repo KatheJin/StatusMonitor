@@ -46,6 +46,12 @@ try{
         if(resource!=="/api/dashboard/v1/network-history-compare")throw Error("unexpected endpoint");
         const mode=p.get("mode");
         log.push(mode);
+        if(mode==="match"){
+          const days=Number(p.get("days"));
+          const bytes=atob(p.get("keys").replaceAll("-","+").replaceAll("_","/"));
+          if(bytes.length!==days*16 || p.get("zone")!=="UTC")throw Error("bad candidate list");
+          return Response.json(data.matches[days]);
+        }
         if(mode==="days"){
           const days=Number(p.get("days"));
           const bytes=atob(p.get("keys").replaceAll("-","+").replaceAll("_","/"));
@@ -74,10 +80,11 @@ try{
     await selectors.last().selectOption("UTC");
     for(const days of [7,30]){
       if(days===30) await selectors.nth(2).selectOption("30");
-      await q(".ev-picker summary").click();
-      const boxes=await q(".ev-picker input").all();
-      for(const box of boxes.slice(-days))await box.check();
-      await q(".ev-picker summary").click();
+      assert.equal(await q(".ev-picker input:checked").count(),0);
+      await q(".ev-match").click();
+      await q(".ev-picker input:checked").first().waitFor({state:"attached"});
+      assert.equal(await q(".ev-picker input:checked").count(),days);
+      assert.equal(await page.evaluate(()=>window.test.log.some(t=>t.startsWith("history"))),false);
       await q(".ev-go").click();
       await q(".ev-metrics").waitFor();
       assert.equal(await q(".ev-compare tbody tr").count(),days);
@@ -90,10 +97,20 @@ try{
         await metric.selectOption("coverage");
         const fourth=q(".ev-chart > div:nth-child(2) > div").nth(3);
         assert.match(await fourth.getAttribute("title"),/100% \/ 0%/);
+        await metric.selectOption("time");
+        assert.match(await fourth.getAttribute("title"),/1\.67% \/ 1\.67%/);
+        assert.equal(await q(".ev-compare tbody tr").nth(3).locator(".ev-limit").count(),2);
+        if(lang==="zh-CN"){
+          await q(".ev-compare tbody tr").nth(3).evaluate(row=>row.scrollIntoView({block:"center"}));
+          await page.screenshot({path:join(output,"time-coverage.png"),fullPage:true});
+        }
         await metric.selectOption("unanswered");
-        assert.match(await fourth.getAttribute("title"),/0% \/ —/);
+        assert.match(await fourth.getAttribute("title"),/— \/ —/);
+        const first=q(".ev-chart > div:nth-child(2) > div").first();
+        assert.match(await first.getAttribute("title"),/0% \/ 0%/);
         await metric.selectOption("p95");
-        assert.match(await fourth.getAttribute("title"),/ms \/ —/);
+        assert.match(await fourth.getAttribute("title"),/— \/ —/);
+        assert.match(await first.getAttribute("title"),/ms \/ .*ms/);
         await metric.selectOption("median");
         await q(".ev-link").first().click();
         assert.equal(await page.evaluate(()=>window.test.open[0]),fixture.sessions[23].id);
@@ -117,7 +134,7 @@ try{
     await q("details.ev-review>summary").click();
     await q("details.ev-review button").last().click();
     const log=await page.evaluate(()=>window.test.log);
-    assert.deepEqual(log,["days","days","compare","context","historyPreview","historyEnable","historyRevoke"]);
+    assert.deepEqual(log,["match","days","match","days","compare","context","historyPreview","historyEnable","historyRevoke"]);
     assert.deepEqual(failures,[]);
     console.log(lang,"passed",log.join(","));
     await page.close();
