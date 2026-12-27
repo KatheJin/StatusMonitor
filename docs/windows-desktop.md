@@ -30,6 +30,10 @@ Stopping opens the latest saved session summary on Overview. Expand the evidence
 
 The Windows caption owns resizing, minimize, maximize, restore and close. Minimize to reduce rendering while recording. Restore to refresh the display. There is no tray process. See [interpretation and acceptance](task-024.md) for severity rules, performance limits and comparison sources.
 
+If the dashboard cannot refresh monitoring status, the status becomes unknown. The dashboard hides old readings and the recap while it retries. Stop remains available for a previously active session. A failed timeline refresh clears its previous diagnosis and graph. Fresh readings replace the warning after recovery. A failed refresh alone does not establish a network outage.
+
+To exercise both failures offline, run `node live-recovery-offline.mjs "<local Chromium executable>"` from `web/` with the existing frontend dependencies. The disposable browser uses synthetic responses in all three languages. It never starts a monitor or requests a grant.
+
 ### Investigate a call or a recurring delay
 
 - Record the local time of the symptom and the affected participants. In **Full report and history** select the surrounding window, including a normal interval. Compare gateway, independent references and optional target. Inspect the PC measurements that overlap the event. CPU and link activity can coincide with a problem without causing it. A normal gateway with two affected references suggests a shared path beyond that gateway. One affected destination with healthy controls suggests investigating that destination and path. Mixed, missing or silent references weaken these leads.

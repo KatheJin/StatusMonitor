@@ -50,6 +50,11 @@ const words: Record<string, string[]> = {
     "Samples CSV (up to 1 h)",
   ],
   name: ["网络质量", "ネットワーク品質", "Network quality"],
+  liveUnavailable: [
+    "暂时无法读取监测状态，正在重试。",
+    "監視状態を取得できません。再試行しています。",
+    "Monitoring status is unavailable. Retrying.",
+  ],
   ready: ["未在监测", "監視停止中", "Monitoring off"],
   active: ["正在监测", "監視中", "Monitoring active"],
   clear: [
@@ -282,10 +287,13 @@ export function QualityHome({
   setup?:boolean;
 }) {
   const l = translator(lang);
-  const [live, set] = useState<Live>(),
+  const [lastLive, set] = useState<Live>(),
+    [readFailed, setReadFailed] = useState(false),
     [rev, bump] = useState(0),
     [busy, wait] = useState(false),
     [error, fail] = useState(false);
+  // Retain the stop control across read failures, without presenting stale observations.
+  const live = readFailed ? undefined : lastLive;
   const [editing, edit] = useState(setup),
     [first, a] = useState("1.1.1.1"),
     [second, b] = useState("8.8.8.8"),
@@ -309,6 +317,7 @@ export function QualityHome({
         const r = await request<Live>("live", ctrl.signal);
         if (ctrl.signal.aborted) return;
         set(r);
+        setReadFailed(false);
         if(r.running) edit(false);
         if (r.running) {
           if (r.rehearsal)
@@ -336,7 +345,7 @@ export function QualityHome({
         }
       } catch {
         if (!ctrl.signal.aborted) {
-          fail(true);
+          setReadFailed(true);
           timer = window.setTimeout(read, 5000);
         }
       }
@@ -365,6 +374,7 @@ export function QualityHome({
   const samples = Object.entries(live?.samples ?? {}).filter(
     ([k]) => !["host", "web"].includes(k),
   );
+  const signal = readFailed ? "unknown" : live?.running ? "active" : live?.end ? "stopped" : "ready";
   const status = !live?.running
     ? "ready"
     : live.rehearsal
@@ -391,11 +401,11 @@ export function QualityHome({
       <div className="home-header">
         <div>
           <div className="home-title"><h1>{editing?l("config"):["持续监测","継続監視","Continuous monitoring"][languages.indexOf(lang)]}</h1>
-            <span role="status" className={"signal-state "+(live?.running?"recording":"")}><i/>{l(live?.running?"active":live?.end?"stopped":"ready")}</span>
+            <span role="status" className={"signal-state "+(live?.running?"recording":"")}><i/>{l(signal)}</span>
           </div>
-          <p>{live?.running? l(status): l("overviewHelp")} {live?.state==="interrupted" && l("earlier")}</p>
+          <p>{readFailed ? l("uncertain") : live?.running ? l(status) : l("overviewHelp")} {live?.state==="interrupted" && l("earlier")}</p>
         </div>
-        {live?.running ? (
+        {lastLive?.running ? (
           <button className="stop" disabled={busy} onClick={() => action("monitorStop")}>
             <Square size={14} fill="currentColor"/>{l("stop")}
           </button>
@@ -435,9 +445,9 @@ export function QualityHome({
           {" · "}{l("latest")} {date(live.latest, lang)}
         </p>
       )}
-      {error && (
+      {(error || readFailed) && (
         <p role="alert">
-          {l("error")}{" "}
+          {l(readFailed ? "liveUnavailable" : "error")}{" "}
           <button
             onClick={() => {
               fail(false);
@@ -452,7 +462,7 @@ export function QualityHome({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (consent)
+            if (consent && !readFailed)
               action("monitorStart", {
                 scope: "quality",
                 refs: [first, second],
@@ -575,7 +585,7 @@ export function QualityHome({
             {l("consent")}
           </label>
           <p>
-            <button className="primary" disabled={!consent || busy}>
+            <button className="primary" disabled={!consent || busy || readFailed}>
               {l("start")}
             </button>
           </p>
@@ -595,7 +605,7 @@ export function QualityHome({
       </>}
       {!editing&&<div className="home-links">
         <button className="q-history-link" onClick={()=>history()}><History size={16}/>{l("history")}<ArrowRight size={14}/></button>
-        {!live?.running && !editing && (
+        {!readFailed && !live?.running && !editing && (
           <button
             disabled={!live || busy}
             onClick={() =>
@@ -618,7 +628,7 @@ export function QualityHome({
           </button>
         )}
       </div>}
-      {!editing&&!live?.running&&!live?.key&&<small>{l("practice")}</small>}
+      {!readFailed&&!editing&&!live?.running&&!live?.key&&<small>{l("practice")}</small>}
       </div>
     </section>
   );
@@ -901,7 +911,9 @@ function Period({
         }
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) show("error");
+        if (ctrl.signal.aborted) return;
+        set(undefined);
+        show("error");
       });
     return () => ctrl.abort();
   }, [query,rolling]);
