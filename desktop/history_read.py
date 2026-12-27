@@ -195,7 +195,8 @@ class Archive:
         require(w.end-w.start <= 31*86400, "narrow_window")
         with errors(), self.connect(budget) as (db, token):
             require(token == selected.snapshot)
-            result, histograms = collect(db, selected, w, kind, limit, budget)
+            result, histograms = collect(db, selected, w, kind, limit, budget,
+                                        distribution is None)
             result["reference"] = digest([g.generation, g.snapshot, g.session_key, g.start, g.end,
                                           g.roles, g.fields, kind, result])
         require(selected.authority.valid())
@@ -224,11 +225,11 @@ def chunks(db, selected, w, budget):
             yield slot, *blocks.get(slot, (None, None))
 
 
-def block_for(s, w, spec, slot, left, right, data, raw, budget):
+def block_for(s, w, spec, slot, left, right, data, raw, budget, detail):
     if data is None:
         return summarize([], spec, s.origin, left, right), "missing", []
     partial = left != slot or right != slot+60
-    details = w.grain == 1 and w.end-w.start <= 3600
+    details = detail and w.grain == 1 and w.end-w.start <= 3600
     block = None if partial else budget.unpack(data)
     legacy = block is not None and "losses" not in block.get("diagnostic", {})
     if raw is not None and (partial or legacy or details):
@@ -243,6 +244,9 @@ def block_for(s, w, spec, slot, left, right, data, raw, budget):
                     and (role, t) not in seen and math.isfinite(r["at"]), "archive_unavailable")
             seen.add((role, t))
             # Do not carry spikes, host counters or seeded baselines across a grant boundary.
+            if r["status"] == "reply":
+                require(type(r["rtt"]) in (float, int) and math.isfinite(r["rtt"])
+                        and 0 <= r["rtt"] <= 60000, "archive_unavailable")
             rows.append({k: r[k] for k in ("role", "slot", "at", "status", "rtt") if k in r})
         return summarize(rows, spec, s.origin, left, right), "raw", rows
     if partial:
@@ -254,7 +258,7 @@ def block_for(s, w, spec, slot, left, right, data, raw, budget):
     return block, "minute", []
 
 
-def collect(db, s, w, kind, limit, budget):
+def collect(db, s, w, kind, limit, budget, sample_detail):
     g = s.grant
     spec = dict(cadence=s.cadence, custom="", site="", hostStep=10)
     totals = Totals(spec)
@@ -264,13 +268,18 @@ def collect(db, s, w, kind, limit, budget):
     allow_pair = "pairs" in g.fields and w.roles == ROLES and w.grain == 1
     for slot, data, raw in chunks(db, s, w, budget):
         left, right = max(w.start, slot), min(w.end, slot+60)
-        block, source, rows = block_for(s, w, spec, slot, left, right, data, raw, budget)
+        block, source, rows = block_for(s, w, spec, slot, left, right, data, raw, budget, sample_detail)
         sources[source] += 1
         legacy |= "losses" not in block.get("diagnostic", {})
         for role in w.roles:
             lane = block["roles"][role]
             step = 1 if role == "gateway" else s.cadence
             expected = math.ceil(right/step)-math.ceil(left/step)
+            require(all(type(v) in (float, int) and math.isfinite(v) and 0 <= v <= 60000
+                        and type(n) is int and 0 < n <= expected
+                        for name in ("rtt", "delta") for v, n in lane.get(name, []))
+                    and sum(n for _, n in lane.get("rtt", [])) == lane["counts"].get("reply", 0),
+                    "archive_unavailable")
             require(lane["n"] == expected and sum(lane["counts"].values()) <= expected
                     and all(type(n) is int and n >= 0 for n in lane["counts"].values()),
                     "archive_unavailable")
@@ -308,7 +317,7 @@ def collect(db, s, w, kind, limit, budget):
         row["counts"] = counts
         if "latency" in g.fields:
             row.update({k: r[k] for k in ("median", "p95", "maximum", "jitter")})
-            histograms[role] = totals.roles[role]["rtt"]
+            histograms[role] = (totals.roles[role]["rtt"], totals.roles[role]["delta"])
         roles[role] = row
     loss = stats["findings"]["loss"]
     run = loss["longest"].get("both") if allow_pair else None
