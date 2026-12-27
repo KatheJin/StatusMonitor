@@ -21,8 +21,8 @@ def json_text(value):
 
 def load(db):
     db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 128*1024)
-    require(db.execute("PRAGMA application_id").fetchone() == (0x534D4E44,))
-    require(db.execute("PRAGMA user_version").fetchone() == (1,))
+    require(db.execute("PRAGMA application_id").fetchone()[0] == 0x534D4E44)
+    require(db.execute("PRAGMA user_version").fetchone()[0] == 1)
     kind = db.execute("SELECT type FROM sqlite_schema WHERE name='desktop_preferences'").fetchone()
     require(kind is not None and kind[0] == "table")
     value = db.execute("SELECT value FROM desktop_preferences WHERE name=?", (NAME,)).fetchone()
