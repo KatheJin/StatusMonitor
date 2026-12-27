@@ -196,8 +196,26 @@ class Store:
             result = self.query(name, args, items, budget)
         require(len(json_text(result)) <= 16*1024, "narrow_window")
         require(items == self.grants())
-        if items:
-            require(local_file(self.archive.path) == stamp)
+        if items and local_file(self.archive.path) != stamp:
+            # A writer committed after a consistent scan. Rebind every participating
+            # selection within the budget, including both sides of comparisons, or discard the result.
+            if name == "list_sessions":
+                require(result["sessions"] == self.list(budget))
+            else:
+                aliases = {args["alias"], *args.get("references", [])}
+                if "reference" in args:
+                    aliases.add(args["reference"])
+                active = [item for item in items if item["alias"] in aliases]
+                require(len(active) == len(aliases))
+                for attempt in range(2):
+                    stamp = local_file(self.archive.path)
+                    for item in active:
+                        require(bind(self.archive, item, budget).snapshot == stamp)
+                    require(items == self.grants())
+                    if local_file(self.archive.path) == stamp:
+                        break
+                else:
+                    raise Unavailable("archive_busy")
         budget.check()
         return result
 

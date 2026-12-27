@@ -224,6 +224,20 @@ class Sharing(unittest.TestCase):
             self.store.read("get_session_summary", args)
         self.assertEqual([row["alias"] for row in self.store.list()], [other])
 
+    def test_unrelated_change_after_scan_rechecks_seal(self):
+        args = dict(alias=self.owner.grant())
+        expected = self.store.read("get_session_summary", args)
+        original = self.store.archive.read
+
+        def commit_elsewhere(*a, **kw):
+            result = original(*a, **kw)
+            with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+                db.execute("UPDATE sessions SET spent=spent+1 WHERE id=?", (key(2),))
+            return result
+
+        self.store.archive.read = commit_elsewhere
+        self.assertEqual(self.store.read("get_session_summary", args), expected)
+
     def test_snapshot_and_multiple_clients(self):
         args = {"alias":self.owner.grant()}
         other = Store(self.owner.path, Archive(self.owner.monitor.path))

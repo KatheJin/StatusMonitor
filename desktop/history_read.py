@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
-from time import monotonic, time
+from time import monotonic, sleep, time
 import zlib
 
 from desktop.quality_schedule import NO_REPLY, VALID
@@ -94,7 +94,7 @@ def errors():
         raise Unavailable("archive_unavailable") from None
 
 
-def local_file(path):
+def local_file(path, *, wait=True):
     require(path.is_absolute() and not str(path).startswith(("\\\\", "//")))
     if os.name == "nt":
         import ctypes
@@ -105,10 +105,20 @@ def local_file(path):
                 getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
     require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and 100 <= info.st_size <= 96*1024**2)
     for suffix in ("-journal", "-wal", "-shm"):
+        sidecar = path.with_name(path.name+suffix)
         try:
-            path.with_name(path.name+suffix).lstat()
+            sidecar.lstat()
         except FileNotFoundError:
             continue
+        if wait and suffix == "-journal":
+            # Wait for a short rollback-journal commit before acquiring a snapshot.
+            # Restart the whole inspection, never reuse a stamp from before the wait.
+            for _ in range(4):
+                sleep(.003)
+                try:
+                    sidecar.lstat()
+                except FileNotFoundError:
+                    return local_file(path, wait=False)
         raise Unavailable("archive_busy")
     with path.open("rb") as source:
         header = source.read(100)
@@ -244,10 +254,24 @@ class Archive:
         if isinstance(w, Error):
             raise Unavailable(w.value)
         require(w.end-w.start <= 31*86400, "narrow_window")
-        with errors(), self.connect(budget) as (db, token):
-            require(token == selected.snapshot)
-            result, histograms = collect(db, selected, w, kind, limit, budget,
-                                        distribution is None)
+        with errors():
+            # Small pinned reads can release SQLite before decoding. The trusted
+            # store still checks the live permission and the seal before delivery.
+            cached = None
+            with self.connect(budget) as (db, token):
+                require(token == selected.snapshot)
+                if selected.seal and w.end-w.start <= 3600:
+                    cached = small_window(db, selected, w, budget)
+                if cached is None:
+                    result, histograms = collect(chunks(db, selected, w, budget), selected,
+                                                 w, kind, limit, budget, distribution is None)
+            if cached is not None:
+                result, histograms = collect(cached, selected, w, kind, limit, budget,
+                                             distribution is None)
+                if local_file(self.path) != selected.snapshot:
+                    fresh = self.select(f"{g.session_key:032x}", start=g.start, end=g.end,
+                                        finest=g.finest, pinned=True, budget=budget)
+                    require(fresh.seal == selected.seal)
             result["reference"] = digest([g.generation, g.snapshot, g.session_key, g.start, g.end,
                                           g.roles, g.fields, kind, result])
         require(selected.authority.valid())
@@ -292,6 +316,18 @@ def chunks(db, selected, w, budget):
             yield slot, *blocks.get(slot, (None, None))
 
 
+def small_window(db, selected, window, budget):
+    """Keep at most 2 MiB for this call only. Larger selections use checked streaming."""
+    total = 0
+    blocks = []
+    for slot, data, raw in chunks(db, selected, window, budget):
+        total += len(data or b"") + len(raw or b"")
+        if total > 2**21:
+            return None
+        blocks.append((slot, data, raw))
+    return blocks
+
+
 def block_for(s, w, spec, slot, left, right, data, raw, budget, detail):
     if data is None:
         return summarize([], spec, s.origin, left, right), "missing", []
@@ -325,7 +361,7 @@ def block_for(s, w, spec, slot, left, right, data, raw, budget, detail):
     return block, "minute", []
 
 
-def collect(db, s, w, kind, limit, budget, sample_detail):
+def collect(blocks, s, w, kind, limit, budget, sample_detail):
     g = s.grant
     spec = dict(cadence=s.cadence, custom="", site="", hostStep=10)
     totals = Totals(spec)
@@ -333,7 +369,8 @@ def collect(db, s, w, kind, limit, budget, sample_detail):
     detail, clipped, legacy = [], False, False
     start, end = s.origin+w.start, min(s.stop, s.origin+w.end)
     allow_pair = "pairs" in g.fields and w.roles == ROLES and w.grain == 1
-    for slot, data, raw in chunks(db, s, w, budget):
+    for slot, data, raw in blocks:
+        budget.check()
         left, right = max(w.start, slot), min(w.end, slot+60)
         block, source, rows = block_for(s, w, spec, slot, left, right, data, raw, budget, sample_detail)
         sources[source] += 1
