@@ -37,6 +37,7 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
   const [mode,setMode]=useState("days"),[days,setDays]=useState(7);
   const [role,setRole]=useState("ref1"),[zone,setZone]=useState("local");
   const [hour,setHour]=useState(19),[control,setControl]=useState(18);
+  const [chart,setChart]=useState("median");
   const [ids,choose]=useState<string[]>([]);
   const [descriptive,allow]=useState(false);
   const [result,set]=useState<Daily|Contrast>();
@@ -57,7 +58,18 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
     const id=ids[Number(alias.slice(1))-1],s=sessions.find(s=>s.id===id);
     if(s?.end) open(id,Math.max(s.start,part.start),Math.min(s.end,part.start+3600));
   };
-  const peak=result && "rows" in result ? Math.max(1,...result.rows.flatMap(([,a,b])=>[a?.median??0,b?.median??0])):1;
+  const percent=(n:number,d:number)=>d ? Math.round(n*10000/d)/100 : null;
+  const chartValue=(part:Segment|null)=>{
+    if(!part) return null;
+    if(chart==="coverage") return percent(part.valid,part.planned);
+    if(chart==="unanswered") return percent(part.valid-part.replies,part.valid);
+    return chart==="p95" ? part.p95 : part.median;
+  };
+  const series=result && "rows" in result
+    ? result.rows.map(([day,a,b])=>({day,values:[chartValue(a),chartValue(b)]})) : [];
+  const percentChart=chart==="coverage"||chart==="unanswered";
+  const peak=percentChart ? 100 : Math.max(1,...series.flatMap(row=>row.values.map(v=>v??0)));
+  const label=(value:number|null)=>value==null?"—":value+(percentChart?"%":" ms");
   const segment=(part:Segment|null)=>part?<td>
     <b>{ms(part.median)}</b> · {ms(part.p95)}
     <small>{part.active}s · {ratio(part.valid,part.planned)} · {ratio(part.valid-part.replies,part.valid)}</small>
@@ -118,12 +130,18 @@ export function HistoryComparison(props:Selection & {sessions:Saved[];open:Open}
       </div>
       <p>{t("观察时段的日常中位数","対象時間の通常の中央値","Typical target-hour median")} <b>{ms(result.typical)}</b>
         {" · "}{result.referenceDays} {t("天","日","days")} · {result.samples} {t("个应答","応答","replies")}</p>
+      <label>{t("每日趋势","日別推移","Daily trend")} <select className="ev-chart-metric" value={chart} onChange={e=>setChart(e.target.value)}>
+        <option value="median">{t("中位数","中央値","Median")}</option>
+        <option value="p95">P95</option>
+        <option value="coverage">{t("覆盖率","網羅率","Coverage")}</option>
+        <option value="unanswered">{t("未应答率","無応答率","No reply rate")}</option>
+      </select></label>
       <div className="ev-chart" aria-hidden="true">
-        <div><span>{t("每日中位数","日別中央値","Daily medians")}</span>
-          <span><i/>{pad(hour)}</span><span><i/>{pad(control)}</span><span>{peak} ms</span>
+        <div><span>{names[role]}</span>
+          <span><i/>{pad(hour)}</span><span><i/>{pad(control)}</span><span>{label(peak)}</span>
         </div>
-        <div>{result.rows.map(([day,a,b])=><div key={day} title={day+" · "+ms(a?.median??null)+" / "+ms(b?.median??null)}>
-          {[a,b].map((v,i)=>v?.median!=null?<i key={i} style={{height:Math.max(2,v.median/peak*100)+"%"}}/>:<span key={i}>–</span>)}
+        <div>{series.map(({day,values})=><div key={day} title={day+" · "+values.map(label).join(" / ")}>
+          {values.map((v,i)=>v==null?<span key={i}>–</span>:<i key={i} style={{height:v/peak*100+"%"}}/>)}
         </div>)}</div>
         <div>{result.rows.map(([day],i)=><span key={day}>{days===7?day.slice(5):i%5===0?day.slice(8):""}</span>)}</div>
       </div>

@@ -86,6 +86,15 @@ try{
       if(days===7){
         assert.match(await q(".ev-metrics").innerText(),/6\/7/);
         await page.screenshot({path:join(output,lang+".png"),fullPage:true});
+        const metric=q(".ev-chart-metric");
+        await metric.selectOption("coverage");
+        const fourth=q(".ev-chart > div:nth-child(2) > div").nth(3);
+        assert.match(await fourth.getAttribute("title"),/100% \/ 0%/);
+        await metric.selectOption("unanswered");
+        assert.match(await fourth.getAttribute("title"),/0% \/ —/);
+        await metric.selectOption("p95");
+        assert.match(await fourth.getAttribute("title"),/ms \/ —/);
+        await metric.selectOption("median");
         await q(".ev-link").first().click();
         assert.equal(await page.evaluate(()=>window.test.open[0]),fixture.sessions[23].id);
       }
