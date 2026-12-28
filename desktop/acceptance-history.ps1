@@ -15,19 +15,49 @@ public static class HistoryWindow {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h,int id);
-    [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
+    delegate bool Each(IntPtr h,IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread,Each f,IntPtr state);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent,Each f,IntPtr state);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint which);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr h,uint msg,IntPtr w,System.Text.StringBuilder text,
+                                           uint flags,uint ms,out IntPtr result);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern int GetClassName(IntPtr h,System.Text.StringBuilder name,int length);
-    public static bool ConfirmExit(IntPtr h,int pid) {
-        var dialog=GetLastActivePopup(h);
+    static bool Matches(IntPtr h,string kind,string text) {
         var name=new System.Text.StringBuilder(64);
+        if(GetClassName(h,name,name.Capacity)==0 || name.ToString()!=kind) return false;
+        var value=new System.Text.StringBuilder(128);
+        IntPtr count;
+        return SendMessageTimeout(h,0x000d,(IntPtr)value.Capacity,value,2,500,out count)!=IntPtr.Zero &&
+               value.ToString()==text;
+    }
+    public static bool ConfirmExit(IntPtr h,int pid) {
         int owner;
-        GetWindowThreadProcessId(dialog,out owner);
-        if(dialog==h || owner!=pid || GetClassName(dialog,name,name.Capacity)==0 ||
-           name.ToString()!="#32770" || GetDlgItem(dialog,7)==IntPtr.Zero) return false;
-        var yes=GetDlgItem(dialog,6);
-        return yes!=IntPtr.Zero && PostMessage(yes,0x00f5,IntPtr.Zero,IntPtr.Zero);
+        uint thread=GetWindowThreadProcessId(h,out owner);
+        if(thread==0 || owner!=pid || IsWindowEnabled(h)) return false;
+        // A hosted desktop need not activate the popup. Match only our own modal question.
+        bool posted=false;
+        EnumThreadWindows(thread,(dialog,p)=>{
+            if(GetWindow(dialog,4)!=h || !IsWindowVisible(dialog) ||
+               !Matches(dialog,"#32770","Status Monitor")) return true;
+            var yes=GetDlgItem(dialog,6);
+            if(yes==IntPtr.Zero || !IsWindowEnabled(yes) || !IsWindowVisible(yes) ||
+               GetDlgItem(dialog,7)==IntPtr.Zero) return true;
+            bool expected=false;
+            EnumChildWindows(dialog,(child,x)=>{
+                expected=IsWindowVisible(child) && Matches(child,"Static",
+                    "Closing stops monitoring. Minimize to keep it running. Stop and exit?");
+                return !expected;
+            },IntPtr.Zero);
+            // WM_COMMAND / BN_CLICKED / IDYES, only for the verified button.
+            posted=expected && PostMessage(dialog,0x0111,(IntPtr)6,yes);
+            return !posted;
+        },IntPtr.Zero);
+        return posted;
     }
 }
 '@
@@ -162,7 +192,10 @@ switch ($Value) {
         if (![HistoryWindow]::PostMessage($handle,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Close failed' }
         $end = [DateTime]::UtcNow.AddSeconds(15)
         do {
-            if ([HistoryWindow]::ConfirmExit($handle,$WindowPid)) { Write-Output 'True'; return }
+            if ([HistoryWindow]::ConfirmExit($handle,$WindowPid)) {
+                [Console]::Out.WriteLine('confirmed')
+                return
+            }
             Start-Sleep -Milliseconds 100
         } while ([DateTime]::UtcNow -lt $end)
         throw 'Expected stop and exit confirmation'

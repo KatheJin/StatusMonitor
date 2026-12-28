@@ -255,6 +255,9 @@ class Desktop:
             return base64.b64decode(result.stdout.strip(), validate=True).decode("utf8")
         if step == "control-pair":
             return result.stdout.strip().decode("ascii")
+        if step == "control-close":
+            assert result.stdout.strip() == b"confirmed"
+            print("SHUTDOWN owned stop-and-exit question confirmed", flush=True)
 
     def check(self):
         assert self.child.poll() is None and self.engine.is_running() and active(self.home)
@@ -280,10 +283,13 @@ class Desktop:
             yield
         finally:
             tracked = self.proc.children(recursive=True)
-            result = self.close_window()
-            assert result.stdout.strip() == b"True" and self.child.wait(20) == 0
+            self.close_window()
+            code = self.child.wait(20)
+            print("SHUTDOWN desktop exit", code, flush=True)
+            assert code == 0
             until = perf_counter()+15
-            while any(p.is_running() for p in tracked) and perf_counter() < until:
+            # An external adapter can outlive the window briefly while it observes pipe EOF.
+            while perf_counter() < until and (any(p.is_running() for p in tracked) or active(self.home)):
                 sleep(.1)
             assert not any(p.is_running() for p in tracked)
             assert not active(self.home)
@@ -293,4 +299,5 @@ class Desktop:
             print("DESKTOP closed, tracked children gone, listener and activity released", flush=True)
 
     def close_window(self):
-        return powershell("-Command", f"(Get-Process -Id {self.child.pid}).CloseMainWindow()")
+        result = powershell("-Command", f"(Get-Process -Id {self.child.pid}).CloseMainWindow()")
+        assert result.returncode == 0 and result.stdout.strip() == b"True"

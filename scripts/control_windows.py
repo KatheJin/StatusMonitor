@@ -31,9 +31,9 @@ class Window(Desktop):
 
     def close_window(self):
         if self.confirm:
-            return powershell("-File", "desktop/acceptance-window.ps1", str(self.child.pid),
-                              "history", "control-close")
-        return super().close_window()
+            self.ui("control-close")
+        else:
+            super().close_window()
 
     def capture(self, case, name):
         self.check()

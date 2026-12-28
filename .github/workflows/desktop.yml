@@ -139,9 +139,13 @@ jobs:
             Set-Content -Encoding ascii -LiteralPath "$env:RUNNER_TEMP/observer.txt"
           python -m pip install --quiet --require-hashes --only-binary=:all: -r "$env:RUNNER_TEMP/observer.txt"
       - name: Verify native history and control, SDK, Codex, revocation and cleanup
+        id: native_control
         run: python scripts/desktop_standard_user.py history-mcp
+      # Preserve the same five window captures if a later exit assertion fails.
       - uses: actions/upload-artifact@v4
-        if: github.head_ref == 'codex/026f-mcp-monitor-control'
+        if: >-
+          !cancelled() && github.head_ref == 'codex/026f-mcp-monitor-control' &&
+          (steps.native_control.outcome == 'success' || steps.native_control.outcome == 'failure')
         with:
           name: control-window-evidence
           path: |
