@@ -20,6 +20,7 @@ def wire(value):
 class RunScope:
     authority: Authority
     rehearsal: bool = False
+    local: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,10 @@ class Clock(Protocol):
 Wait = Callable[[int], None]
 
 
+class DecisionError(Exception):
+    """A closed refusal code, without a provider response or transport details."""
+
+
 class ModelProvider(Protocol):
     def decide(self, view: View, wait: Wait) -> ToolCall | Finish: ...
 
@@ -114,7 +119,7 @@ class ModelProvider(Protocol):
 @dataclass(frozen=True)
 class Registry:
     reader: Reader
-    simulate: Callable[[ToolCall, Wait], Reply]
+    simulate: Callable[[ToolCall, Wait], Reply] | None = None
     read_delay_ms: int = 0
 
 

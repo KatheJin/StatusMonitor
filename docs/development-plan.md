@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Task 026G · Ask about a saved interval
+
+Use [local rule analysis](windows-desktop.md#analyze-one-saved-selection) to review a closed session. Test changed and missing gateway readings, UTC boundaries, evidence references, cancellation and the original Windows package on synthetic recordings. The optional in-memory Responses test covers protocol handling. Live model selection and deployment remain outside this review.
+
 ## Task 026E.1 · Windows history client acceptance
 
 The [hosted Windows check](task-026bcd.md#hosted-windows-history-check) follows a synthetic selection through the native clipboard, scoped reads, live revocation, regrant and shutdown. A successful client read does not establish autonomous tool use or qualify an installation.

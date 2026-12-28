@@ -41,6 +41,7 @@ class Selection:
     snapshot: str
     rehearsal: bool
     seal: str | None = None
+    synthetic: bool = False
 
     @property
     def grant(self):
@@ -157,6 +158,10 @@ def selection_seal(db, path, key, meta, start, end, finest, budget):
     return h.hexdigest()
 
 
+def reference_for(g, kind, result):
+    return digest([g.generation, g.snapshot, g.session_key, g.start, g.end, g.roles, g.fields, kind, result])
+
+
 class Archive:
     def __init__(self, path, now=time):
         self.path = Path(path)
@@ -225,7 +230,8 @@ class Archive:
                       self.now()+60 if expires is None else expires, roles, fields, finest)
             auth = Authority(g, lambda: g if current() else None, self.now)
             require(auth.valid())
-            return Selection(auth, origin, stop, cohort, cadence, token, bool(cfg.get("rehearsal")), seal)
+            return Selection(auth, origin, stop, cohort, cadence, token, bool(cfg.get("rehearsal")), seal,
+                             cfg.get("synthetic") is True)
 
     def window(self, selected, start, end, **options):
         """Resolve absolute Unix bounds to scheduled slots without rounding outwards."""
@@ -240,7 +246,7 @@ class Archive:
         return self.read(selected, "summary", **options)
 
     def read(self, selected, kind, *, start=None, end=None, roles=(), limit=16, budget=None,
-             distribution=None):
+             distribution=None, joint_sample=None):
         """Subranges are relative to the visible grant. A reference is never an input."""
         budget = budget or Budget()
         require(selected.authority.valid())
@@ -254,6 +260,9 @@ class Archive:
         if isinstance(w, Error):
             raise Unavailable(w.value)
         require(w.end-w.start <= 31*86400, "narrow_window")
+        if joint_sample is not None:
+            require(selected.seal and w.roles == ROLES and w.grain == 1 and
+                    "pairs" in g.fields and "events" in g.fields and w.end-w.start <= 3600)
         with errors():
             # Small pinned reads can release SQLite before decoding. The trusted
             # store still checks the live permission and the seal before delivery.
@@ -264,16 +273,15 @@ class Archive:
                     cached = small_window(db, selected, w, budget)
                 if cached is None:
                     result, histograms = collect(chunks(db, selected, w, budget), selected,
-                                                 w, kind, limit, budget, distribution is None)
+                                                 w, kind, limit, budget, distribution is None, joint_sample)
             if cached is not None:
                 result, histograms = collect(cached, selected, w, kind, limit, budget,
-                                             distribution is None)
+                                             distribution is None, joint_sample)
                 if local_file(self.path) != selected.snapshot:
                     fresh = self.select(f"{g.session_key:032x}", start=g.start, end=g.end,
                                         finest=g.finest, pinned=True, budget=budget)
                     require(fresh.seal == selected.seal)
-            result["reference"] = digest([g.generation, g.snapshot, g.session_key, g.start, g.end,
-                                          g.roles, g.fields, kind, result])
+            result["reference"] = reference_for(g, kind, result)
         require(selected.authority.valid())
         if distribution is not None:
             require("latency" in g.fields)
@@ -361,10 +369,12 @@ def block_for(s, w, spec, slot, left, right, data, raw, budget, detail):
     return block, "minute", []
 
 
-def collect(blocks, s, w, kind, limit, budget, sample_detail):
+def collect(blocks, s, w, kind, limit, budget, sample_detail, joint_sample=None):
     g = s.grant
     spec = dict(cadence=s.cadence, custom="", site="", hostStep=10)
     totals = Totals(spec)
+    # Optional local consumer of the existing pairing pass. Never emit extra MCP fields.
+    totals.findings.loss.joint_sample = joint_sample
     sources = dict(raw=0, minute=0, missing=0, excluded=0)
     detail, clipped, legacy = [], False, False
     start, end = s.origin+w.start, min(s.stop, s.origin+w.end)
@@ -374,6 +384,8 @@ def collect(blocks, s, w, kind, limit, budget, sample_detail):
         left, right = max(w.start, slot), min(w.end, slot+60)
         block, source, rows = block_for(s, w, spec, slot, left, right, data, raw, budget, sample_detail)
         sources[source] += 1
+        if source != "raw":
+            totals.findings.loss.joint_sample = None
         legacy |= "losses" not in block.get("diagnostic", {})
         for role in w.roles:
             lane = block["roles"][role]

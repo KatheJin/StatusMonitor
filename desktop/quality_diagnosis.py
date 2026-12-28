@@ -28,6 +28,7 @@ class Silences:
         self.rounds, self.groups = Counter(), Counter()
         self.longest = {}
         self.unknown = 0
+        self.joint_sample = None
 
     def record(self, key, role, slot, at, status, gateway):
         step = 1 if role == "gateway" else self.cadence
@@ -43,6 +44,8 @@ class Silences:
         r["gateway"][gateway] += 1
         r["outcomes"][status] += 1
         self.rounds[role] += 1
+        if role == "both" and self.joint_sample is not None:
+            self.joint_sample(slot, gateway, r["count"])
         if r["count"] == 2:
             self.groups[role] += 1
         if r["count"] >= self.longest.get(role, {}).get("count", 0):

@@ -73,6 +73,36 @@ def rehearsal(monkeypatch):
 REQUEST = {"request_id": "demo_1"}
 
 
+def test_cancelling_local_analysis_cannot_stop_monitor(owner, monkeypatch):
+    from desktop.diagnosis import Session
+    from desktop.history_read import Archive
+
+    entered = Event()
+    def analysis(*args, **kwargs):
+        entered.set()
+        while True:
+            kwargs["budget"].check()
+            Event().wait(.005)
+    monkeypatch.setattr(Archive, "select", analysis)
+    mon = owner.monitor
+    _, first = rehearsal(monkeypatch)
+    mon.start(c.options("loopback"))
+    assert first.wait(3)
+    local = Session(mon.path)
+    try:
+        local.start("analysis", dict(question="when", key="1"*32, start=1, end=61))
+        assert entered.wait(2)
+        assert local.cancel("analysis")["state"] == "cancelled"
+        assert mon.running() and not mon.stop.is_set()
+        first.clear()
+        assert first.wait(3)
+    finally:
+        local.cancel()
+        mon.request_stop()
+        mon.thread.join(3)
+    assert rows(mon)[0][0][0] == "stopped"
+
+
 def test_grants_are_neither_global_nor_durable(owner, monkeypatch):
     mon = owner.monitor
     clock = [monotonic()]

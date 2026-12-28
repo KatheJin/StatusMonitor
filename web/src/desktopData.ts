@@ -37,19 +37,26 @@ type Host = {
 };
 const host = (window as Window & { chrome?: { webview?: Host } }).chrome?.webview;
 let sequence = 0;
-export function native(action: string, lang: Lang, value = ""): Promise<NativeResult> {
+export function native(action: string, lang: Lang, value = "", signal?: AbortSignal): Promise<NativeResult> {
   if (!host) return Promise.reject(Error("native_window_required"));
   const bridge = host,
     id = String(++sequence);
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const abort = () => {
+      bridge.removeEventListener("message", receive);
+      reject(Error("cancelled"));
+    };
     // A user-controlled picker can stay open; don't replay an unanswered action.
     const receive = (e: MessageEvent) => {
       if (e.data?.id !== id) return;
+      signal?.removeEventListener("abort", abort);
       bridge.removeEventListener("message", receive);
       if (e.data.result?.error) reject(Error("unavailable"));
       else resolve(e.data.result);
     };
     bridge.addEventListener("message", receive);
+    signal?.addEventListener("abort", abort, {once:true});
     bridge.postMessage(["native", lang, id, action, value].join("|"));
   });
 }

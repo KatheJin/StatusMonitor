@@ -1,0 +1,119 @@
+.diag {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 16px;
+  margin-bottom: 16px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.diag b,
+.diag strong,
+.diag h4 {
+  font-weight: 650;
+}
+.diag-line,
+.diag-line b,
+.diag-controls,
+.diag-choices,
+.diag-result {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.diag-line {
+  justify-content: space-between;
+}
+.diag-line b {
+  font-size: 15px;
+}
+.diag-line svg {
+  color: var(--accent);
+}
+.diag small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+}
+.diag-choices {
+  margin: 10px 0 14px;
+}
+.diag-choices button {
+  text-align: start;
+  white-space: normal;
+  min-height: 36px;
+  line-height: 1.45;
+  padding: 7px 12px;
+  border-radius: 10px;
+}
+.diag-choices button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+  color: var(--pressed);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.diag button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.diag-answer {
+  border-top: 1px solid var(--edge);
+  margin-top: 16px;
+  padding-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.diag-result {
+  border-radius: 9px;
+  padding: 11px 13px;
+  background: var(--selected);
+  margin: 10px 0;
+}
+.diag-result strong {
+  flex-basis: 100%;
+  font-size: 16px;
+  color: var(--pressed);
+}
+.diag-result span + span {
+  margin-inline-start: 4px;
+}
+.diag-periods {
+  line-height: 1.8;
+}
+.diag-period {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 12px;
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  margin: 8px 0;
+}
+.diag h4 {
+  margin: 14px 0 3px;
+  font-size: 13px;
+}
+.diag p {
+  margin: 0;
+  line-height: 1.6;
+}
+.diag-limit {
+  color: var(--warning);
+  font-weight: 600;
+}
+.diag summary {
+  color: var(--accent);
+}
+.diag code {
+  font-size: 11px;
+}
+@media (max-width: 720px) {
+  .diag {
+    padding: 11px;
+  }
+  .diag-choices button {
+    flex: auto;
+  }
+  .diag-result span + span {
+    margin: 0;
+  }
+}

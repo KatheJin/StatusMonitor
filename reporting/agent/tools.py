@@ -27,6 +27,11 @@ class Stop(Exception):
 
 def catalog(scope):
     g = scope.authority.selected
+    if scope.local:
+        specs = (ToolSpec("summary"),)
+        if g.finest == 1 and "events" in g.fields:
+            specs += (ToolSpec("events"), ToolSpec("window", ("start", "end")))
+        return specs
     specs = tuple(s for s in HISTORY if s.name != "events" or
                   ("events" in g.fields and g.finest == 1))
     return specs + DRILL if scope.rehearsal is True and "gateway" in g.roles else specs
@@ -51,12 +56,14 @@ def validate(call, specs, grant, ids, seen):
             raise Stop("rejected", "bad_args")
         args[key] = value
     op = "events" if call.name == "events" else "summary"
+    if call.name == "window" and set(args) != {"start", "end"}:
+        raise Stop("rejected", "bad_args")
     request = Query(op, grant.alias, **args)
     window = resolve(grant, request)
     if type(window) is Error:
         raise Stop("rejected", window.value)
     # Changing a page cap cannot turn a repeat into a new investigation.
-    signature = (call.name, window)
+    signature = ("summary" if call.name == "window" else call.name, window)
     if signature in seen:
         raise Stop("rejected", "repeat")
     return request, signature
@@ -70,6 +77,11 @@ def bounded(result, byte_limit):
 
 def invoke(call, request, window, scope, registry, wait, byte_limit):
     auth = scope.authority
+    if scope.local:
+        wait(0)
+        reading = registry.reader.observe(auth, call, window, wait)
+        wait(0)
+        return bounded(reading, byte_limit)
     item = None
     role = call.name
     if call.name in ("history", "events"):
