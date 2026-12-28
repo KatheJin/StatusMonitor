@@ -44,4 +44,9 @@ from pathlib import Path
 a=Archive(Path.cwd()/'series.db')
 assert a.summary(a.select('0'*31+'1'))['pair']['rounds']==4
 assert not set(sys.modules) & {'desktop.monitor','reporting.agent','socket','mcp','openai'}
+from desktop.diagnosis import analyze
+s = a.select('0'*31+'1')
+result = analyze(a.path, dict(question='when', key='0'*31+'1', start=s.origin, end=s.stop))
+assert result['state'] == 'success' and result['facts'][1]['groups'][0]['rounds'] == 4
+assert not set(sys.modules) & {'desktop.monitor','reporting.agent.responses_fixture','mcp','openai','httpx'}
 """

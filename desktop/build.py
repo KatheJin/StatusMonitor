@@ -25,11 +25,12 @@ MODULES = {
     "desktop": ("engine features sender mcp activity recovery comparison node_transport monitor counters "
                 "timeline series_report quality quality_schedule quality_stats quality_store history_read "
                 "history_compare history_share history_stdio quality_export quality_diagnosis "
-                "control control_pipe control_link control_stdio"),
+                "control control_pipe control_link control_stdio diagnosis diagnosis_read"),
     "reporting": ("active_network connection_environment correlation evidence evidence_query grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
                   "network_fixture network_path network_plan network_report network_resolver windows_resolver windows_network openai_provider paired_preflight path_history provider "
                   "observer_gateway proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
+    "reporting/agent": "types tools runner check local",
 }
 SCRIPTS = ("network-route.ps1", "path-adapter.ps1", "windows-samples.ps1")
 

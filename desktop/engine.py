@@ -173,6 +173,9 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action in ("diagnosisStart", "diagnosisPoll", "diagnosisCancel"):
+        from desktop.diagnosis import handle
+        return handle(runs, action, command["value"])
     if action in ("controlView", "controlEnable", "controlSelect", "controlApprove", "controlCancel", "controlDisable"):
         if not runs.monitor:
             raise ValueError("monitoring_unavailable")
@@ -219,6 +222,8 @@ def control(command, runs, references):
     if action == "monitorPower":
         return runs.monitor.power(command["value"])
     if action == "monitorClear" and command["value"] == "delete-series":
+        if getattr(runs, "diagnosis", None):
+            runs.diagnosis.cancel()
         from desktop.history_share import manage
         manage(runs, "historyRevoke", {})
         return runs.monitor.clear()
@@ -322,6 +327,8 @@ async def serve(channel, *, mock=False):
                         answer = {"error":"unavailable"}
                     print(json.dumps(answer, ensure_ascii=True), flush=True)
             finally:
+                if getattr(runs, "diagnosis", None):
+                    runs.diagnosis.cancel()
                 if runs.monitor:
                     if getattr(runs, "endpoint", None):
                         runs.endpoint.native("controlDisable", {})

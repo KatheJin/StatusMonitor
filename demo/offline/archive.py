@@ -46,7 +46,7 @@ def normal(role, slot):
 def add(db, number=1, origin=EPOCH, duration=120, pattern=normal, *,
         path_group="one", cadence=2, raw=True, legacy=False, closed=True, drift=.025):
     spec = dict(scope="quality", label="PRIVATE_LABEL", refs=["fixture-a", "fixture-b"],
-                custom="", site="", cadence=cadence, hostStep=10, seconds=duration)
+                custom="", site="", cadence=cadence, hostStep=10, seconds=duration, synthetic=True)
     sid = key(number)
     cohort = sha256(f"{path_group}-{cadence}".encode()).hexdigest()
     db.execute("INSERT INTO sessions VALUES(?,?,'quality','',?,?,0,0,?,?)",

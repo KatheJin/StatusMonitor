@@ -5,7 +5,7 @@ from reporting.evidence_query import Error, Query, resolve
 from .check import render, supported
 from .tools import Stop, catalog, invoke, validate
 from .types import (
-    Clock, Finish, ModelProvider, Registry, RunBudget, RunResult, RunScope, ToolCall,
+    Clock, DecisionError, Finish, ModelProvider, Registry, RunBudget, RunResult, RunScope, ToolCall,
     TraceEvent, View, wire,
 )
 
@@ -65,6 +65,12 @@ class _Run:
         self.guard(deadline)
         try:
             result = function(wait)
+        except DecisionError as exc:
+            self.guard(deadline)
+            code = str(exc)
+            if code not in ("invalid_action", "rate_limit", "provider_timeout", "transport"):
+                code = "internal"
+            raise Stop("timeout" if code == "provider_timeout" else failure, code) from None
         except Stop:
             self.guard(deadline)
             if failure == "model_error":
@@ -112,6 +118,10 @@ class _Run:
                 s.name == call.name for s in specs):
             self.action = call.name
         request, signature = validate(call, specs, self.scope.authority.selected, self.ids, self.seen)
+        if self.scope.local:
+            from .local import next_query
+            if call.name != next_query(self.question, self.observations):
+                raise Stop("rejected", "unnecessary_query")
         if self.calls >= self.budget.calls:
             raise Stop("exhausted", "call_cap")
         self.guard()
@@ -135,6 +145,9 @@ class _Run:
         if self.unsupported:
             raise Stop("rejected", "unsupported")
         self.permission = "allow"
+        if self.scope.local:
+            from .local import review
+            return review(self.question, self.observations, proposal)
         if not self.proposed or render(self.observations).finding == "insufficient":
             return "insufficient", "missing_evidence"
         return "success", "verified"
@@ -146,6 +159,12 @@ class _Run:
         if self.budget.step_ms == 0:
             raise Stop("timeout", "step_timeout")
         window = resolve(self.scope.authority.selected, Query("sessions"))
+        self.question = question
+        if self.scope.local:
+            from .local import QUESTIONS
+            if question not in QUESTIONS:
+                raise Stop("rejected", "question")
+            window = replace(window, origin=registry.reader.origin)
         specs = catalog(self.scope)
         while True:
             self.action, self.permission = "model", "check"
@@ -162,7 +181,16 @@ class _Run:
             self.observations = ()
         if state == "rejected":
             self.permission = "deny"
-        report = render(self.observations)
+        if self.scope.local:
+            from .local import report_for
+            if state not in ("success", "insufficient"):
+                self.observations = ()
+            report = report_for(self.observations, state)
+        else:
+            report = render(self.observations)
+            if state not in ("success", "insufficient"):
+                # Retain verified facts for the offline audit, never a positive finding.
+                report = replace(render(()), facts=report.facts)
         self.record("terminal", error="" if state == "success" else code, terminal=state)
         return RunResult(state, code, report, self.observations, tuple(self.trace), self.rounds,
                          self.calls, self.spent, self.clock.now() - self.start,

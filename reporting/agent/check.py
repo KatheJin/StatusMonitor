@@ -49,7 +49,7 @@ def render(observations):
     for item in observations:
         limits.extend(item.limits)
         status[item.name] = item.signal.status
-        if item.name == "history":
+        if item.name == "history" and selected is None:
             selected = item
         if item.evidence:
             checked.extend(Claim(item.call_id, f) for f in facts(item.evidence))
@@ -59,6 +59,8 @@ def render(observations):
     finding, candidates, missing = "insufficient", (), ("selected_evidence",)
     if selected:
         finding, candidates, missing = history(selected)
+        if sum(o.name == "history" for o in observations) > 1:
+            finding, candidates, missing = "insufficient", (), ("separate_windows",)
         limits += ["icmp_is_not_application_loss", "matched_slots_are_not_the_window"]
     elif status.get("gateway") == "reply":
         if status.get("dns") == "timeout":

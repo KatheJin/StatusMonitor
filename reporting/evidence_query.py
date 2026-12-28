@@ -193,6 +193,22 @@ LIMITS = ("minute_only", "no_pairing", "observed_events_only", "icmp_only",
           "outage_duration_unknown", "different_observers")
 
 
+def valid_pair(p, counts, window, cadence):
+    """Check a contiguous run against its actual reference cadence, in session slots."""
+    return (type(cadence) is int and 1 <= cadence <= 5 and type(p) is Pair
+            and window.grain == 1 and tuple(c.role for c in counts) == ROLES
+            and len({c.observer for c in counts}) == 1 and counts[0].observer is not None
+            and p.outage_s is None and all(type(v) is int for v in
+                (p.first_slot, p.last_slot, p.replies, p.rounds, p.span_s, p.nominal_s,
+                 p.unknown_gateway))
+            and 0 <= p.unknown_gateway <= p.rounds - p.replies
+            and window.start <= p.first_slot <= p.last_slot < window.end
+            and 0 <= p.replies <= min(p.rounds, counts[0].reply)
+            and 1 <= p.rounds <= min(c.timeout + c.unreachable for c in counts[1:])
+            and p.span_s == p.last_slot - p.first_slot == (p.rounds - 1) * cadence
+            and p.nominal_s == p.rounds * cadence)
+
+
 def valid_data(data, window, request, grant):
     """Reject malformed or over-disclosing reader envelopes before issuing a reference."""
     if (type(data) is not Data or type(data.truncated) is not bool
@@ -230,18 +246,8 @@ def valid_data(data, window, request, grant):
     p = data.pair
     if p is None:
         return True
-    return (type(p) is Pair and window.grain == 1 and "pairs" in grant.fields
-            and tuple(c.role for c in data.counts) == ROLES
-            and len({c.observer for c in data.counts}) == 1 and data.counts[0].observer is not None
-            and p.outage_s is None and all(type(v) is int for v in
-                (p.first_slot, p.last_slot, p.replies, p.rounds, p.span_s, p.nominal_s,
-                 p.unknown_gateway))
-            and 0 <= p.unknown_gateway <= p.rounds - p.replies
-            and window.start <= p.first_slot <= p.last_slot < window.end
-            and 0 <= p.replies <= min(p.rounds, data.counts[0].reply)
-            and 1 <= p.rounds <= min(c.timeout + c.unreachable for c in data.counts[1:])
-            and p.span_s == p.last_slot - p.first_slot == (p.rounds - 1) * 2
-            and p.nominal_s == p.rounds * 2)
+    # The version-one simulation has fixed two-second reference lanes.
+    return "pairs" in grant.fields and valid_pair(p, data.counts, window, 2)
 
 
 def query(auth: Authority, reader: Reader, request: Query) -> Evidence | Error:
