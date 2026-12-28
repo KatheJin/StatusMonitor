@@ -60,6 +60,11 @@ def guard():
                 "codex/026e1-windows-mcp-acceptance", "codex/026f-mcp-monitor-control")
             and os.environ.get("RUNNER_ARCH") == "X64" and not ctypes.windll.shell32.IsUserAnAdmin()):
         raise RuntimeError("disposable standard user required")
+    return fresh_profile()
+
+
+def fresh_profile():
+    """Called only after the harness validates its own hosted job and branch."""
     assert b"S-1-16-8192" in subprocess.check_output(["whoami.exe", "/groups", "/fo", "csv"])
     buf = ctypes.create_unicode_buffer(260)
     assert ctypes.windll.shell32.SHGetFolderPathW(None, 0x1c, None, 0, buf) == 0
