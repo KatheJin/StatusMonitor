@@ -176,7 +176,7 @@ try{
     await q(".ev-compare .ev-grant").first().waitFor();
     await q(".ev-compare>summary").click();
     await q(".ev-review>div>details>summary").click();
-    await q(".ev-review button[aria-pressed]").first().click();
+    await q(".ev-review .q-row button[aria-pressed]").first().click();
     await q(".ev-grant select + button, .ev-grant label + button").first().click();
     await q(".ev-grant .ev-grant").first().waitFor();
     if(lang==="zh-CN")await page.screenshot({path:join(output,"context.png"),fullPage:true});

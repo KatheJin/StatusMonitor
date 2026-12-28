@@ -3,6 +3,7 @@ import { roleNames, textFor, type Selection } from "./evidenceText";
 import { ShareSelection } from "./HistorySharing";
 import { HistoryComparison, IncidentContext, type Saved } from "./HistoryComparison";
 import { request } from "./desktopData";
+import { Diagnosis } from "./Diagnosis";
 import "./evidenceReview.css";
 
 type Review = {
@@ -31,6 +32,7 @@ export function EvidenceReview(props: Selection & {zoom: (a:number,b:number)=>vo
     }catch{show(t("当前无法核对，请缩小选区或稍后重试。","範囲を狭めるか、後で再試行してください。","Select a shorter interval or try again later."));}
   }
   return <div className="ev-review">
+    <Diagnosis key={JSON.stringify([id,start,end,lang])} {...props}/>
     <button type="button" onClick={load}>{t("核对选区证据","選択範囲を検証","Check selected evidence")}</button>
     <HistoryComparison {...props}/>
     <ShareSelection key={JSON.stringify([id,start,end])} {...props}/>
