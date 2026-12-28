@@ -173,6 +173,19 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action in ("controlView", "controlEnable", "controlSelect", "controlApprove", "controlCancel", "controlDisable"):
+        if not runs.monitor:
+            raise ValueError("monitoring_unavailable")
+        data = json.loads(command.get("value") or "{}")
+        if not isinstance(data, dict):
+            raise ValueError("invalid")
+        if not getattr(runs, "endpoint", None):
+            if action != "controlEnable":
+                return {"enabled": False, "external": False}
+            from desktop.control import Control
+            from desktop.control_link import Endpoint
+            runs.endpoint = Endpoint(Control(runs.monitor))
+        return runs.endpoint.native(action, data)
     if action in ("historyPreview", "historyCancel", "historyEnable", "historyRevoke", "historyStatus"):
         from desktop.history_share import manage
         return manage(runs, action, json.loads(command["value"]))
@@ -201,7 +214,7 @@ def control(command, runs, references):
     if action == "monitorStart":
         return runs.monitor.start(json.loads(command["value"]))
     if action == "monitorStop":
-        runs.monitor.stop.set()
+        runs.monitor.request_stop()
         return {"stopping": True}
     if action == "monitorPower":
         return runs.monitor.power(command["value"])
@@ -310,6 +323,8 @@ async def serve(channel, *, mock=False):
                     print(json.dumps(answer, ensure_ascii=True), flush=True)
             finally:
                 if runs.monitor:
+                    if getattr(runs, "endpoint", None):
+                        runs.endpoint.native("controlDisable", {})
                     runs.monitor.close()
                 server.should_exit = True
         threading.Thread(target=closed, daemon=True).start()

@@ -211,17 +211,17 @@ class StopSignal(threading.Event):
     """The first cancellation closes the sampling window, before any flush or joins."""
     def __init__(self):
         super().__init__()
-        self._stamp_lock = threading.Lock()
+        self.admission = threading.Lock()
         self.requested = None
 
     def set(self):
-        with self._stamp_lock:
+        with self.admission:
             if self.requested is None:
                 self.requested = monotonic()
             super().set()
 
     def clear(self):
-        with self._stamp_lock:
+        with self.admission:
             self.requested = None
             super().clear()
 
@@ -230,7 +230,9 @@ class Monitor:
     def __init__(self, path, counters=None):
         self.path = Path(path)
         setup(self.path)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.external = None
+        self.power_epoch = 0
         self.thread = None
         self.closed = False
         self.stop = StopSignal()
@@ -241,7 +243,7 @@ class Monitor:
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, options):
+    def start(self, options, *, owner=None, expected_pin=None):
         from desktop import quality, quality_store
         multi = isinstance(options,dict) and options.get("scope") == "quality"
         spec = quality.validate(options) if multi else validate(options)
@@ -254,12 +256,16 @@ class Monitor:
             self.rehearsal = bool(spec.get("rehearsal"))
             if multi:
                 self.pin = quality.REHEARSAL if spec.get("rehearsal") else quality.initial_route()
+                if owner is not None and self.pin != expected_pin:
+                    raise End("reconfirm")
             self.stop.clear()
             self.reset.clear()
             self.error = None
             self.key = uuid4().hex
             self.schedule = None
             self.requested_at = monotonic()
+            if owner is not None and self.requested_at >= owner.expires:
+                raise End("expired")
             start = time()
             with closing(connect(self.path)) as db, db:
                 db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?,?,0,'running',NULL)",
@@ -269,12 +275,31 @@ class Monitor:
                 prune(db, start)
                 if multi:
                     quality_store.register(db,self.key,spec,self.pin,start)
+            self.external = owner
             self.thread = threading.Thread(target=self.run, args=(spec, start), daemon=True)
-            self.thread.start()
+            if owner is not None:
+                owner.key, owner.worker, owner.started = self.key, self.thread, self.requested_at
+            try:
+                self.thread.start()
+            except RuntimeError:
+                with closing(connect(self.path)) as db, db:
+                    db.execute("UPDATE sessions SET state='interrupted',end=start WHERE id=?", (self.key,))
+                raise
             return {"session": self.key}
+
+    def request_stop(self, owner=None):
+        with self.lock:
+            if owner is not None and (self.external is not owner or self.thread is not owner.worker
+                                      or self.key != owner.key):
+                return False
+            if self.running():
+                self.stop.set()
+            return True
 
     def power(self, kind):
         with self.lock:
+            if kind in ("suspend", "resume"):
+                self.power_epoch += 1
             if self.running() and kind in ("suspend", "resume"):
                 self.reset.set()
                 with closing(connect(self.path)) as db, db:
@@ -335,6 +360,9 @@ class Monitor:
                                    (state, finished, self.key))
             except (OSError, sqlite3.Error):
                 self.error = "storage"
+            with self.lock:
+                if self.external is not None:
+                    self.external.finish(state, self.error, self.stop.requested)
 
     def collect(self, db, spec, host, url, start):
         cadence, duration, scope = spec["cadence"], spec["seconds"], spec["scope"]

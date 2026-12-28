@@ -79,9 +79,12 @@ internal sealed partial class DesktopWindow : Form
                     "閉じると監視が停止します。最小化すると続行できます。停止して終了しますか？"),
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2)
                     != DialogResult.Yes) { closing = false; return; }
-                if (active && !engine.HasExited) {
+                if (!engine.HasExited) {
                     await commands.WaitAsync();
-                    try { await Pipe(new { action = "monitorStop" }); }
+                    try {
+                        await Pipe(new { action = "controlDisable" });
+                        if (active) await Pipe(new { action = "monitorStop" });
+                    }
                     catch (IOException) { }
                     catch (InvalidOperationException) { }
                     finally { commands.Release(); }

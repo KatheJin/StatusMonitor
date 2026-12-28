@@ -240,6 +240,8 @@ def collect(mon, spec, host, pin, write):
     ready = Event()
     guard = Guard(pin, Event(), mon.reset, float("inf"))
     guard.cancelled = mon.stop
+    # A reservation made before cancellation is in flight. None can be admitted after it.
+    guard.lock = mon.stop.admission
     inbox = queue.Queue(256)
     errors = queue.SimpleQueue()
 
