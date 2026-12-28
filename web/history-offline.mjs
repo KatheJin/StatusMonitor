@@ -66,7 +66,8 @@ try{
       Object.defineProperty(window.chrome,"webview",{value:Object.assign(messages,{
         postMessage(msg){
           const [,,id,action]=msg.split("|"); log.push(action);
-          const result=action==="historyPreview"?{preview:data.preview,ticket:"synthetic"}:{shared:[]};
+          const result=action==="historyPreview"?{preview:data.preview,ticket:"synthetic"}:
+            {enabled:action==="historyEnable",shared:[]};
           messages.dispatchEvent(new MessageEvent("message",{data:{id,result}}));
         }
       })});
@@ -180,10 +181,10 @@ try{
     await q(".ev-grant .ev-grant").first().waitFor();
     if(lang==="zh-CN")await page.screenshot({path:join(output,"context.png"),fullPage:true});
     await q(".ev-share summary").click();
-    await q(".ev-share button").click();
+    await q(".ev-share button[type=submit]").click();
     await q(".ev-share .ev-grant").waitFor();
     if(lang==="zh-CN")await page.screenshot({path:join(output,"preview.png"),fullPage:true});
-    await q(".ev-share button").click();
+    await q(".ev-share button[type=submit]").click();
     await q("details.ev-review>summary").click();
     await q("details.ev-review button").last().click();
     const log=await page.evaluate(()=>window.test.log);

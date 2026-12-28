@@ -92,7 +92,8 @@ jobs:
 
   dashboard:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # Allow for slow Ubuntu font downloads during Playwright setup. Keep every check.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,6 +123,12 @@ jobs:
           browser=$(node -p "require('playwright').chromium.executablePath()")
           output=$(mktemp -d "$RUNNER_TEMP/history.XXXXXX")
           node history-offline.mjs "$browser" "$output"
+      - name: Parse the three localized clipboard examples as TOML and JSON
+        working-directory: web
+        run: |
+          browser=$(node -p "require('playwright').chromium.executablePath()")
+          output=$(mktemp -d "$RUNNER_TEMP/config.XXXXXX")
+          node history-config-offline.mjs "$browser" "$output"
       - name: Check no-reply trends and independent RTT eligibility
         working-directory: web
         run: |

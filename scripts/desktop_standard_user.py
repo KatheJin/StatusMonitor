@@ -19,6 +19,8 @@ def main():
         command = [shutil.which("node"), "web/desktop-performance.mjs", *args]
     elif target == "setup" and not args:
         command = [sys.executable, "desktop/installer/acceptance.py"]
+    elif target == "history-mcp" and not args and os.environ.get("GITHUB_JOB") == "windows-history-mcp":
+        command = [sys.executable, "-B", "-m", "scripts.history_windows"]
     else:
         raise ValueError("Unknown desktop qualification")
     if os.environ.get("SM_STANDARD_HARNESS") == "1":

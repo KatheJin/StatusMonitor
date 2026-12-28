@@ -172,7 +172,7 @@ export const desktopCopy: Record<string, [string, string, string]> = {
   keySave: ["配置密钥", "キーを登録", "Configure key"],
   keyReplace: ["替换密钥", "キーを変更", "Replace key"],
   keyRemove: ["删除密钥", "キーを削除", "Remove key"],
-  mcpTitle: ["报告共享 · MCP", "レポート共有 · MCP", "Report sharing · MCP"],
+  mcpTitle: ["单次检测报告共享 · MCP", "単発診断レポートの共有 · MCP", "One-time test reports · MCP"],
   mcpHint: [
     "最多选择 8 份报告。客户端只读脱敏结果，但可能转发给模型服务。清空授权会阻止后续读取。",
     "最大8件を選択できます。クライアントが匿名化された結果をモデル提供元に転送する可能性があります。解除後の読み取りは拒否されます。",
@@ -184,9 +184,9 @@ export const desktopCopy: Record<string, [string, string, string]> = {
   copiedConfig: ["已复制", "コピーしました", "Copied"],
   manualCopy: ["按 Ctrl+C 复制已选内容", "選択した内容を Ctrl+C でコピー", "Press Ctrl+C to copy the selection"],
   mcpSteps: [
-    "先保存共享范围。在同一 Windows 账户的本地客户端中选择 stdio。可复制下方对应配置，或分别填入程序和四个参数。重启连接后用 list_network_runs 检查授权。",
-    "先に共有範囲を保存します。同じ Windows アカウントのローカルクライアントで stdio を選び、設定をコピーするか、プログラムと4個の引数を別々に入力します。再接続後に list_network_runs で確認します。",
-    "Save the sharing scope first. Use local stdio under the same Windows account. Copy one configuration or enter the executable and four separate arguments. Reconnect and check list_network_runs.",
+    "以下配置和检查只适用于单次检测报告。监测历史需另行授权。保存范围后，在同一 Windows 账户下的本地客户端选择 stdio，复制一份配置或分别填写程序和四个参数。重连后用 list_network_runs 核对。",
+    "以下の設定と確認手順は単発診断レポート専用です。監視履歴の許可は別です。範囲を保存し、同じ Windows アカウントのローカルクライアントで stdio を選び、設定をコピーするかプログラムと4個の引数を入力します。再接続後に list_network_runs で確認します。",
+    "These settings and checks only cover one-time test reports. History needs its own grant. Save the scope, then select stdio under the same Windows account. Copy one configuration or enter the executable and four separate arguments. Reconnect and check list_network_runs.",
   ],
   mcpCheck: [
     "无法连接时在普通 PowerShell 中运行下方检查。preflight_ok 表示本机启动条件满足，仍需验证客户端握手。",

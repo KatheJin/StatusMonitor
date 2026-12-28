@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 type Client = { command: string; args: string[] };
 type Translate = (key: string) => string;
 
-function Snippet({ name, value, t }: { name: string; value: string; t: Translate }) {
+export function Snippet({ name, value, t }: { name: string; value: string; t: Translate }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState("");
   async function copy() {
@@ -21,7 +21,7 @@ function Snippet({ name, value, t }: { name: string; value: string; t: Translate
       <textarea ref={area} readOnly spellCheck={false} value={value}
         rows={Math.min(8, value.split("\n").length + 1)} style={{ width: "100%", display: "block" }} />
     </label>
-    <button onClick={copy}>{t("copyConfig")}</button> <small role="status">{message && t(message)}</small>
+    <button type="button" aria-label={t("copyConfig") + " " + name} onClick={copy}>{t("copyConfig")}</button> <small role="status">{message && t(message)}</small>
   </div>;
 }
 

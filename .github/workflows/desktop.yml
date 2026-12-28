@@ -99,6 +99,45 @@ jobs:
           path: ${{ runner.temp }}/evidence
           if-no-files-found: error
           retention-days: 30
+  windows-history-mcp:
+    if: >-
+      github.event_name == 'pull_request' && github.repository == 'KatheJin/StatusMonitor' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.base_ref == 'main' && github.head_ref == 'codex/026e1-windows-mcp-acceptance'
+    needs: windows-x64-build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-transaction-inputs
+          path: ${{ runner.temp }}
+      - name: Check source, distribution, portable inventory and test-only dependencies
+        shell: pwsh
+        env:
+          REVIEW_HEAD: ${{ github.event.pull_request.head.sha }}
+          REVIEW_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw "Wrong merge" }
+          Write-Output "REVIEW base $env:REVIEW_BASE head $env:REVIEW_HEAD merge $env:GITHUB_SHA"
+          python desktop/installer/verify.py "$env:RUNNER_TEMP/distribution" $env:GITHUB_SHA
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install --quiet -r requirements-mcp.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          'psutil==7.0.0 --hash=sha256:4cf3d4eb1aa9b348dec30105c55cd9b7d4629285735a102beb4441e38db90553' |
+            Set-Content -Encoding ascii -LiteralPath "$env:RUNNER_TEMP/observer.txt"
+          python -m pip install --quiet --require-hashes --only-binary=:all: -r "$env:RUNNER_TEMP/observer.txt"
+      - name: Verify real native grants, clipboard, SDK, Codex, online revocation and cleanup
+        run: python scripts/desktop_standard_user.py history-mcp
   windows-desktop:
     needs: windows-x64-build
     runs-on: windows-11-arm

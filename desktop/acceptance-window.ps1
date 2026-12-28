@@ -1,5 +1,5 @@
 # Runs only against the disposable runner's own unpacked application.
-param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame','park','unpark','save-quality')][string]$Action, [string]$Value)
+param([int]$WindowPid, [ValidateSet('wait','invoke','capture','narrow','restore','share-first','focus','dpi','size','export-file','setup-folder','setup-language','frame','park','unpark','save-quality','history')][string]$Action, [string]$Value)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable runner required' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -205,6 +205,10 @@ if ($Action -in 'park','unpark') {
     exit 0
 }
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+if ($Action -eq 'history') {
+    . "$PSScriptRoot/acceptance-history.ps1"
+    exit 0
+}
 if ($Action -in 'export-file','save-quality') {
     $output = Join-Path $env:RUNNER_TEMP 'desktop-report-export.json'
     if ($Action -eq 'save-quality') {
