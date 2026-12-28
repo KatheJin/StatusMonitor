@@ -250,6 +250,8 @@ class Desktop:
                 print("UI last control at line", int(controls[-1]), flush=True)
             raise RuntimeError("native control unavailable")
         if step in ("copy", "control-copy"):
+            print("CLIPBOARD", "manual selection" if b"manual-selection-copy" in result.stderr
+                  else "button", flush=True)
             return base64.b64decode(result.stdout.strip(), validate=True).decode("utf8")
         if step == "control-pair":
             return result.stdout.strip().decode("ascii")

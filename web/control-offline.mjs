@@ -43,7 +43,10 @@ try {
     await page.evaluate(lang=>{
       const w=window.fixture={lang, calls:[], polls:0, view:{enabled:false,external:false}, client:{
         command:"C:\\Fixture\\runtime\\python.exe",args:["-I","-B","-m","desktop.mcp"]}};
-      Object.defineProperty(navigator,"clipboard",{value:{writeText:async v=>{w.copy=v;}}});
+      Object.defineProperty(navigator,"clipboard",{value:{writeText:async v=>{
+        if(w.denyCopy)throw Error("unfocused");
+        w.copy=v;
+      }}});
       const bridge=new EventTarget();
       Object.defineProperty(window.chrome,"webview",{value:Object.assign(bridge,{
         postMessage(msg) {
@@ -93,6 +96,12 @@ try {
     await panel.locator("details button").first().click();
     const toml=await page.evaluate(()=>window.fixture.copy);
     assert(toml.includes("[mcp_servers.status-monitor-control]")&&toml.includes("--control")&&!toml.includes("--history"));
+    await page.evaluate(()=>window.fixture.denyCopy=true);
+    await panel.locator("details button").first().press("Enter");
+    await panel.getByText(/Ctrl\+C/).waitFor();
+    assert(await panel.locator("textarea").first().evaluate((el,toml)=>
+      el.readOnly && el.value===toml && el===document.activeElement &&
+      el.selectionStart===0 && el.selectionEnd===el.value.length,toml));
     const toggle=q(".control-head button");
     await toggle.click();
     await show(false);

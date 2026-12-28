@@ -42,6 +42,21 @@ function Invoke-HistoryControl([string]$Label, [string]$Operation='press') {
                 if (!$item.Current.IsEnabled) { continue }
                 if ($Operation -eq 'wait') { return }
                 $pattern = $null
+                if ($Operation -eq 'copy') {
+                    if ($item.Current.ControlType -ne [ControlType]::Button) { continue }
+                    if ($item.TryGetCurrentPattern([ScrollItemPattern]::Pattern,[ref]$pattern)) {
+                        $pattern.ScrollIntoView()
+                    }
+                    [void][HistoryWindow]::SetForegroundWindow($handle)
+                    $item.SetFocus()
+                    Start-Sleep -Milliseconds 200
+                    if ($item.Current.HasKeyboardFocus -and [HistoryWindow]::GetForegroundWindow() -eq $handle) {
+                        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+                        return
+                    }
+                    # No keyboard input outside the focused product control.
+                    $pattern = $null
+                }
                 if ($Operation -eq 'check') {
                     if (!$item.TryGetCurrentPattern([TogglePattern]::Pattern,[ref]$pattern)) { continue }
                     if ($pattern.Current.ToggleState -eq [ToggleState]::Off) { $pattern.Toggle() }
@@ -191,10 +206,29 @@ switch ($Value) {
         }
         [void][HistoryWindow]::SetForegroundWindow($handle)
         $sequence = [HistoryWindow]::GetClipboardSequenceNumber()
-        Invoke-HistoryControl $button
+        Invoke-HistoryControl $button 'copy'
+        $manual = [PropertyCondition]::new([AutomationElement]::NameProperty,'Press Ctrl+C to copy the selection')
+        $copiedSelection = $false
         $end = [DateTime]::UtcNow.AddSeconds(10)
         while ($sequence -eq [HistoryWindow]::GetClipboardSequenceNumber()) {
             if ([DateTime]::UtcNow -gt $end) { throw 'No clipboard write' }
+            # Snippet selects the real readonly textarea if WebView declined clipboard.writeText.
+            # Require its fallback notice, exact target and keyboard focus before copying.
+            if (!$copiedSelection -and $root.FindFirst([TreeScope]::Descendants,$manual)) {
+                $edits = [PropertyCondition]::new([AutomationElement]::ControlTypeProperty,[ControlType]::Edit)
+                foreach ($edit in $root.FindAll([TreeScope]::Descendants,$edits)) {
+                    $valuePattern = $null
+                    if ($edit.Current.HasKeyboardFocus -and
+                        $edit.TryGetCurrentPattern([ValuePattern]::Pattern,[ref]$valuePattern) -and
+                        $valuePattern.Current.IsReadOnly -and $valuePattern.Current.Value.StartsWith($prefix) -and
+                        [HistoryWindow]::GetForegroundWindow() -eq $handle) {
+                        [System.Windows.Forms.SendKeys]::SendWait('^c')
+                        $copiedSelection = $true
+                        [Console]::Error.WriteLine('manual-selection-copy')
+                        break
+                    }
+                }
+            }
             Start-Sleep -Milliseconds 100
         }
         # Only the parent reads this private pipe. Never log the clipboard or build a substitute.
