@@ -55,7 +55,9 @@ def guard():
             and os.environ.get("GITHUB_JOB") == "windows-history-mcp"
             and os.environ.get("GITHUB_REPOSITORY") == "KatheJin/StatusMonitor"
             and os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
-            and os.environ.get("GITHUB_HEAD_REF") == "codex/026e1-windows-mcp-acceptance"
+            and os.environ.get("GITHUB_BASE_REF") == "main"
+            and os.environ.get("GITHUB_HEAD_REF") in (
+                "codex/026e1-windows-mcp-acceptance", "codex/026f-mcp-monitor-control")
             and os.environ.get("RUNNER_ARCH") == "X64" and not ctypes.windll.shell32.IsUserAnAdmin()):
         raise RuntimeError("disposable standard user required")
     assert b"S-1-16-8192" in subprocess.check_output(["whoami.exe", "/groups", "/fo", "csv"])
@@ -187,12 +189,13 @@ def find_runtime(parent, runtime, args, *, descendants=False):
 class Service:
     """Keep a real handle from before revoke to after shutdown, independent of shared activity."""
 
-    def __init__(self, parent, runtime):
+    def __init__(self, parent, runtime, args=ARGS):
+        self.args = args
         self.parent = psutil.Process(parent)
         # The SDK spawns the interpreter directly. Do not inspect its sibling
         # desktop's WebView subprocesses while verifying that connection.
         self.descendants = parent != os.getpid()
-        self.proc = find_runtime(self.parent, runtime, ARGS, descendants=self.descendants)
+        self.proc = find_runtime(self.parent, runtime, self.args, descendants=self.descendants)
         self.runtime = runtime
         self.check()
         self.api = api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -209,7 +212,7 @@ class Service:
 
     def check(self):
         assert self.proc.is_running() and self.proc in self.parent.children(recursive=self.descendants)
-        assert image_path(self.proc.pid).samefile(self.runtime) and self.proc.cmdline()[1:] == ARGS
+        assert image_path(self.proc.pid).samefile(self.runtime) and self.proc.cmdline()[1:] == self.args
         assert not listeners(self.proc)
 
     def watch(self):
@@ -246,8 +249,15 @@ class Desktop:
             if controls:
                 print("UI last control at line", int(controls[-1]), flush=True)
             raise RuntimeError("native control unavailable")
-        if step == "copy":
+        if step in ("copy", "control-copy"):
+            print("CLIPBOARD", "manual selection" if b"manual-selection-copy" in result.stderr
+                  else "button", flush=True)
             return base64.b64decode(result.stdout.strip(), validate=True).decode("utf8")
+        if step == "control-pair":
+            return result.stdout.strip().decode("ascii")
+        if step == "control-close":
+            assert result.stdout.strip() == b"confirmed"
+            print("SHUTDOWN owned stop-and-exit question confirmed", flush=True)
 
     def check(self):
         assert self.child.poll() is None and self.engine.is_running() and active(self.home)
@@ -273,10 +283,13 @@ class Desktop:
             yield
         finally:
             tracked = self.proc.children(recursive=True)
-            result = powershell("-Command", f"(Get-Process -Id {self.child.pid}).CloseMainWindow()")
-            assert result.stdout.strip() == b"True" and self.child.wait(20) == 0
+            self.close_window()
+            code = self.child.wait(20)
+            print("SHUTDOWN desktop exit", code, flush=True)
+            assert code == 0
             until = perf_counter()+15
-            while any(p.is_running() for p in tracked) and perf_counter() < until:
+            # An external adapter can outlive the window briefly while it observes pipe EOF.
+            while perf_counter() < until and (any(p.is_running() for p in tracked) or active(self.home)):
                 sleep(.1)
             assert not any(p.is_running() for p in tracked)
             assert not active(self.home)
@@ -284,3 +297,7 @@ class Desktop:
                 assert self.address not in [c.laddr for c in psutil.net_connections("tcp")
                                             if c.status == psutil.CONN_LISTEN]
             print("DESKTOP closed, tracked children gone, listener and activity released", flush=True)
+
+    def close_window(self):
+        result = powershell("-Command", f"(Get-Process -Id {self.child.pid}).CloseMainWindow()")
+        assert result.returncode == 0 and result.stdout.strip() == b"True"

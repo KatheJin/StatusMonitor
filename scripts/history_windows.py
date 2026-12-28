@@ -187,11 +187,17 @@ def main():
     check_tasks()
     print("FINAL native evidence reopened, recording rows and report shares unchanged, "
           "package intact, no product tasks", flush=True)
+    if os.environ["GITHUB_HEAD_REF"] == "codex/026f-mcp-monitor-control":
+        from scripts.control_windows import qualify
+        qualify(case, desktop, exe, windows_profile)
+        verify_tree(app, manifest)
+        check_tasks()
+        print("CONTROL FINAL unchanged package, no product tasks or active holders", flush=True)
 
 
 def failure_locations(exc):
     frames = [(Path(f.filename).stem, f.lineno) for f in traceback.extract_tb(exc.__traceback__)
-              if Path(f.filename).name.startswith(("history_", "client_contract"))]
+              if Path(f.filename).name.startswith(("history_", "control_", "client_contract"))]
     print("FAILED", type(exc).__name__, frames, flush=True)
     if isinstance(exc, BaseExceptionGroup):
         for inner in exc.exceptions:

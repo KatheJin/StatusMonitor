@@ -37,6 +37,13 @@ def ready(reader):
 
 def main():
     args = sys.argv[1:]
+    if args == ["--control"]:
+        try:
+            from desktop.control_stdio import run
+            return run()
+        except Exception:
+            notice("control_unavailable")
+            return 2
     if args == ["--history"]:
         try:
             from desktop.activity import active

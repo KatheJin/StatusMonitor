@@ -113,6 +113,9 @@ class Inbox:
 
 
 class Client:
+    server = SERVER
+    tools = TOOLS
+
     def __init__(self, exe, folder, config, *, immediate=False, windows_profile=None):
         env, work = isolated(folder, windows_profile=windows_profile)
         assert __debug__ and exe.is_absolute()
@@ -121,7 +124,7 @@ class Client:
         assert version.decode().strip() == VERSION
         prefix = "thread_unload_delay_secs = 0\n" if immediate else ""
         data = prefix + OFFLINE + config + "\n"
-        assert set(tomllib.loads(data)["mcp_servers"]) == {SERVER}
+        assert set(tomllib.loads(data)["mcp_servers"]) == {self.server}
         (folder / "profile/config.toml").write_bytes(data.encode("utf8"))
         self.delay = 0 if immediate else 60
         self.inbox = Inbox()
@@ -158,7 +161,7 @@ class Client:
             raise RuntimeError(method, msg["error"]["code"])
         return msg["result"]
 
-    def open(self, tools=TOOLS):
+    def open(self, tools=None):
         self.send("initialize", dict(clientInfo=dict(name="history_test", version="1.0"),
                                      capabilities={"experimentalApi": True}))
         self.send("initialized", {}, True)
@@ -171,17 +174,18 @@ class Client:
         thread = self.send("thread/start", dict(ephemeral=True, sandbox="read-only"))
         self.tid = thread["thread"]["id"]
         for _ in range(48):
-            result = self.send("mcpServerStatus/list", dict(threadId=self.tid, serverName=SERVER))
+            result = self.send("mcpServerStatus/list", dict(threadId=self.tid, serverName=self.server))
             if result["data"] and result["data"][0]["tools"]:
                 break
             time.sleep(.25)
         server, = result["data"]
-        assert server["name"] == SERVER and not server.get("httpUrl") and not server.get("pluginId")
-        assert set(server["tools"]) == tools
+        assert server["name"] == self.server and not server.get("httpUrl") and not server.get("pluginId")
+        assert set(server["tools"]) == (self.tools if tools is None else tools)
+        return server["tools"]
 
     def call(self, name, args, error=None):
-        assert name in TOOLS
-        raw = self.send("mcpServer/tool/call", dict(threadId=self.tid, server=SERVER,
+        assert name in self.tools
+        raw = self.send("mcpServer/tool/call", dict(threadId=self.tid, server=self.server,
                                                     tool=name, arguments=args))
         self.calls += 1
         item, = raw["content"]

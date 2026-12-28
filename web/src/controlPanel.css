@@ -1,0 +1,14 @@
+.control-panel { overflow-wrap:anywhere; min-width:0 }
+.control-head, .control-info { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px }
+.control-panel .control-head h2 { margin:0; display:flex; align-items:center; gap:8px; font-size:15px }
+.control-head strong, .control-panel summary { color:var(--accent) }
+.control-head button, .control-plan time { margin-left:auto }
+.control-panel summary { cursor:pointer; padding:7px 0; font-weight:600 }
+.control-panel details button { margin:6px 0 12px }
+.control-panel .control-info:not(:empty) { margin:9px 0 }
+.control-plan { padding:6px 14px 12px; background:var(--nav); margin-top:12px; border-radius:9px }
+.control-plan code { font-size:15px; letter-spacing:.08em; color:var(--accent); user-select:text }
+.control-plan select { max-width:100% }
+.control-panel p { margin:8px 0 0 }
+.control-panel .actions { margin-top:14px }
+.control-panel p[role=alert] { color:var(--bad) }

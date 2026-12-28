@@ -183,6 +183,8 @@ internal sealed partial class DesktopWindow
                     }
                     break;
                 case "historyPreview": case "historyCancel": case "historyEnable": case "historyRevoke": case "historyStatus":
+                case "controlView": case "controlEnable": case "controlSelect":
+                case "controlApprove": case "controlCancel": case "controlDisable":
                 case "qualityTiming": case "monitorStart": case "monitorStop": case "monitorClear":
                 case "listNodes": case "saveNode": case "deleteNode": case "testNode": case "compareWebsite":
                     result=await Pipe(new {action=parts[3],value=parts[4]}); break;
