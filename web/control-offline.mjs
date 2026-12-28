@@ -68,7 +68,9 @@ try {
             gateway:"192.168.1.1",refs:["1.1.1.1","8.8.8.8"]});
           else throw Error("Unexpected command");
           w.calls.push(action);
-          reply(structuredClone(v));
+          const snapshot=structuredClone(v);
+          if(action==="controlSelect") window.setTimeout(()=>reply(snapshot),250);
+          else reply(snapshot);
         }
       })});
       window.fetch=async url=>{
@@ -105,9 +107,16 @@ try {
     const approve=panel.locator(".primary");
     await checkbox.check();
     await panel.locator("select").selectOption("network900");
+    // The bridge and the React commit can both finish after the select event.
+    const limits=panel.locator("ul li");
+    await limits.nth(2).waitFor();
+    assert.equal(await panel.locator("select").inputValue(),"network900");
+    assert.equal(await checkbox.isChecked(),false);
     assert(await approve.isDisabled());
-    assert.match(await panel.innerText(),/1800/);
-    assert.match(await panel.innerText(),/7,200/);
+    assert.match(await limits.nth(0).innerText(),/1\/s.*900/);
+    assert.match(await limits.nth(1).innerText(),/1\/2 s.*450 × 2/);
+    assert.match(await limits.nth(2).innerText(),/1800/);
+    assert.match(await limits.nth(2).innerText(),/7,200/);
     await panel.locator(".actions button").last().click();
     await checkbox.waitFor({state:"detached"});
     await update({...pair,revision:"third"});
