@@ -475,6 +475,14 @@ export function Monitoring({
   const scopes = ["host", "loopback", "gateway", "public"];
   const foreground=useForeground();
   const [changed,mark]=useState(false);
+  const [review,setReview]=useState<{id:string;span:[number,number]}>();
+  function changeSession(id:string, interval?:[number,number]){
+    mark(true);
+    set(undefined);
+    range("");
+    setReview(interval ? {id,span:interval} : undefined);
+    select(id);
+  }
   useEffect(() => {
     if (!foreground) return;
     const ctrl = new AbortController();
@@ -518,6 +526,7 @@ export function Monitoring({
     try {
       await native(name, lang, value);
       range("");
+      setReview(undefined);
       select("");
       setSpan(900);
       bump((n) => n + 1);
@@ -704,10 +713,7 @@ export function Monitoring({
               {l("history")}
               <select
                 value={key}
-                onChange={(e) => {
-                  mark(true); set(undefined); select(e.target.value);
-                  range("");
-                }}
+                onChange={(e) => changeSession(e.target.value)}
               >
                 <option value="">{l("latest")}</option>
                 {data.sessions.map((a) => (
@@ -767,7 +773,9 @@ export function Monitoring({
       ) : null}
       {s?.scope === "quality" && data && (
         <>
-          <QualityHistory initial={changed?undefined:initial} evening={!changed&&evening} findTime={findTime} key={s.id + s.state} session={s} sessions={data.sessions} lang={lang} />
+          <QualityHistory initial={review?.id===s.id ? review.span : changed?undefined:initial}
+            onReview={changeSession} evening={!changed&&evening} findTime={findTime}
+            key={s.id + s.state} session={s} sessions={data.sessions} lang={lang} />
         </>
       )}
       {s && v && !error && (

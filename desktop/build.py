@@ -22,8 +22,8 @@ WEBVIEW = "1.0.3537.50"
 MODULES = {
     "app": "http_status",
     "dashboard": "api data diagnostic_journal network_reference network_runs network_product network_key network_sender network_share network_mcp",
-    "desktop": "engine features sender mcp activity recovery comparison node_transport monitor counters timeline series_report quality quality_stats quality_store quality_export quality_diagnosis",
-    "reporting": ("active_network connection_environment correlation evidence grounded host host_history host_monitor "
+    "desktop": "engine features sender mcp activity recovery comparison node_transport monitor counters timeline series_report quality quality_schedule quality_stats quality_store history_read history_compare history_share history_stdio quality_export quality_diagnosis",
+    "reporting": ("active_network connection_environment correlation evidence evidence_query grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
                   "network_fixture network_path network_plan network_report network_resolver windows_resolver windows_network openai_provider paired_preflight path_history provider "
                   "observer_gateway proxy_fixture proxy_paths rag remote_contract remote_observer retrieval signals windows_script"),
@@ -93,6 +93,13 @@ def build(output):
             (app / "WebView2Loader.dll").write_bytes(archive.read("runtimes/win-x64/native/WebView2Loader.dll"))
             license_name = next(n for n in archive.namelist() if n.lower() == "license.txt")
             (notices / "WebView2.txt").write_bytes(archive.read(license_name))
+    assemble(output, sdk_hash)
+
+
+def assemble(output, sdk_hash, *, native_notices=None):
+    """Assemble current sources with an already verified Windows runtime and SDK."""
+    app = output / "StatusMonitor"
+    runtime, notices = app / "runtime", app / "notices"
     source = app / "application"
     for package, names in MODULES.items():
         folder = source / package
@@ -140,7 +147,10 @@ def build(output):
     ssl_info = subprocess.check_output([runtime / "python.exe", "-I", "-B", "-c",
         "import ssl; from cryptography.hazmat.backends.openssl.backend import backend; "
         "print(ssl.OPENSSL_VERSION.split()[1], backend.openssl_version_text().split()[1])"], text=True)
-    collect(notices / "native-components.zip", native_versions, ssl_info.split())
+    if native_notices is None:
+        collect(notices / "native-components.zip", native_versions, ssl_info.split())
+    else:
+        (notices / "native-components.zip").write_bytes(native_notices)
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     subprocess.run([csc, "/nologo", "/codepage:65001", "/platform:x64", "/target:winexe", "/optimize+",
                     "/out:" + str(app / "StatusMonitor.exe"), "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",

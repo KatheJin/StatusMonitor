@@ -24,6 +24,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements-mcp.txt pytest==8.4.2
       - run: python -m pytest -q -s tests/test_network_share.py tests/mcp_protocol.py
+      - name: Verify scoped history over real MCP stdio
+        run: python -I -B tests/history_protocol.py
 
   windows-runtime:
     runs-on: windows-latest
@@ -114,6 +116,23 @@ jobs:
         working-directory: web
       - run: npx --no-install playwright install --with-deps chromium
         working-directory: web
+      - name: Check history review and explicit grants in three languages
+        working-directory: web
+        run: |
+          browser=$(node -p "require('playwright').chromium.executablePath()")
+          output=$(mktemp -d "$RUNNER_TEMP/history.XXXXXX")
+          node history-offline.mjs "$browser" "$output"
+      - name: Check no-reply trends and independent RTT eligibility
+        working-directory: web
+        run: |
+          browser=$(node -p "require('playwright').chromium.executablePath()")
+          output=$(mktemp -d "$RUNNER_TEMP/trends.XXXXXX")
+          node history-offline.mjs "$browser" "$output" --trends
+      - name: Check dashboard refresh failures, Stop and recovery
+        working-directory: web
+        run: |
+          browser=$(node -p "require('playwright').chromium.executablePath()")
+          node live-recovery-offline.mjs "$browser"
       - name: Measure paired references for the browser on two internal networks
         env:
           SM_PATH_LAB_IMAGE: sm-reference-ci
@@ -168,6 +187,8 @@ jobs:
       - name: Qualify authenticated self-hosted node over loopback
         run: python -m scripts.qualify_desktop_node
       - run: python -m pytest -q
+      - name: Verify offline evidence decisions without site packages or network access
+        run: python -B -S -m demo.offline.evaluate > "$RUNNER_TEMP/offline-decisions.json"
       - name: Score frozen synthetic diagnostic cases offline
         run: python -m reporting.evaluation
       - name: Evaluate local runbook ranking, abstention and citation integrity

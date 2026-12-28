@@ -1,5 +1,13 @@
 # Product roadmap
 
+## Tasks 026B–D.4 · History reliability and integration checks
+
+Review [saved evidence, scoped stdio access and calendar comparisons](task-026bcd.md) alongside the [desktop controls](windows-desktop.md). This branch uses synthetic archives for local verification. Native distribution, external client acceptance and live model work remain separate.
+
+## Task 026A · Offline evidence and decision tests
+
+The [offline verification guide](task-026a.md) covers the [shared read contract](evidence-query.md), synthetic fixtures and a removable decision harness. Real history access, local protocol integration and model providers remain separate work.
+
 ## Task 025 · Monitoring, review and symptom-based checks
 
 Review candidate 0.4.2 using [the acceptance criteria](task-025.md) and [Windows guide](windows-desktop.md). The starting point is PR #65 with #64 included. Scope covers 025A–E. Download entry points, About and README changes (025F) remain separate. Keep the public beta unchanged.
