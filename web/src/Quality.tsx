@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EvidenceReview } from "./EvidenceReview";
 import { ReviewTimeline, type TimelineData } from "./ReviewTimeline";
 import { Activity, Play, Square, History, Timer, FlaskConical, ArrowRight, X } from "lucide-react";
@@ -50,6 +50,14 @@ const words: Record<string, string[]> = {
     "Samples CSV (up to 1 h)",
   ],
   name: ["网络质量", "ネットワーク品質", "Network quality"],
+  checkingStatus: ["正在确认监测状态…", "監視状態を確認中…", "Checking monitoring status…"],
+  stopRequested: ["已请求停止，等待确认", "停止要求済み・確認待ち", "Stop requested, awaiting confirmation"],
+  stopFailed: [
+    "停止请求失败。请再次点击「停止监测」。",
+    "停止要求に失敗しました。「監視を停止」をもう一度押してください。",
+    "Stop request failed. Select Stop monitoring to try again.",
+  ],
+  retryStatus: ["重新读取监测状态", "監視状態を再取得", "Retry monitoring status"],
   readingsUnavailable: [
     "暂时无法显示当前读数。",
     "現在の測定値を表示できません。",
@@ -283,6 +291,8 @@ export function useForeground() {
   return visible;
 }
 
+type MonitorCommand = "monitorStart" | "monitorStop";
+
 export function QualityHome({
   lang,
   history, setup=false,
@@ -292,13 +302,17 @@ export function QualityHome({
   setup?:boolean;
 }) {
   const l = translator(lang);
-  const [lastLive, set] = useState<Live>(),
+  const reading = useRef<AbortController>(null);
+  const [live, setLive] = useState<Live>(),
+    [pending, setPending] = useState<MonitorCommand>(),
     [readFailed, setReadFailed] = useState(false),
     [rev, bump] = useState(0),
     [busy, wait] = useState(false),
-    [error, fail] = useState(false);
-  // Retain the stop control across read failures, without presenting stale observations.
-  const live = readFailed ? undefined : lastLive;
+    [error, fail] = useState<"error" | "stopFailed">();
+  // The home page may have remounted since Start. An unreadable session can still be stopped.
+  const canStart = live?.running === false && !busy;
+  const showStop = live?.running || readFailed || pending !== undefined;
+  const stopping = pending === "monitorStop";
   const [editing, edit] = useState(setup),
     [first, a] = useState("1.1.1.1"),
     [second, b] = useState("8.8.8.8"),
@@ -315,13 +329,17 @@ export function QualityHome({
   useEffect(() => {
     if(!visible) return;
     const ctrl = new AbortController();
+    reading.current = ctrl;
     let timer: number;
     async function read() {
       const started = performance.now();
       try {
         const r = await request<Live>("live", ctrl.signal);
         if (ctrl.signal.aborted) return;
-        set(r);
+        if (typeof r?.running !== "boolean") throw Error("Missing monitoring state");
+        setLive(r);
+        setPending(undefined);
+        if (!r.running) fail(previous => previous === "stopFailed" ? undefined : previous);
         setReadFailed(false);
         if(r.running) edit(false);
         if (r.running) {
@@ -350,6 +368,7 @@ export function QualityHome({
         }
       } catch {
         if (!ctrl.signal.aborted) {
+          setLive(undefined);
           setReadFailed(true);
           timer = window.setTimeout(read, 5000);
         }
@@ -361,17 +380,21 @@ export function QualityHome({
       clearTimeout(timer);
     };
   }, [rev, lang, visible]);
-  async function action(name: string, data?: object) {
-    if (busy) return;
+  async function action(name: MonitorCommand, data?: object) {
+    if (busy || stopping || (name === "monitorStart" && !canStart)) return;
     wait(true);
-    fail(false);
+    fail(undefined);
     allow(false);
     try {
       await native(name, lang, data ? JSON.stringify(data) : "");
+      // Acknowledgement invalidates the previous snapshot. Only a new read confirms state.
+      reading.current?.abort();
+      setLive(undefined);
+      setPending(name);
       edit(false);
       bump((i) => i + 1);
     } catch {
-      fail(true);
+      fail(name === "monitorStop" ? "stopFailed" : "error");
     } finally {
       wait(false);
     }
@@ -379,7 +402,7 @@ export function QualityHome({
   const samples = Object.entries(live?.samples ?? {}).filter(
     ([k]) => !["host", "web"].includes(k),
   );
-  const signal = readFailed ? "unknown" : live?.running ? "active" : live?.end ? "stopped" : "ready";
+  const signal = !live ? "unknown" : live.running ? "active" : live.end ? "stopped" : "ready";
   const status = !live?.running
     ? "ready"
     : live.rehearsal
@@ -408,11 +431,11 @@ export function QualityHome({
           <div className="home-title"><h1>{editing?l("config"):["持续监测","継続監視","Continuous monitoring"][languages.indexOf(lang)]}</h1>
             <span role="status" className={"signal-state "+(live?.running?"recording":"")}><i/>{l(signal)}</span>
           </div>
-          <p>{readFailed ? l("readingsUnavailable") : live?.running ? l(status) : l("overviewHelp")} {live?.state==="interrupted" && l("earlier")}</p>
+          <p>{readFailed ? l("readingsUnavailable") : !live ? l("checkingStatus") : live.running ? l(status) : l("overviewHelp")} {live?.state==="interrupted" && l("earlier")}</p>
         </div>
-        {lastLive?.running ? (
-          <button className="stop" disabled={busy} onClick={() => action("monitorStop")}>
-            <Square size={14} fill="currentColor"/>{l("stop")}
+        {showStop ? (
+          <button className="stop" disabled={busy || stopping} onClick={() => action("monitorStop")}>
+            <Square size={14} fill="currentColor"/>{l(stopping ? "stopRequested" : "stop")}
           </button>
         ) : (
           <button className={editing?"":"primary"} disabled={!live||busy}
@@ -452,10 +475,11 @@ export function QualityHome({
       )}
       {(error || readFailed) && (
         <p role="alert">
-          {l(readFailed ? "liveUnavailable" : "error")}{" "}
+          {error && l(error)}{" "}{readFailed && l("liveUnavailable")}{" "}
           <button
+            aria-label={l("retryStatus")}
             onClick={() => {
-              fail(false);
+              fail(undefined);
               bump((x) => x + 1);
             }}
           >
@@ -467,7 +491,7 @@ export function QualityHome({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (consent && !readFailed)
+            if (consent && canStart)
               action("monitorStart", {
                 scope: "quality",
                 refs: [first, second],
@@ -590,7 +614,7 @@ export function QualityHome({
             {l("consent")}
           </label>
           <p>
-            <button className="primary" disabled={!consent || busy || readFailed}>
+            <button className="primary" disabled={!consent || !canStart}>
               {l("start")}
             </button>
           </p>
@@ -610,9 +634,9 @@ export function QualityHome({
       </>}
       {!editing&&<div className="home-links">
         <button className="q-history-link" onClick={()=>history()}><History size={16}/>{l("history")}<ArrowRight size={14}/></button>
-        {!readFailed && !live?.running && !editing && (
+        {live?.running === false && (
           <button
-            disabled={!live || busy}
+            disabled={!canStart}
             onClick={() =>
               action("monitorStart", {
                 scope: "quality",
@@ -633,7 +657,7 @@ export function QualityHome({
           </button>
         )}
       </div>}
-      {!readFailed&&!editing&&!live?.running&&!live?.key&&<small>{l("practice")}</small>}
+      {!editing&&live?.running === false&&!live.key&&<small>{l("practice")}</small>}
       </div>
     </section>
   );

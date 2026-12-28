@@ -3,6 +3,130 @@ import assert from "node:assert/strict";
 import { build } from "vite";
 import { chromium } from "playwright";
 
+async function checkFirstRead(page, lang, unknown, active) {
+  const stop = page.locator(".home-header button.stop");
+  const signal = page.locator(".signal-state");
+  const retry = page.locator("[role=alert] button");
+  const welcome = page.locator(".welcome");
+  const consent = page.locator("form input[type=checkbox]").last();
+  const submit = page.locator("form button.primary");
+  const remount = async () => {
+    await page.locator(".q-history-link").click();
+    await page.locator(".home-panel").waitFor({state: "detached"});
+    await page.evaluate(() => window.fixture.home());
+  };
+  const configure = async () => {
+    await welcome.waitFor();
+    await page.locator(".home-header button.primary").click();
+    assert.equal(await page.locator("form select").first().inputValue(), "0");
+    await consent.check();
+    await submit.click();
+  };
+  const patch = changes => page.evaluate(changes => { Object.assign(window.fixture, changes); }, changes);
+  const commands = () => page.evaluate(() => window.fixture.commands.map(c => c[3]));
+  const reads = () => page.evaluate(() => window.fixture.live);
+  const nextRead = n => page.waitForFunction(n => window.fixture.live > n, n);
+  const checkUnknown = async () => {
+    await retry.waitFor();
+    assert.equal(await signal.innerText(), unknown);
+    assert.equal(await stop.count(), 1);
+    assert.equal(await page.locator(".live-readings, .q-recap, .welcome, .home-header .primary, form").count(), 0);
+    assert.ok(await stop.isEnabled());
+  };
+
+  // Start with a fresh component that has only seen idle, independent of the earlier outage.
+  await remount();
+  await patch({commands: [], afterStop: "empty"});
+  await configure();
+  await checkUnknown();
+  await nextRead(await reads()); // Automatic retry.
+  await checkUnknown();
+  const count = await reads();
+  await retry.click();
+  await nextRead(count);
+  await checkUnknown();
+  assert.deepEqual(await commands(), ["monitorStart"]);
+  await patch({mode: "normal", rtt: 37});
+  await retry.click();
+  await page.locator(".live-readings").waitFor();
+  assert.match(await page.locator(".live-readings").innerText(), /37 ms/);
+  assert.equal(await signal.innerText(), active);
+  assert.equal(await retry.count(), 0);
+  await stop.click();
+  await welcome.waitFor();
+  assert.deepEqual(await commands(), ["monitorStart", "monitorStop"]);
+
+  // Stop directly during a first-read outage, with no navigation or prior running read.
+  await patch({commands: [], afterStop: "fail-live"});
+  await configure();
+  await checkUnknown();
+  const beforeStop = await reads();
+  await stop.click();
+  await nextRead(beforeStop);
+  assert.deepEqual(await commands(), ["monitorStart", "monitorStop"]);
+  assert.equal(await signal.innerText(), unknown);
+  assert.ok(await stop.isDisabled());
+  const requested = {"zh-CN":"已请求停止", "ja-JP":"停止要求済み", "en-US":"Stop requested"};
+  assert.ok((await stop.innerText()).includes(requested[lang]));
+  await patch({mode: "empty"});
+  await retry.click();
+  await welcome.waitFor();
+
+  // A refused start keeps the form and requires new consent. A new start survives remount.
+  await patch({commands: [], rejectStart: true});
+  await configure();
+  await page.locator("[role=alert]").waitFor();
+  assert.equal(await stop.count(), 0);
+  assert.ok(await submit.isDisabled());
+  assert.deepEqual(await commands(), ["monitorStart"]);
+  await patch({rejectStart: false, afterStop: "fail-live"});
+  await consent.check();
+  await submit.click();
+  await checkUnknown();
+  await remount();
+  await checkUnknown();
+
+  // Reject the first Stop, then hold its explicit retry to test keyboard and double activation.
+  await patch({rejectStop: true});
+  await stop.press("Enter");
+  const failed = {"zh-CN":"停止请求失败", "ja-JP":"停止要求に失敗", "en-US":"Stop request failed"};
+  await page.getByRole("alert").filter({hasText: failed[lang]}).waitFor();
+  await checkUnknown();
+  assert.deepEqual(await commands(), ["monitorStart", "monitorStart", "monitorStop"]);
+  await patch({rejectStop: false, holdStop: true});
+  await stop.press("Space");
+  await page.waitForFunction(() => !!window.fixture.acknowledge);
+  assert.ok(await stop.isDisabled());
+  await stop.evaluate(button => button.click());
+  const beforeAck = await reads();
+  await page.evaluate(() => window.fixture.acknowledge());
+  await nextRead(beforeAck);
+  assert.equal(await signal.innerText(), unknown);
+  assert.ok(await stop.isDisabled());
+  assert.equal(await page.locator(".welcome, .live-readings, .q-recap, .home-header .primary").count(), 0);
+  assert.ok(!(await page.getByRole("alert").innerText()).includes(failed[lang]));
+  assert.deepEqual(await commands(), ["monitorStart", "monitorStart", "monitorStop", "monitorStop"]);
+  await patch({mode: "empty", holdStop: false});
+  await retry.click();
+  await welcome.waitFor();
+  assert.ok(await page.locator(".home-header button.primary").isEnabled());
+
+  // A pre-Stop read may finish after the new idle snapshot, even if aborted.
+  await patch({commands: [], holdRead: true, afterStop: "empty"});
+  await configure();
+  await page.waitForFunction(() => !!window.fixture.releaseRead);
+  await stop.waitFor();
+  assert.equal(await signal.innerText(), unknown);
+  await stop.click();
+  await welcome.waitFor();
+  assert.ok(await page.evaluate(() => window.fixture.releaseRead()));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await stop.count(), 0);
+  assert.ok(await welcome.isVisible());
+  assert.deepEqual(await commands(), ["monitorStart", "monitorStop"]);
+  console.log(lang, "first-read 503, automatic/manual retries, recovery, remount, failed actions, keyboard Stop and late response passed");
+}
+
 const [exe] = process.argv.slice(2);
 assert(exe, "Pass a local Chromium executable");
 const bundled = await build({
@@ -16,7 +140,9 @@ const bundled = await build({
       if (id.endsWith("/offline-live.tsx")) return [
         'import React from "react"; import {createRoot} from "react-dom/client";',
         'import {QualityHome} from "./src/Quality";',
-        'createRoot(document.body).render(<QualityHome lang={window.fixture.lang} history={()=>{}}/>);',
+        'const root = createRoot(document.body);',
+        'window.fixture.home = () => root.render(<QualityHome lang={window.fixture.lang} history={()=>root.render(null)}/>);',
+        'window.fixture.home();',
       ].join("\n");
     },
   }],
@@ -45,8 +171,24 @@ try {
         postMessage(message) {
           const [prefix, language, id, ...args] = message.split("|");
           state.commands.push([state.mode, prefix, language, ...args]);
-          if (args[0] === "monitorStop") state.mode = "empty";
-          bridge.dispatchEvent(new MessageEvent("message", {data: {id, result: {}}}));
+          const reply = result => bridge.dispatchEvent(new MessageEvent("message", {data: {id, result}}));
+          if (prefix !== "native" || language !== lang) throw Error("Unexpected bridge envelope");
+          if (args[0] === "monitorStart") {
+            const options = JSON.parse(args[1]);
+            if (options.seconds !== 0 || options.consent !== true || options.scope !== "quality")
+              throw Error("Expected confirmed continuous monitoring");
+            if (state.rejectStart) return reply({error: "unavailable"});
+            state.mode = "fail-live";
+            return reply({session: "1".repeat(32)});
+          }
+          if (args[0] !== "monitorStop" || args[1] !== "") throw Error("Unexpected bridge command");
+          if (state.rejectStop) return reply({error: "unavailable"});
+          const acknowledge = () => {
+            state.mode = state.afterStop ?? "empty";
+            reply({stopping: true});
+          };
+          if (state.holdStop) state.acknowledge = acknowledge;
+          else acknowledge();
         },
       })});
       const start = Date.now() / 1000 - 100;
@@ -57,12 +199,19 @@ try {
         if (options.method !== "GET") throw Error("Unexpected mutation");
         if (url === "/api/dashboard/v1/network-live") {
           state.live++;
+          if (state.holdRead) {
+            state.holdRead = false;
+            await new Promise(resolve => {
+              state.releaseRead = () => { resolve(); return options.signal.aborted; };
+            });
+            return Response.json({running: true});
+          }
           if (state.mode === "fail-live") return new Response(null, {status: 503});
           if (state.mode === "empty") return Response.json({running: false});
           return Response.json({
             running: true, key: "1".repeat(32), start, state: "running",
             label: "Fixture", scope: "quality", recentCoverage: 1, incidents: 0, duration: 0,
-            samples: entries(() => [now, "reply", 12, 10, false]),
+            samples: entries(() => [now, "reply", state.rtt ?? 12, 10, false]),
           });
         }
         if (!url.startsWith("/api/dashboard/v1/network-quality?")) throw Error("Unexpected endpoint");
@@ -149,6 +298,8 @@ try {
     assert.deepEqual(recovered, {alerts: 0, normal: true});
     assert.equal(await diagnosis.count(), 0);
     assert.equal(await page.locator(".live-readings").count(), 0);
+    assert.deepEqual(failures, []);
+    await checkFirstRead(page, lang, unknown[lang], active);
     assert.deepEqual(failures, []);
     await page.close();
   }
