@@ -189,7 +189,9 @@ switch ($Value) {
     'control-manual' { Invoke-HistoryControl 'Stop monitoring' }
     'control-close' {
         Invoke-HistoryControl 'Stop monitoring' 'wait'
-        if (![HistoryWindow]::PostMessage($handle,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Close failed' }
+        # WM_SYSCOMMAND / SC_CLOSE follows the title-bar X (UserClosing). A bare
+        # WM_CLOSE is classified as TaskManagerClosing and skips the user prompt.
+        if (![HistoryWindow]::PostMessage($handle,0x0112,[IntPtr]0xF060,[IntPtr]::Zero)) { throw 'Close failed' }
         $end = [DateTime]::UtcNow.AddSeconds(15)
         do {
             if ([HistoryWindow]::ConfirmExit($handle,$WindowPid)) {
