@@ -32,7 +32,7 @@ const files=app.output;
 const browser=await chromium.launch({executablePath:exe,headless:true,args:["--disable-background-networking","--disable-sync","--no-first-run"]});
 try{
   for(const lang of ["zh-CN","ja-JP","en-US"]){
-    const page=await browser.newPage({viewport:{width:1080,height:1050},timezoneId:"UTC",locale:lang});
+    const page=await browser.newPage({viewport:{width:1080,height:1050},timezoneId:"UTC",locale:lang,offline:true});
     const failures=[];
     page.on("pageerror",e=>failures.push(e.name));
     page.setDefaultTimeout(5000);
@@ -125,7 +125,8 @@ try{
         assert.match(await cols.nth(days-6).getAttribute("title"),/10 ms \/ 10 ms/);
         for(const i of [5,4,3,2,1])assert.match(await cols.nth(days-i).getAttribute("title"),/— \/ 10 ms/);
         await cells.last().locator(".ev-link").click();
-        assert.equal(await page.evaluate(()=>window.test.open[0]),fixture.sessions[29].id);
+        const short=fixture.sessions[29];
+        assert.deepEqual(await page.evaluate(()=>window.test.open),[short.id,short.start+3600,short.end]);
         await page.evaluate(()=>{window.test.busy=true});
         await q(".ev-go").click();
         await q(".ev-compare [role=alert]").waitFor();
@@ -157,7 +158,8 @@ try{
         assert.match(await first.getAttribute("title"),/ms \/ .*ms/);
         await metric.selectOption("median");
         await q(".ev-link").first().click();
-        assert.equal(await page.evaluate(()=>window.test.open[0]),fixture.sessions[23].id);
+        const firstDay=fixture.sessions[23];
+        assert.deepEqual(await page.evaluate(()=>window.test.open),[firstDay.id,firstDay.start+2700,firstDay.end]);
       }
     }
     if(trends){

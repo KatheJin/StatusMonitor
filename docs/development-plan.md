@@ -1,6 +1,6 @@
 # Product roadmap
 
-## Tasks 026B–D.2 · Local history reliability candidate
+## Tasks 026B–D.4 · History reliability and integration checks
 
 Review [saved evidence, scoped stdio access and calendar comparisons](task-026bcd.md) alongside the [desktop controls](windows-desktop.md). This branch uses synthetic archives for local verification. Native distribution, external client acceptance and live model work remain separate.
 

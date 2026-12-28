@@ -1,4 +1,4 @@
-# Saved monitoring evidence · 026D.2 local candidate
+# Saved monitoring evidence · 026D.4 integration candidate
 
 [Operator guide](windows-desktop.md) · [A1 contract](evidence-query.md) · [Offline decisions](task-026a.md)
 
@@ -49,9 +49,35 @@ python -B -S -m unittest discover -s tests -p "test_history*.py"
 
 With the existing test environment, run pytest on `test_quality_parity.py`, `test_grant_domains.py` and the existing quality stats, diagnosis, review, boundaries and network share suites. The integration fixture replaces profile discovery and the Windows activity guard before invoking the history entry. The manifest test copies only listed modules into a disposable directory. It does not produce an executable.
 
-In `web` run the local TypeScript compiler, Vitest for Quality and Monitoring, and the desktop Vite build. Run `node history-offline.mjs BROWSER_EXECUTABLE EMPTY_OUTPUT_DIRECTORY` with an existing Chromium browser. Repeat with a fresh directory and the extra argument `--trends` for the seven no-reply cases, partial hours and refused reads. It drives three locales using real components and calculated fixture responses with simulated transport and native messages.
+From `web/` run `npm run typecheck`, `npm test` and `node node_modules/vite/bin/vite.js build --config vite.desktop.mjs`. The SDK 2.3.0 tests below inject delays or an expired budget. The SDK remains optional for normal operation.
 
-With a previously provisioned MCP SDK 2.3.0, run `python -I -B tests/history_protocol.py` explicitly. It launches a synthetic stdio child only. Two tests inject delays or a spent budget to make cancellation and timeouts deterministic. The SDK remains optional for the product.
+## CI and browser reproduction
+
+[The test workflow](../.github/workflows/test.yml) runs the following checks on pull requests and pushes to main. Use Python 3.12 for parity. Run each command as a separate check and stop on a nonzero exit.
+
+| Job | Coverage |
+| --- | --- |
+| optional-mcp on Ubuntu and Windows | Keep the existing network share protocol tests. From the root with `requirements-mcp.txt` installed in a dedicated environment, run `python -I -B tests/history_protocol.py`. The SDK talks to a synthetic child over stdio. It checks six read-only tools, paging, revoked and replaced grants, locking, rate limits, deadlines, cancellation and recovery. |
+| dashboard on Ubuntu | Use the existing locked dev dependencies and Playwright Chromium. The three browser checks below use offline pages with calculated fixtures or simulated responses and a simulated native bridge. Each runs in Chinese, Japanese and English. No MCP SDK is installed in this job. |
+| regression on Ubuntu | The ordinary pytest run covers the read and grant contracts. The separate `python -B -S -m demo.offline.evaluate` check audits the synthetic strategies and controls with site packages disabled. It includes the A1 and A2 gates and returns a failing status on unsafe results. Keep the detailed JSON in runner temporary storage. |
+
+For a local Bash shell with Node 24, start in `web/` after `npm ci` and `npx --no-install playwright install chromium`. Use the following commands with an existing browser installation. The browser executable and the two fresh directories are separate arguments even when their paths contain spaces.
+
+```bash
+set -e
+browser=$(node -p "require('playwright').chromium.executablePath()")
+review=$(mktemp -d)
+trends=$(mktemp -d)
+node history-offline.mjs "$browser" "$review"
+node history-offline.mjs "$browser" "$trends" --trends
+node live-recovery-offline.mjs "$browser"
+```
+
+Review checks 7 and 30 days, partial coverage, the selected session and clipped interval, and explicit preview, enable and revoke actions. Trends checks 0%, 50%, 50.06%, 90%, 100%, no valid observations and insufficient coverage, with a separate eligibility threshold for RTT. A refused comparison clears previous results. On the home page a 409 clears only the rolling report and chart. A 503 clears stale readings, shows unknown and allows a previously running session to send one Stop request. The test checks recovery and the empty view.
+
+Screenshots stay in the two temporary directories. No desktop installation, monitoring session, external client or live provider is needed. Hourly sensitivity studies and long-duration comparisons remain separate experiments.
+
+## Earlier measurements
 
 The local comparison used 5 rotated sets of three versions and identical temporary archives. For 30 short selections the median of 20 repeated reads fell from 327 ms in 026D to 200 ms in 026D.1. The public beta source took 164 ms for its different history output. One complete paired daily analysis fell from 833 ms to 450 ms. These timings cover Python source execution. Package startup, whole-tree resource use and field accuracy still require separate acceptance.
 
