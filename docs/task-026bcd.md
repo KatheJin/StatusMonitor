@@ -51,6 +51,8 @@ The desktop engine owns one dynamic IPv4 loopback listener. History MCP uses std
 
 Run `python -B -S -m unittest discover -s tests -p test_history_app_server.py` for notification ordering without any external clients. The reader matches replies by ID and `thread/closed` by thread. The [pinned client's default idle delay](https://github.com/openai/codex/blob/60f833706f78dd3b923817d27484e6c6b1d79684/codex-rs/core/src/config/mod.rs#L4493) is 60 seconds. The hosted check keeps stdin open through closure and records the Windows child exit separately. A warning for exit 1 near unload indicates non-graceful reclamation. Direct EOF and SDK shutdown are separate controls. An exit code alone cannot identify the termination caller. Keep the zero-delay experiment out of user configuration.
 
+The hosted client environment preserves the disposable runner's `USERPROFILE` only after verifying the Known Folder and absence of a pre-existing store. Redirecting that variable can break Windows folder lookup even with `LOCALAPPDATA` set. `HOME`, `CODEX_HOME`, the working directory and client configuration remain fresh. An additional direct EOF check distinguishes a failure opening the authorized store from an SDK handshake failure. Nested SDK failures report exception types and test locations only.
+
 ### Evidence and permission tests
 
 Use a disposable checkout with existing locked dependencies. The following tests create synthetic archives and need no desktop profile.

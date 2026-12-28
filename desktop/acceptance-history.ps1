@@ -130,7 +130,8 @@ switch ($Value) {
         Invoke-HistoryControl 'Report history'
         Invoke-HistoryControl 'Full session'
         Invoke-HistoryControl 'Check selected evidence'
-        Invoke-HistoryControl 'Review incidents' 'wait'
+        # Native review shows the first 16 of the sample's 24 event rows.
+        Invoke-HistoryControl ('Review incidents '+[char]0xb7+' Partial list') 'wait'
     }
     default { throw 'Unsupported acceptance step' }
 }

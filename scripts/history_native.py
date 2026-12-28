@@ -189,7 +189,10 @@ class Service:
 
     def __init__(self, parent, runtime):
         self.parent = psutil.Process(parent)
-        self.proc = find_runtime(self.parent, runtime, ARGS, descendants=True)
+        # The SDK spawns the interpreter directly. Do not inspect its sibling
+        # desktop's WebView subprocesses while verifying that connection.
+        self.descendants = parent != os.getpid()
+        self.proc = find_runtime(self.parent, runtime, ARGS, descendants=self.descendants)
         self.runtime = runtime
         self.check()
         self.api = api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -205,7 +208,7 @@ class Service:
         self.worker.start()
 
     def check(self):
-        assert self.proc.is_running() and self.proc in self.parent.children(recursive=True)
+        assert self.proc.is_running() and self.proc in self.parent.children(recursive=self.descendants)
         assert image_path(self.proc.pid).samefile(self.runtime) and self.proc.cmdline()[1:] == ARGS
         assert not listeners(self.proc)
 

@@ -1,9 +1,28 @@
 """No Codex executable, user profile or operating system integration required."""
 import io
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from scripts.history_app_server import Client, Inbox
+from scripts.history_app_server import Client, Inbox, isolated
+
+
+class ClientEnvironment(unittest.TestCase):
+    def test_windows_profile_is_explicit_and_client_homes_stay_isolated(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {"SystemRoot": "system",
+                                                                 "OPENAI_API_KEY": "fixture"}):
+            root = Path(tmp)
+            profile = root / "runner"
+            plain, _ = isolated(root / "plain")
+            self.assertEqual(plain["USERPROFILE"], plain["HOME"])
+            env, cwd = isolated(root / "hosted", windows_profile=profile)
+            self.assertEqual(env["USERPROFILE"], str(profile))
+            self.assertNotIn("OPENAI_API_KEY", env)
+            for folder in (cwd, Path(env["HOME"]), Path(env["CODEX_HOME"])):
+                self.assertTrue(folder.is_relative_to(root / "hosted"))
+                self.assertEqual(list(folder.iterdir()), [])
 
 
 class ResponseOrder(unittest.TestCase):

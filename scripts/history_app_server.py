@@ -36,7 +36,7 @@ trace_exporter = "none"
 """ + "".join(f"{key} = false\n" for key in FEATURES)
 
 
-def isolated(root):
+def isolated(root, *, windows_profile=None):
     root.mkdir()
     for sub in ("home", "profile", "tmp", "empty", "local", "roaming"):
         (root / sub).mkdir()
@@ -47,6 +47,10 @@ def isolated(root):
                PATH=system+"\\System32", SystemRoot=system, WINDIR=system, NO_COLOR="1",
                OTEL_SDK_DISABLED="true", DO_NOT_TRACK="1", GIT_CONFIG_NOSYSTEM="1",
                GIT_CONFIG_GLOBAL="NUL", GIT_TERMINAL_PROMPT="0")
+    if windows_profile is not None:
+        # Only the disposable runner supplies its OS profile. SHGetFolderPathW uses
+        # USERPROFILE even when LOCALAPPDATA is set. Keep both client homes blank.
+        env["USERPROFILE"] = str(windows_profile)
     return env, root / "empty"
 
 
@@ -109,8 +113,8 @@ class Inbox:
 
 
 class Client:
-    def __init__(self, exe, folder, config, *, immediate=False):
-        env, work = isolated(folder)
+    def __init__(self, exe, folder, config, *, immediate=False, windows_profile=None):
+        env, work = isolated(folder, windows_profile=windows_profile)
         assert __debug__ and exe.is_absolute()
         version = subprocess.check_output([exe, "--version"], env=env, cwd=work,
                                           stderr=subprocess.DEVNULL, timeout=15)

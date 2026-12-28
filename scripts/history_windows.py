@@ -36,20 +36,25 @@ def download(case):
     return exe
 
 
-def disabled(spec, folder):
-    env, work = isolated(folder)
+def preflight(spec, folder, windows_profile, *, enabled=False):
+    env, work = isolated(folder, windows_profile=windows_profile)
     result = subprocess.run([spec["command"], *spec["args"]], input=b"", env=env, cwd=work,
                             capture_output=True, timeout=25)
-    assert result.returncode == 2 and not result.stdout
-    assert result.stderr.strip() == b"status-monitor-mcp sharing_disabled"
-    print("RECONNECT refused before handshake, sharing_disabled 2", flush=True)
+    print("PREFLIGHT", "granted" if enabled else "revoked", "exit", result.returncode,
+          "stdout bytes", len(result.stdout), flush=True)
+    assert not result.stdout
+    if enabled:
+        assert result.returncode == 0 and not result.stderr
+    else:
+        assert result.returncode == 2 and result.stderr.strip() == b"status-monitor-mcp sharing_disabled"
+        print("RECONNECT refused before handshake, sharing_disabled 2", flush=True)
 
 
-async def sdk(spec, folder, origin):
+async def sdk(spec, folder, origin, *, windows_profile=None):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
-    env, work = isolated(folder)
+    env, work = isolated(folder, windows_profile=windows_profile)
     assert importlib.metadata.version("mcp") == "2.3.0"
     params = StdioServerParameters(**spec, env=env, cwd=str(work))
     start = time.perf_counter()
@@ -57,6 +62,7 @@ async def sdk(spec, folder, origin):
         async with asyncio.timeout(60):
             async with stdio_client(params, errlog=err) as (rx, tx), ClientSession(rx, tx) as session:
                 await session.initialize()
+                print("SDK handshake complete", flush=True)
                 tools = (await session.list_tools()).tools
                 assert {t.name for t in tools} == TOOLS and all(t.annotations.read_only_hint for t in tools)
                 server = Service(os.getpid(), Path(spec["command"]))
@@ -73,8 +79,8 @@ async def sdk(spec, folder, origin):
           round(1000*(last-start)), round(1000*(server.when-start)), flush=True)
 
 
-def codex(exe, case, config, spec, origin, desktop):
-    session = Client(exe, case / "client", config)
+def codex(exe, case, config, spec, origin, desktop, *, windows_profile=None):
+    session = Client(exe, case / "client", config, windows_profile=windows_profile)
     times = session.times
     try:
         session.open()
@@ -90,7 +96,7 @@ def codex(exe, case, config, spec, origin, desktop):
         after_revoke(session.call, old, bookmark)
         times["denied"] = time.perf_counter()
         server.check()
-        disabled(spec, case / "disabled")
+        preflight(spec, case / "disabled", windows_profile)
         desktop.ui("grant")
         after_regrant(session.call, origin, old, bookmark)
         times["last_read"] = time.perf_counter()
@@ -120,13 +126,16 @@ def codex(exe, case, config, spec, origin, desktop):
         assert code == 0
     desktop.check()
     desktop.ui("settings-revoke")
-    disabled(spec, case / "final")
+    preflight(spec, case / "final", windows_profile)
     desktop.check()
     print("COEXIST desktop still active after client exit, final revoke effective", flush=True)
 
 
 def main():
     case, home = guard()
+    # Only here, after verifying a fresh account store, retain the runner's Windows
+    # profile for Known Folder resolution. Never point a test at an existing archive.
+    windows_profile = Path(os.environ["USERPROFILE"])
     check_tasks()
     app, manifest = extract(case)
     desktop = Desktop(app, home)
@@ -162,14 +171,15 @@ def main():
         assert parsed == {"mcp_servers": {SERVER: {"command": str(desktop.runtime), "args": ARGS}}}
         spec = parsed["mcp_servers"][SERVER]
         print("COPY native clipboard TOML verified, exact command and five arguments", flush=True)
-        asyncio.run(sdk(spec, case / "sdk", origin))
+        preflight(spec, case / "enabled", windows_profile, enabled=True)
+        asyncio.run(sdk(spec, case / "sdk", origin, windows_profile=windows_profile))
         desktop.check()
         # The paid model API is never involved. No turn, sign-in or user configuration.
         if exe is None:
             desktop.ui("revoke")
-            disabled(spec, case / "disabled")
+            preflight(spec, case / "disabled", windows_profile)
             raise RuntimeError("official client unavailable")
-        codex(exe, case, config, spec, origin, desktop)
+        codex(exe, case, config, spec, origin, desktop, windows_profile=windows_profile)
     with desktop.opened():
         desktop.ui("review")
     assert snapshot(path) == before and snapshot(report, reports=True) == reports
@@ -179,12 +189,19 @@ def main():
           "package intact, no product tasks", flush=True)
 
 
+def failure_locations(exc):
+    frames = [(Path(f.filename).stem, f.lineno) for f in traceback.extract_tb(exc.__traceback__)
+              if Path(f.filename).name.startswith(("history_", "client_contract"))]
+    print("FAILED", type(exc).__name__, frames, flush=True)
+    if isinstance(exc, BaseExceptionGroup):
+        for inner in exc.exceptions:
+            failure_locations(inner)
+
+
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
         # Emit only test locations and error categories, never stdout, argv or profile data.
-        frames = [(Path(f.filename).stem, f.lineno) for f in traceback.extract_tb(exc.__traceback__)
-                  if Path(f.filename).name.startswith(("history_", "client_contract"))]
-        print("FAILED", type(exc).__name__, frames, flush=True)
+        failure_locations(exc)
         raise SystemExit(1) from None
