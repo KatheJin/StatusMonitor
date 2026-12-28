@@ -13,6 +13,22 @@ public static class HistoryWindow {
     [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h,int id);
+    [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern int GetClassName(IntPtr h,System.Text.StringBuilder name,int length);
+    public static bool ConfirmExit(IntPtr h,int pid) {
+        var dialog=GetLastActivePopup(h);
+        var name=new System.Text.StringBuilder(64);
+        int owner;
+        GetWindowThreadProcessId(dialog,out owner);
+        if(dialog==h || owner!=pid || GetClassName(dialog,name,name.Capacity)==0 ||
+           name.ToString()!="#32770" || GetDlgItem(dialog,7)==IntPtr.Zero) return false;
+        var yes=GetDlgItem(dialog,6);
+        return yes!=IntPtr.Zero && PostMessage(yes,0x00f5,IntPtr.Zero,IntPtr.Zero);
+    }
 }
 '@
 
@@ -93,7 +109,63 @@ function Open-HistorySettings {
     Invoke-HistoryControl 'Settings'
     Invoke-HistoryControl ('Monitoring history '+[char]0xb7+' Local MCP') 'open'
 }
+if ($Value -like 'control-*' -and $env:GITHUB_HEAD_REF -ne 'codex/026f-mcp-monitor-control') {
+    throw 'Unexpected control acceptance branch'
+}
 switch ($Value) {
+    'control-enable' {
+        Invoke-HistoryControl 'Settings'
+        Invoke-HistoryControl 'Enable control for this window'
+        Invoke-HistoryControl 'Revoke and disable control' 'wait'
+        Invoke-HistoryControl 'Continuous monitoring'
+        Invoke-HistoryControl 'Waiting for a local client' 'wait'
+    }
+    'control-pair' {
+        Invoke-HistoryControl 'Connection number matches' 'wait'
+        $labels = $root.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition)
+        foreach ($element in $labels) {
+            $text = $element.Current.Name
+            if ($text -cmatch '^[a-f0-9]{12}$') {
+                [Console]::Out.WriteLine($text)
+                break
+            }
+        }
+    }
+    'control-approve' {
+        Invoke-HistoryControl 'Connection number matches' 'check'
+        Invoke-HistoryControl 'Approve once'
+        Invoke-HistoryControl 'Approved once, waiting for start' 'wait'
+    }
+    'control-running' {
+        Invoke-HistoryControl 'Started externally' 'wait'
+        Invoke-HistoryControl 'Monitoring active' 'wait'
+        Invoke-HistoryControl 'Stop monitoring' 'wait'
+    }
+    'control-manual' { Invoke-HistoryControl 'Stop monitoring' }
+    'control-close' {
+        Invoke-HistoryControl 'Stop monitoring' 'wait'
+        if (![HistoryWindow]::PostMessage($handle,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)) { throw 'Close failed' }
+        $end = [DateTime]::UtcNow.AddSeconds(15)
+        do {
+            if ([HistoryWindow]::ConfirmExit($handle,$WindowPid)) { Write-Output 'True'; return }
+            Start-Sleep -Milliseconds 100
+        } while ([DateTime]::UtcNow -lt $end)
+        throw 'Expected stop and exit confirmation'
+    }
+    'control-disable' {
+        Invoke-HistoryControl 'Revoke and disable control'
+        Invoke-HistoryControl 'Start continuous monitoring' 'wait'
+    }
+    'control-stopped' { Invoke-HistoryControl 'Stopped and saved' 'wait' }
+    'control-detached' {
+        Invoke-HistoryControl 'Client disconnected' 'wait'
+        Invoke-HistoryControl 'Monitoring active' 'wait'
+    }
+    'control-complete' { Invoke-HistoryControl 'Completed and saved' 'wait' }
+    'control-home' {
+        Invoke-HistoryControl 'Continuous monitoring'
+        Invoke-HistoryControl 'Start continuous monitoring' 'wait'
+    }
     'cancel' {
         Open-HistoryReport
         Invoke-HistoryControl 'Preview access'
@@ -106,11 +178,20 @@ switch ($Value) {
         Invoke-HistoryControl 'Confirm access'
         Invoke-HistoryControl ('Enabled. Copy the configuration in Settings '+[char]0x2192+' Monitoring history, reconnect, then revoke there when done.') 'wait'
     }
-    'copy' {
-        Open-HistorySettings
+    { $_ -in 'copy','control-copy' } {
+        if ($Value -eq 'control-copy') {
+            Invoke-HistoryControl 'Settings'
+            Invoke-HistoryControl ('MCP '+[char]0xb7+' TOML / JSON') 'open'
+            $button = 'Copy Control '+[char]0xb7+' config.toml'
+            $prefix = '[mcp_servers.status-monitor-control]'
+        } else {
+            Open-HistorySettings
+            $button = 'Copy Codex local configuration (TOML)'
+            $prefix = '[mcp_servers.status-monitor-history]'
+        }
         [void][HistoryWindow]::SetForegroundWindow($handle)
         $sequence = [HistoryWindow]::GetClipboardSequenceNumber()
-        Invoke-HistoryControl 'Copy Codex local configuration (TOML)'
+        Invoke-HistoryControl $button
         $end = [DateTime]::UtcNow.AddSeconds(10)
         while ($sequence -eq [HistoryWindow]::GetClipboardSequenceNumber()) {
             if ([DateTime]::UtcNow -gt $end) { throw 'No clipboard write' }
@@ -118,7 +199,7 @@ switch ($Value) {
         }
         # Only the parent reads this private pipe. Never log the clipboard or build a substitute.
         $snippet = [System.Windows.Forms.Clipboard]::GetText()
-        if (!$snippet.StartsWith('[mcp_servers.status-monitor-history]')) { throw 'Unexpected clipboard' }
+        if (!$snippet.StartsWith($prefix)) { throw 'Unexpected clipboard' }
         [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($snippet))
     }
     { $_ -in 'revoke','settings-revoke' } {

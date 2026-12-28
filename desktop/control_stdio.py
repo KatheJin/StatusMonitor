@@ -15,7 +15,7 @@ PRESETS = ("loopback", "network60", "network900")
 FRAME = 8192
 
 
-def tools(label):
+def tools(label, version):
     def schema(name, desc, key, pattern):
         props = {key: dict(type="string", pattern=pattern)}
         if name == START:
@@ -25,7 +25,7 @@ def tools(label):
                     inputSchema=dict(type="object", properties=props, required=[key], additionalProperties=False))
     return [
         schema(START, "Start the single desktop-approved plan. Match connection " + label +
-               " with the user first. Retry only identical arguments.", "request_id", REQUEST),
+               " with the user first. Retry only identical arguments. MCP " + version, "request_id", REQUEST),
         schema(STATUS, "Check this connection's task without reading evidence.", "task_id", TASK),
         schema(STOP, "Request stop of this connection's task. Poll until terminal.", "task_id", TASK),
     ]
@@ -78,7 +78,8 @@ class Protocol:
             raise ValueError
         if method == "initialize" and self.state == "new" and isinstance(params.get("protocolVersion"), str):
             v = params["protocolVersion"]
-            result = dict(protocolVersion=v if v in VERSIONS else VERSIONS[0],
+            self.version = v if v in VERSIONS else VERSIONS[0]
+            result = dict(protocolVersion=self.version,
                           serverInfo=dict(name="Status Monitor Control", version="1.0"),
                           capabilities={"tools": {"listChanged": False}},
                           instructions="Verify connection " + self.label + " on the desktop. No history rights.")
@@ -86,7 +87,7 @@ class Protocol:
         elif method == "ping":
             result = {}
         elif self.state == "ready" and method == "tools/list" and not set(params)-{"_meta"}:
-            result = {"tools": tools(self.label)}
+            result = {"tools": tools(self.label, self.version)}
         elif self.state == "ready" and method == "tools/call":
             name, args = params.get("name"), params.get("arguments", {})
             value = {"error": "invalid"}

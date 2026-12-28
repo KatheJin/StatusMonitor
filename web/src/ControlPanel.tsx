@@ -65,6 +65,7 @@ export function useControl(lang: Lang, page: string) {
   const [view, set] = useState<View>({enabled:false, external:false});
   const [busy, wait] = useState(false);
   const [error, fail] = useState(false);
+  const [unreadable, lost] = useState(false);
   const generation = useRef(0);
   const known = useRef(false);
 
@@ -75,13 +76,15 @@ export function useControl(lang: Lang, page: string) {
     async function read() {
       try {
         const value = await native("controlView", lang, "{}") as View;
-        if (id !== generation.current || typeof value?.enabled !== "boolean") return;
+        if (id !== generation.current) return;
+        if (typeof value?.enabled !== "boolean") throw Error();
         known.current = true;
+        lost(false);
         set(value);
         if (!value.enabled) return;
       } catch {
         if (id !== generation.current || !view.enabled) return;
-        fail(true);
+        lost(true);
       }
       timer = window.setTimeout(read, 1200);
     }
@@ -100,6 +103,7 @@ export function useControl(lang: Lang, page: string) {
       const value = await native("control" + action, lang, JSON.stringify(data)) as View;
       if (typeof value?.enabled !== "boolean") throw Error();
       known.current = true;
+      lost(false);
       set(value);
     } catch {
       known.current = false;
@@ -108,7 +112,7 @@ export function useControl(lang: Lang, page: string) {
       wait(false);
     }
   }
-  return {view, busy, act, error};
+  return {view, busy, act, unreadable, error:error || unreadable};
 }
 
 export function ControlPanel({lang, model, t, settings, client}: {
@@ -149,7 +153,7 @@ export function ControlPanel({lang, model, t, settings, client}: {
       {(pending || v.phase === "approved") && <div className="control-plan">
         <div className="control-info">
           <b>{l(pending ? "pair" : "approved")}</b>
-          <code>{v.pair}</code><small>PID {v.pid}</small><time>{v.ttl} s</time>
+          <code role="group" aria-label={v.pair}>{v.pair}</code><small>PID {v.pid}</small><time>{v.ttl} s</time>
         </div>
         <label>{l("preset")} <select disabled={!pending || busy} value={v.preset}
             onChange={e=>{check(undefined);void act("Select",e.target.value);}}>

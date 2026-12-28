@@ -396,7 +396,7 @@ export function DesktopApp() {
         )}
         {page === "overview" && (
           <>
-            <QualityHome lang={lang} setup={setup} history={inspect} external={control.view.external}
+            <QualityHome lang={lang} setup={setup} history={inspect} external={control.view.external || control.unreadable}
               control={<ControlPanel lang={lang} model={control} t={t}/>}/>
             <Symptoms short lang={lang} choice={problem} pick={symptom} act={act}/>
             <div className="single-links">

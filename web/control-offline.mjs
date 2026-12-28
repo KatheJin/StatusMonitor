@@ -23,7 +23,7 @@ const app = await build({
         'const model=useControl(lang,settings?"settings":"overview");',
         'const panel=<ControlPanel lang={lang} model={model} settings={settings} client={w.client} t={t}/>;',
         'return <div className="shell" style={{display:"block"}}><main style={{maxWidth:950,margin:"auto"}}>',
-        '{settings?panel:<QualityHome lang={lang} control={panel} external={model.view.external} history={()=>{}}/>}',
+        '{settings?panel:<QualityHome lang={lang} control={panel} external={model.view.external || model.unreadable} history={()=>{}}/>}',
         '</main></div>}',
         'w.show=settings=>root.render(<Screen settings={settings}/>);w.show(true);'
       ].join("\n");
@@ -51,7 +51,10 @@ try {
           const args=JSON.parse(body||"{}");
           let v=w.view;
           const reply=result=>bridge.dispatchEvent(new MessageEvent("message",{data:{id,result}}));
-          if(action==="controlView") w.polls++;
+          if(action==="controlView") {
+            w.polls++;
+            if(w.lost) return reply({error:"unavailable"});
+          }
           else if(action==="controlEnable") v.enabled=true;
           else if(action==="controlDisable") v=w.view={enabled:false,external:false};
           else if(action==="monitorStop") {v.external=false;v.state="stopped";w.failed=false;}
@@ -92,6 +95,11 @@ try {
     await toggle.click();
     await show(false);
     await q(".welcome").waitFor();
+    await page.evaluate(()=>window.fixture.lost=true);
+    await panel.locator("[role=alert]").waitFor();
+    await q(".home-header .stop").waitFor();
+    await page.evaluate(()=>window.fixture.lost=false);
+    await panel.locator("[role=alert]").waitFor({state:"detached"});
     await update(pair);
     const checkbox=panel.locator("input");
     const approve=panel.locator(".primary");

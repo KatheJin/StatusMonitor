@@ -26,6 +26,9 @@ jobs:
       - run: python -m pytest -q -s tests/test_network_share.py tests/mcp_protocol.py
       - name: Verify scoped history over real MCP stdio
         run: python -I -B tests/history_protocol.py
+      - name: Verify Windows pipe bounds, single connection and replay rejection
+        if: runner.os == 'Windows'
+        run: python -I -B tests/control_transport.py
 
   windows-runtime:
     runs-on: windows-latest
