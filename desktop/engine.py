@@ -173,7 +173,7 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
-    if action in ("historyPreview", "historyEnable", "historyRevoke", "historyStatus"):
+    if action in ("historyPreview", "historyCancel", "historyEnable", "historyRevoke", "historyStatus"):
         from desktop.history_share import manage
         return manage(runs, action, json.loads(command["value"]))
     if action in ("qualityCsv","qualityReport","qualitySamples"):

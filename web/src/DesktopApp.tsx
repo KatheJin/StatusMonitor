@@ -747,6 +747,7 @@ export function DesktopApp() {
               <p className="meta">{t("otherModels")}</p>
             </section>
             <section className="panel">
+              <HistoryGrants lang={lang} client={info.client}/>
               <button aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}>{t("advancedSettings")}</button>
               {advanced && <><h2>
                 <Share2 />
@@ -790,7 +791,6 @@ export function DesktopApp() {
                 </details>
               )}
               </>}
-              <HistoryGrants lang={lang} client={info.client}/>
             </section>
           </>
         )}

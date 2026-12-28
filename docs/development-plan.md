@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Task 026E · Local history client review
+
+Review [history sharing in the desktop guide](windows-desktop.md#connect-a-local-history-client) and [the offline client checks](task-026bcd.md#local-history-client-checks). Keep synthetic stdio verification separate from unmodified package acceptance and model-driven tool selection.
+
 ## Tasks 026B–D.4 · History reliability and integration checks
 
 Review [saved evidence, scoped stdio access and calendar comparisons](task-026bcd.md) alongside the [desktop controls](windows-desktop.md). This branch uses synthetic archives for local verification. Native distribution, external client acceptance and live model work remain separate.

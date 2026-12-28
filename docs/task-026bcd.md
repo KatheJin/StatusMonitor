@@ -35,6 +35,14 @@ Merge reply histograms before computing an hourly median or P95. Never bridge ji
 
 ## Reproduce offline
 
+### Local history client checks
+
+Run `python -B -S -m unittest discover -s tests -p test_history_client.py -v` from the repository root. This checks predeclared synthetic cases through the tool dispatcher. The optional fixture writer uses the same desktop Writer with predetermined rows. No workstation archive, client registration or active measurement is needed. The contract in `demo/offline/client_contract.py` accepts a synchronous client callback and an independent synthetic owner. Discover aliases via `list_sessions`. Supply only the requested arguments and check explicit error expectations. Exercise one live connection through revocation and regrant.
+
+From `web/` use `node history-config-offline.mjs BROWSER_EXECUTABLE EMPTY_OUTPUT_DIRECTORY` with the locked dependencies and Python 3.11 or newer. The offline harness replaces the clipboard and native messaging, parses copied TOML and JSON, and captures preview and settings in all three languages. It cannot verify an installed client's configuration or model behavior. For operator steps see [Connect a local history client](windows-desktop.md#connect-a-local-history-client).
+
+### Evidence and permission tests
+
 Use a disposable checkout with existing locked dependencies. The following tests create synthetic archives and need no desktop profile.
 
 ```text

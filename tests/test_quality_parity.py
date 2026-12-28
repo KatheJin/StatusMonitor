@@ -76,6 +76,12 @@ def test_desktop_owner_and_stdio_entry(tmp_path, monkeypatch):
         def action(name, **values):
             return engine.control(dict(action=name, value=json.dumps(values)), owner, {})
 
+        cancelled = action("historyPreview", key=sid, start=EPOCH, end=EPOCH + 120,
+                           roles=["ref1"], grain=60, latency=False, compare=False, minutes=5)
+        assert action("historyCancel", ticket=cancelled["ticket"]) == {"cancelled": True}
+        from desktop.history_read import Unavailable
+        with pytest.raises(Unavailable):
+            action("historyEnable", ticket=cancelled["ticket"])
         preview = action("historyPreview", key=sid, start=EPOCH, end=EPOCH + 120,
                          roles=["ref1"], grain=60, latency=False, compare=False, minutes=5)
         assert action("historyStatus") == {"shared": []}

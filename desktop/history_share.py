@@ -106,6 +106,11 @@ def manage(runs, action, args):
         runs.pending_history = None
         change(runs, [])
         return {"enabled": False}
+    if action == "historyCancel":
+        pending = getattr(runs, "pending_history", None)
+        require(pending and args == {"ticket": pending[0]})
+        runs.pending_history = None
+        return {"cancelled": True}
     archive = Archive(runs.monitor.path)
     if action == "historyPreview":
         runs.pending_history = None

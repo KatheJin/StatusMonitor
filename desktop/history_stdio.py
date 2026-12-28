@@ -31,10 +31,15 @@ def tools():
         schema("list_sessions", "Only explicitly shared closed windows. Unix seconds, UTC.", {}, ()),
         schema("get_session_summary", "Coverage, ICMP denominators and optional latency. "
                "Use whole-second offsets [start,end) from the visible start. Max 24 hours.", window),
-        schema("get_monitoring_history", "Up to eight minutes per page. Send next as cursor with "
-               "unchanged arguments. Offsets in seconds. Statistics apply only to scanned.", page),
-        schema("get_incidents", "Up to 15 minutes per page. Offsets in seconds. Narrow the window "
-               "if truncated. For before/during/after send alias, start, end and margin only.",
+        schema("get_monitoring_history", "Up to 480 seconds per page. Request and scanned offsets "
+               "are [start,end) seconds from the grant. Detail offsets are from scanned[0]. "
+               "Page totals only. Send next as cursor with identical arguments on this connection. "
+               "Stop when next is absent. complete describes a single untruncated full response.", page),
+        schema("get_incidents", "Up to 900 seconds per page. Request and scanned offsets are "
+               "[start,end) seconds from the grant. Add scanned[0] to each detail slot. "
+               "Follow next as cursor with unchanged arguments on this connection until absent. "
+               "Narrow truncated pages. Detail needs raw evidence. Minute-only blocks cannot "
+               "establish rounds. For context send alias, start, end and margin only.",
                dict(page, margin={"type":"integer", "minimum":1, "maximum":300})),
         schema("compare_sessions", "Compare two independently approved windows. Use descriptive "
                "for differing paths or later windows, with no historical delta.",

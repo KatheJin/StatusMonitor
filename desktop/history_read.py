@@ -401,6 +401,10 @@ def collect(blocks, s, w, kind, limit, budget, sample_detail):
                 points = [(r["slot"], r["role"], r["status"], r["at"]) for r in rows
                           if r["status"] in NO_REPLY or (r["status"] == "reply" and
                           "latency" in g.fields and r["rtt"] >= 150)]
+            elif s.seal:
+                # A pinned share must not publish individual slots from retained
+                # minute diagnostics once the corresponding raw evidence is gone.
+                points = []
             else:
                 losses = block.get("diagnostic", {}).get("losses", {})
                 points = [(t, role, status, stamp) for role in w.roles
@@ -424,6 +428,9 @@ def collect(blocks, s, w, kind, limit, budget, sample_detail):
             histograms[role] = (totals.roles[role]["rtt"], totals.roles[role]["delta"])
         roles[role] = row
     loss = stats["findings"]["loss"]
+    # Mixed or incomplete shared windows cannot prove a whole-window run.
+    if s.seal and (sources["minute"] or sources["missing"] or sources["excluded"]):
+        allow_pair = False
     run = loss["longest"].get("both") if allow_pair else None
     pair = None
     if run:
