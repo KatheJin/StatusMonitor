@@ -39,6 +39,16 @@ try {
     page.setDefaultTimeout(12000);
     await page.evaluate(lang => {
       const state = window.fixture = {lang, mode: "normal", live: 0, reports: 0, rejected: 0};
+      const bridge = new EventTarget();
+      state.commands = [];
+      Object.defineProperty(window.chrome, "webview", {value: Object.assign(bridge, {
+        postMessage(message) {
+          const [prefix, language, id, ...args] = message.split("|");
+          state.commands.push([state.mode, prefix, language, ...args]);
+          if (args[0] === "monitorStop") state.mode = "empty";
+          bridge.dispatchEvent(new MessageEvent("message", {data: {id, result: {}}}));
+        },
+      })});
       const start = Date.now() / 1000 - 100;
       const roles = ["gateway", "ref1", "ref2"];
       const entries = fn => Object.fromEntries(roles.map(name => [name, fn()]));
@@ -80,9 +90,19 @@ try {
     const active = await signal.innerText();
     const current = await header.innerText();
     const before = await diagnosis.innerText();
+    const timeline = page.locator(".q-recap .review");
+    const readings = page.locator(".live-readings");
+    await timeline.waitFor();
+    assert.match(await readings.innerText(), /12 ms/);
     await set("fail-report");
     await page.locator(".q-recap [role=status]").waitFor();
     const staleReport = await diagnosis.count();
+    assert.ok(await page.evaluate(() => window.fixture.rejected > 0));
+    assert.equal(await timeline.count(), 0);
+    assert.equal(await signal.innerText(), active);
+    assert.equal(await header.innerText(), current);
+    assert.match(await readings.innerText(), /12 ms/);
+    assert.equal(await page.locator("[role=alert]").count(), 0);
     await set("normal");
     await page.waitForFunction(old => {
       const next = document.querySelector(".q-diagnosis");
@@ -93,7 +113,9 @@ try {
     const during = {
       status: await signal.innerText(),
       staleReport, staleHeadline: (await header.innerText()) === current,
-      readings: await page.locator(".live-readings").count(),
+      explanation: await header.innerText(),
+      readings: await readings.count(),
+      summaries: await page.locator(".q-recap").count(),
       recap: await diagnosis.count(),
       canStop: await page.locator("button.stop").isEnabled(),
     };
@@ -105,12 +127,24 @@ try {
       alerts: await page.locator("[role=alert]").count(),
       normal: (await header.innerText()) === current && (await signal.innerText()) === active,
     };
-    await set("empty");
+    // A second outage exercises a real click while the last successful read was active.
+    await set("fail-live");
+    await page.locator("[role=alert]").waitFor();
+    await page.locator("button.stop").click();
     await page.locator(".welcome").waitFor();
-    console.log(JSON.stringify({lang, during, recovered, failures}));
+    const commands = await page.evaluate(() => window.fixture.commands);
+    console.log(JSON.stringify({lang, during, recovered, commands, failures}));
+    assert.deepEqual(commands, [["fail-live", "native", lang, "monitorStop", ""]]);
+    assert.equal(await page.locator(".q-recap, button.stop, [role=alert]").count(), 0);
+    const explanation = {
+      "zh-CN": "暂时无法显示当前读数。",
+      "ja-JP": "現在の測定値を表示できません。",
+      "en-US": "Current readings are unavailable.",
+    };
     const unknown = {"zh-CN": "未知", "ja-JP": "不明", "en-US": "Unknown"};
     assert.deepEqual(during, {
-      status: unknown[lang], staleReport: 0, staleHeadline: false, readings: 0, recap: 0, canStop: true,
+      status: unknown[lang], explanation: explanation[lang], staleReport: 0, staleHeadline: false,
+      readings: 0, summaries: 0, recap: 0, canStop: true,
     });
     assert.deepEqual(recovered, {alerts: 0, normal: true});
     assert.equal(await diagnosis.count(), 0);

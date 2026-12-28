@@ -50,6 +50,11 @@ const words: Record<string, string[]> = {
     "Samples CSV (up to 1 h)",
   ],
   name: ["网络质量", "ネットワーク品質", "Network quality"],
+  readingsUnavailable: [
+    "暂时无法显示当前读数。",
+    "現在の測定値を表示できません。",
+    "Current readings are unavailable.",
+  ],
   liveUnavailable: [
     "暂时无法读取监测状态，正在重试。",
     "監視状態を取得できません。再試行しています。",
@@ -403,7 +408,7 @@ export function QualityHome({
           <div className="home-title"><h1>{editing?l("config"):["持续监测","継続監視","Continuous monitoring"][languages.indexOf(lang)]}</h1>
             <span role="status" className={"signal-state "+(live?.running?"recording":"")}><i/>{l(signal)}</span>
           </div>
-          <p>{readFailed ? l("uncertain") : live?.running ? l(status) : l("overviewHelp")} {live?.state==="interrupted" && l("earlier")}</p>
+          <p>{readFailed ? l("readingsUnavailable") : live?.running ? l(status) : l("overviewHelp")} {live?.state==="interrupted" && l("earlier")}</p>
         </div>
         {lastLive?.running ? (
           <button className="stop" disabled={busy} onClick={() => action("monitorStop")}>
