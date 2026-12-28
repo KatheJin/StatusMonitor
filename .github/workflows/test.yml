@@ -92,7 +92,8 @@ jobs:
 
   dashboard:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    # Allow for slow Ubuntu font downloads during Playwright setup. Keep every check.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:

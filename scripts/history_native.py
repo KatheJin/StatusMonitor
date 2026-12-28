@@ -144,15 +144,52 @@ def check_tasks():
     assert result.returncode == 0
 
 
+def image_path(pid):
+    # Query the Win32 path directly. Process snapshots can use a different drive spelling.
+    api = ctypes.WinDLL("kernel32", use_last_error=True)
+    api.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    api.OpenProcess.restype = w.HANDLE
+    api.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    api.CloseHandle.argtypes = [w.HANDLE]
+    handle = api.OpenProcess(0x1000, False, pid)
+    assert handle
+    try:
+        size = w.DWORD(32768)
+        path = ctypes.create_unicode_buffer(size.value)
+        assert api.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size))
+        return Path(path.value)
+    finally:
+        api.CloseHandle(handle)
+
+
+def find_runtime(parent, runtime, args, *, descendants=False):
+    until = perf_counter() + 8
+    while True:
+        assert parent.is_running()
+        children = parent.children(recursive=descendants)
+        candidates = []
+        for child in children:
+            try:
+                if child.name().lower() == "python.exe" and child.cmdline()[1:] == args:
+                    candidates.append(child)
+            except psutil.NoSuchProcess:
+                continue
+        if candidates or perf_counter() >= until:
+            print("PROCESS children", len(children), "matching role", len(candidates), flush=True)
+            assert len(candidates) == 1
+            child = candidates[0]
+            assert image_path(child.pid).samefile(runtime)
+            assert child.is_running() and child in parent.children(recursive=descendants)
+            return child
+        sleep(.2)
+
+
 class Service:
     """Keep a real handle from before revoke to after shutdown, independent of shared activity."""
 
     def __init__(self, parent, runtime):
         self.parent = psutil.Process(parent)
-        children = [p for p in self.parent.children(recursive=True)
-                    if p.name().lower() == "python.exe" and Path(p.exe()) == runtime
-                    and p.cmdline()[1:] == ARGS]
-        self.proc, = children
+        self.proc = find_runtime(self.parent, runtime, ARGS, descendants=True)
         self.runtime = runtime
         self.check()
         self.api = api = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -169,7 +206,7 @@ class Service:
 
     def check(self):
         assert self.proc.is_running() and self.proc in self.parent.children(recursive=True)
-        assert Path(self.proc.exe()) == self.runtime and self.proc.cmdline()[1:] == ARGS
+        assert image_path(self.proc.pid).samefile(self.runtime) and self.proc.cmdline()[1:] == ARGS
         assert not listeners(self.proc)
 
     def watch(self):
@@ -225,8 +262,8 @@ class Desktop:
         self.proc = psutil.Process(self.child.pid)
         try:
             self.ui("startup")
-            self.engine, = (p for p in self.proc.children() if Path(p.exe()) == self.runtime)
-            assert self.engine.cmdline()[1:] == ["-I", "-B", "-m", "desktop.engine"]
+            self.engine = find_runtime(self.proc, self.runtime, ["-I", "-B", "-m", "desktop.engine"])
+            self.address = None
             self.address, = listeners(self.engine)
             assert self.address.ip == "127.0.0.1" and self.address.port > 0
             self.check()
@@ -240,7 +277,7 @@ class Desktop:
                 sleep(.1)
             assert not any(p.is_running() for p in tracked)
             assert not active(self.home)
-            if hasattr(self, "address"):
+            if getattr(self, "address", None):
                 assert self.address not in [c.laddr for c in psutil.net_connections("tcp")
                                             if c.status == psutil.CONN_LISTEN]
             print("DESKTOP closed, tracked children gone, listener and activity released", flush=True)
