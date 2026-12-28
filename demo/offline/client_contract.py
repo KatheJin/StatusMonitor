@@ -22,10 +22,10 @@ def discover(call, names):
     return aliases
 
 
-def aligned(call, alias):
+def aligned(call, alias, *, origin=A, offset=4):
     args = dict(alias=alias)
     summary = call(SUMMARY, args)
-    assert [summary["start"], summary["end"]] == [A, A + 60]
+    assert [summary["start"], summary["end"]] == [origin, origin + 60]
     history = call(HISTORY, args)
     events = call(EVENTS, args)
     for view in (summary, history, events):
@@ -33,6 +33,7 @@ def aligned(call, alias):
         assert view["resolution"] == "raw" and view["pairing"]
         assert view["cadence_s"] == 2
         roles = view["roles"]
+        assert set(roles) == {"gateway", "ref1", "ref2"}
         for role, valid, replies, timeout, other, ms in (
                 ("gateway", 60, 58, 2, 0, 3), ("ref1", 30, 19, 10, 1, 12),
                 ("ref2", 30, 19, 10, 1, 24)):
@@ -43,7 +44,8 @@ def aligned(call, alias):
             assert row["median"] == row["maximum"] == ms
         assert sum(r["counts"]["reply"] for r in roles.values()) == 96
         assert sum(r["valid"] for r in roles.values()) == 120
-    assert [(d["start"], d["end"]) for d in history["detail"]] == [(0, 56), (56, 60)]
+    blocks = [(0, 60-offset), (60-offset, 60)] if offset else [(0, 60)]
+    assert [(d["start"], d["end"]) for d in history["detail"]] == blocks
     observed = {r: [d["slot"] for d in events["detail"] if d["role"] == r] for r in roles}
     assert observed["ref1"] == observed["ref2"] == [6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26]
     assert observed["gateway"] == [45, 55]

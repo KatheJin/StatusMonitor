@@ -48,6 +48,43 @@ class ClientContract(unittest.TestCase):
             if mode == "get_incidents":
                 self.assertFalse(view["detail"])
 
+    def test_shared_mixed_and_absent_blocks_withhold_whole_window_pair(self):
+        from demo.offline.archive import add, key
+        from demo.offline.client_fixture import minute
+        with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+            sid = add(db, 23, A, 180, lambda role, t: minute(role, t % 60))
+            db.execute("DELETE FROM q_raw WHERE id=? AND slot>=60", (sid,))
+            db.execute("DELETE FROM q_minute WHERE id=? AND slot=120", (sid,))
+        self.owner.grant("A", key=key(23), end=A+180)
+        alias = self.store.list()[0]["alias"]
+        for end in (120, 180):
+            args = dict(alias=alias, end=end)
+            for tool in ("get_session_summary", "get_incidents", "get_monitoring_history"):
+                view = self.call(tool, args)
+                self.assertEqual(view["sources"], dict(raw=1, minute=1, missing=int(end == 180), excluded=0))
+                self.assertEqual(view["resolution"], "mixed")
+                self.assertFalse(view["pairing"])
+                self.assertIsNone(view["pair"])
+                self.assertEqual(view["roles"]["gateway"]["missing"], end-120)
+                if tool == "get_incidents":
+                    self.assertEqual(len(view["detail"]), 24)
+                    self.assertTrue(all(row["slot"] < 60 for row in view["detail"]))
+
+    def test_hosted_case_contract_without_a_desktop(self):
+        from demo.offline.archive import add, key
+        from demo.offline.client_fixture import minute
+        from scripts.history_case import read_windows, after_revoke, after_regrant
+        with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+            add(db, 24, A-1080, 1020, lambda *_: 10)
+            add(db, 25, A, 60, minute)
+        self.owner.grant("long", key=key(24), start=A-1080, end=A-60, compare=True)
+        self.owner.grant("A", key=key(25), compare=True)
+        old, bookmark = read_windows(self.call, A)
+        self.owner.revoke()
+        after_revoke(self.call, old, bookmark)
+        self.owner.grant("A", key=key(25), compare=True)
+        after_regrant(self.call, A, old, bookmark)
+
     def test_ticket_and_grant_clock(self):
         clock = A + 10 * 86400
         archive = Archive(self.owner.monitor.path, now=lambda: clock)

@@ -41,6 +41,16 @@ Run `python -B -S -m unittest discover -s tests -p test_history_client.py -v` fr
 
 From `web/` use `node history-config-offline.mjs BROWSER_EXECUTABLE EMPTY_OUTPUT_DIRECTORY` with the locked dependencies and Python 3.11 or newer. The offline harness replaces the clipboard and native messaging, parses copied TOML and JSON, and captures preview and settings in all three languages. It cannot verify an installed client's configuration or model behavior. For operator steps see [Connect a local history client](windows-desktop.md#connect-a-local-history-client).
 
+### Hosted Windows history check
+
+The temporary `windows-history-mcp` job in Desktop Alpha runs only for the same-repository `codex/026e1-windows-mcp-acceptance` pull request into `main`. Use its job log for evidence. Do not set runner flags or launch this test on a workstation. The native executable resolves the Windows Known Folder independently of a temporary client home. A fresh hosted Server x64 job, the standard token and an absent profile are mandatory. The separate Windows 11 packaging job has a different scope.
+
+The harness verifies the same run's distribution and portable manifest at the merge commit. It lets the desktop create its store, then uses the real Writer between launches. Relative to the recent UTC minute printed as `t`, the three sessions are unshared [−1200,−1080), pageable [−1080,−60) and sample A [0,60). Each shared session is selected as the latest full report in turn. Only the native controls can grant access. A clipboard change and the exact parsed table are required. The packaged interpreter, command line and service identity are checked externally. The SDK and official Codex CLI are test clients only. There is no model turn.
+
+The desktop engine owns one dynamic IPv4 loopback listener. History MCP uses stdio. Windows asyncio may separately use loopback for its internal wakeups. The check compares recorded rows, one-time report grants and package contents, then checks process, listener, activity and scheduled task state. A live desktop keeps the shared marker open after a client exits.
+
+Run `python -B -S -m unittest discover -s tests -p test_history_app_server.py` for notification ordering without any external clients. The reader matches replies by ID and `thread/closed` by thread. The [pinned client's default idle delay](https://github.com/openai/codex/blob/60f833706f78dd3b923817d27484e6c6b1d79684/codex-rs/core/src/config/mod.rs#L4493) is 60 seconds. The hosted check keeps stdin open through closure and records the Windows child exit separately. A warning for exit 1 near unload indicates non-graceful reclamation. Direct EOF and SDK shutdown are separate controls. An exit code alone cannot identify the termination caller. Keep the zero-delay experiment out of user configuration.
+
 ### Evidence and permission tests
 
 Use a disposable checkout with existing locked dependencies. The following tests create synthetic archives and need no desktop profile.

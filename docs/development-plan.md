@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Task 026E.1 · Windows history client acceptance
+
+The [hosted Windows check](task-026bcd.md#hosted-windows-history-check) follows a synthetic selection through the native clipboard, scoped reads, live revocation, regrant and shutdown. A successful client read does not establish autonomous tool use or qualify an installation.
+
 ## Task 026E · Local history client review
 
 Review [history sharing in the desktop guide](windows-desktop.md#connect-a-local-history-client) and [the offline client checks](task-026bcd.md#local-history-client-checks). Keep synthetic stdio verification separate from unmodified package acceptance and model-driven tool selection.
