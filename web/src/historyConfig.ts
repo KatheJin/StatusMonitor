@@ -12,19 +12,27 @@ function validPath(path: string) {
 }
 
 export function historyConfig(client: NativeResult["client"]) {
+  return configuration(client, "history");
+}
+
+export function controlConfig(client: NativeResult["client"]) {
+  return configuration(client, "control");
+}
+
+function configuration(client: NativeResult["client"], mode: "history" | "control") {
   if (!client || typeof client.command !== "string" || !validPath(client.command)
       || !Array.isArray(client.args) || client.args.length !== base.length
       || !base.every((arg, i) => client.args[i] === arg)) return;
-  const spec = { command: client.command, args: [...base, "--history"] };
+  const spec = { command: client.command, args: [...base, "--" + mode] };
   return {
     toml: [
-      "[mcp_servers.status-monitor-history]",
+      "[mcp_servers.status-monitor-" + mode + "]",
       "command = " + JSON.stringify(spec.command),
       "args = " + JSON.stringify(spec.args),
     ].join("\n"),
     json: [
       '{"mcpServers": {',
-      '  "status-monitor-history": {',
+      '  "status-monitor-' + mode + '": {',
       '    "command": ' + JSON.stringify(spec.command) + ",",
       '    "args": ' + JSON.stringify(spec.args),
       '  }',

@@ -102,6 +102,7 @@ class Control:
                     or self.job and self.job.finished is None):
                 raise PermissionError
             self.pair = Pair(pid, self.monitor.power_epoch)
+            self.job = None
             self.notice = ""
             return self.pair
 
@@ -121,7 +122,7 @@ class Control:
             self.expire()
             p = self.pair
             active = self.job is not None and self.job.finished is None
-            value = dict(enabled=self.enabled, external=active, notice=self.notice,
+            value = dict(enabled=self.enabled, external=self.enabled and active, notice=self.notice,
                          network=not bool(os.getenv("CI") or os.getenv("GITHUB_ACTIONS")))
             if p:
                 plan = p.plan
@@ -130,7 +131,7 @@ class Control:
                              ttl=max(0, math.ceil(p.expires-monotonic())))
                 if plan.preset != "loopback":
                     value.update(gateway=plan.pin[1], refs=list(REFERENCES))
-            if self.job:
+            if self.job and self.monitor.external is self.job:
                 value["state"] = self.job.status(self.monitor)["state"]
             return value
 

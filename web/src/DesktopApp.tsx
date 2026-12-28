@@ -23,6 +23,7 @@ import { Symptoms, Toolbox, type Action } from "./Symptoms";
 import { QualityHome } from "./Quality";
 import { Monitoring } from "./Monitoring";
 import { McpConfig } from "./McpConfig";
+import { ControlPanel, useControl } from "./ControlPanel";
 import { NetworkAdvice } from "./NetworkAdvice";
 import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { PairResults, RemoteTests } from "./RemoteTests";
@@ -84,6 +85,7 @@ function stageReading(key: string, sample: Sample, t: (key: string) => string) {
 export function DesktopApp() {
   const [page, show] = useState<Page>("overview"),
     [lang, language] = useState<Lang>(preferred);
+  const control = useControl(lang, page);
   const [problem,pick]=useState(0),[setup,configure]=useState(false);
   const [windowRange,zoom]=useState<[number,number]>(),[evening,compareEvening]=useState(false);
   const [findTime,locate]=useState(false),[legacy,legacyMode]=useState("host");
@@ -394,7 +396,8 @@ export function DesktopApp() {
         )}
         {page === "overview" && (
           <>
-            <QualityHome lang={lang} setup={setup} history={inspect}/>
+            <QualityHome lang={lang} setup={setup} history={inspect} external={control.view.external}
+              control={<ControlPanel lang={lang} model={control} t={t}/>}/>
             <Symptoms short lang={lang} choice={problem} pick={symptom} act={act}/>
             <div className="single-links">
             <button onClick={()=>act("lab")}><ScanLine size={15}/>{t("choose")}</button>
@@ -721,6 +724,7 @@ export function DesktopApp() {
                 </select>
               </label>
             </section>
+            <ControlPanel lang={lang} model={control} settings client={info.client} t={t}/>
             <div tabIndex={-1} id="node-settings"><RemoteTests settings lang={lang} t={t} cooldown={secondsLeft} started={()=>{}}/></div>
             <section className="panel"><h2><Database/>{t("dataManagement")}</h2>
               <p>{t(info.installed ? "retentionHint" : "portableHint")}</p>

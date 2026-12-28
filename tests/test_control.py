@@ -191,7 +191,8 @@ def test_revoke_with_in_flight_reply(owner, monkeypatch):
     assert mon.running() and not mon.stop.is_set()
     with pytest.raises(PermissionError):
         owner.attach(2)
-    owner.native("controlDisable", {})
+    disabled = owner.native("controlDisable", {})
+    assert not disabled["enabled"] and not disabled["external"]
     assert mon.stop.is_set() and mon.running()
     release.set()
     mon.thread.join(3)

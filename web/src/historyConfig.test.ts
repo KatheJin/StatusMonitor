@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { historyConfig } from "./historyConfig";
+import { historyConfig, controlConfig } from "./historyConfig";
 
 const client = { command: "C:\\测试 監視\\runtime\\python.exe", args: ["-I", "-B", "-m", "desktop.mcp"] };
 
@@ -11,6 +11,17 @@ test("history presets preserve the native report descriptor across renders", () 
   expect(JSON.parse(first.json)).toEqual({
     mcpServers: { "status-monitor-history": { command: client.command, args: [...client.args, "--history"] } },
   });
+});
+
+test("control config carries only an invocation, never a grant", () => {
+  const config = controlConfig(client)!;
+  expect(JSON.parse(config.json)).toEqual({
+    mcpServers: { "status-monitor-control": { command: client.command, args: [...client.args, "--control"] } },
+  });
+  expect(config.toml.split("\n")).toEqual(["[mcp_servers.status-monitor-control]",
+    "command = " + JSON.stringify(client.command), "args = " + JSON.stringify([...client.args, "--control"])]);
+  expect(controlConfig({...client, args:[...client.args,"--history"]})).toBeUndefined();
+  expect(controlConfig({...client, command:"python.exe"})).toBeUndefined();
 });
 
 test("missing and altered native descriptors do not produce runnable examples", () => {

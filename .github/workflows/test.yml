@@ -140,6 +140,7 @@ jobs:
         run: |
           browser=$(node -p "require('playwright').chromium.executablePath()")
           node live-recovery-offline.mjs "$browser"
+          node control-offline.mjs "$browser"
       - name: Measure paired references for the browser on two internal networks
         env:
           SM_PATH_LAB_IMAGE: sm-reference-ci

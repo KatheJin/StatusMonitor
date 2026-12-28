@@ -46,6 +46,7 @@ try {
   await page.clock.setFixedTime(new Date((live.start + 60) * 1000));
   await page.exposeFunction("fixtureNative", (s) => {
     const [, lang, id, action, ...rest] = s.split("|");
+    if (action === "controlView") return { id, result: { enabled: false, external: false } };
     if (!["info", "qualityTiming"].includes(action))
       actions.push({ lang, action, value: rest.join("|") });
     if (action === "monitorStart") state = "running";

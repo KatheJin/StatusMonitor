@@ -295,11 +295,13 @@ type MonitorCommand = "monitorStart" | "monitorStop";
 
 export function QualityHome({
   lang,
-  history, setup=false,
+  history, setup=false, external=false, control,
 }: {
   lang: Lang;
   history: (window?:[number,number]) => void;
   setup?:boolean;
+  external?:boolean;
+  control?:React.ReactNode;
 }) {
   const l = translator(lang);
   const reading = useRef<AbortController>(null);
@@ -310,8 +312,8 @@ export function QualityHome({
     [busy, wait] = useState(false),
     [error, fail] = useState<"error" | "stopFailed">();
   // The home page may have remounted since Start. An unreadable session can still be stopped.
-  const canStart = live?.running === false && !busy;
-  const showStop = live?.running || readFailed || pending !== undefined;
+  const canStart = live?.running === false && !busy && !external;
+  const showStop = external || live?.running || readFailed || pending !== undefined;
   const stopping = pending === "monitorStop";
   const [editing, edit] = useState(setup),
     [first, a] = useState("1.1.1.1"),
@@ -365,6 +367,9 @@ export function QualityHome({
               }),
             );
           timer = window.setTimeout(read, 2500);
+        } else if (external) {
+          // A stop and another start can fit between two native snapshots.
+          timer = window.setTimeout(read, 1200);
         }
       } catch {
         if (!ctrl.signal.aborted) {
@@ -379,7 +384,7 @@ export function QualityHome({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [rev, lang, visible]);
+  }, [rev, lang, visible, external]);
   async function action(name: MonitorCommand, data?: object) {
     if (busy || stopping || (name === "monitorStart" && !canStart)) return;
     wait(true);
@@ -444,6 +449,7 @@ export function QualityHome({
           </button>
         )}
       </div>
+      {control}
       <div className="panel home-body">
       {live?.running && (
         <div className="q-row live-readings">
