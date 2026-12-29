@@ -2,7 +2,7 @@
 from dataclasses import replace
 import re
 from secrets import randbits
-from time import monotonic
+from time import monotonic, perf_counter
 
 from desktop.diagnosis import FIELDS, analyze
 from desktop.history_read import Archive, Budget, Unavailable
@@ -77,11 +77,17 @@ class Experiment(_Run):
 
     def decide(self, model, question, window, specs):
         allowed = self.available(specs)
+        # Local audit only. Neither the grading rule nor the expected path enters View.
+        actions = [t.name for t in allowed if t != END and self.calls < self.budget.calls]
+        self.steps.append(dict(offered=[t.name for t in allowed], investigations=actions,
+                               can_finish=END in allowed and not self.missing(),
+                               proposal=None, executed=None, refusal=None, refs=[], tool_ms=0))
         proposal = super().decide(model, question, window, allowed)
         self.guard()
         self.permission = "deny"
         valid = type(proposal) is ToolCall and type(proposal.name) is str
         self.proposals.append(proposal.name if valid and proposal.name in NAMES else "invalid")
+        self.steps[-1]["proposal"] = self.proposals[-1]
         check(valid, "proposal")
         check(type(proposal.call_id) is str and re.fullmatch("[a-zA-Z0-9_-]{1,32}", proposal.call_id)
               and proposal.call_id not in self.ids, "invalid_call")
@@ -106,17 +112,34 @@ class Experiment(_Run):
         self.guard()
         check(any(t.name == call.name and t != END for t in self.available(catalog(self.scope))), "unlisted")
 
-    def review(self, proposal):
+    def dispatch(self, call, specs, registry):
+        start = perf_counter()
+        try:
+            super().dispatch(call, specs, registry)
+        finally:
+            self.steps[-1]["tool_ms"] = round(1000*(perf_counter()-start), 3)
+
+    def missing(self):
+        """Could a correctly formed finish with all current references pass?"""
         items = {o.name: o for o in self.observations}
-        check("summary" in items and proposal.claims == claims(self.observations), "references")
+        if "summary" not in items:
+            return "references"
         first = items["summary"]
         if not first.limits and self.intent in ("compound", "when") and (first.joint or first.gateway_losses):
-            check("events" in items, "missing_detail")
+            if "events" not in items:
+                return "missing_detail"
             detail = items["events"]
-            check(not detail.focus or "window" in items, "missing_context")
-            if self.intent == "compound" and first.joint and not detail.limits:
-                check("coverage" in items, "missing_coverage")
-        gaps = {k for item in items.values() for k in item.limits}
+            if detail.focus and "window" not in items:
+                return "missing_context"
+            if self.intent == "compound" and first.joint and not detail.limits and "coverage" not in items:
+                return "missing_coverage"
+        return None
+
+    def review(self, proposal):
+        check(proposal.claims == claims(self.observations), "references")
+        missing = self.missing()
+        check(not missing, missing)
+        gaps = {k for item in self.observations for k in item.limits}
         decision = self.decision
         exact(decision["limits"], gaps | {"icmp_only", "outage_duration_unknown"}, "limits")
         kind = "insufficient" if gaps else "cause_unknown" if self.intent == "cause" else "observations"
@@ -143,7 +166,7 @@ def local(name):
                 executed=steps, blocked=[], answer=visible, ms=a.get("elapsed_ms", 0), units=a.get("units", 0))
 
 
-def run(name, provider, *, current=lambda: True, cancelled=lambda: False, budget=RunBudget()):
+def run(name, provider, *, current=lambda: True, cancelled=lambda: False, budget=RunBudget(), remaining_ms=None):
     c = case_for(name)
     defaults = RunBudget()
     if type(budget) is not RunBudget or any(getattr(budget, k) > getattr(defaults, k)
@@ -151,9 +174,11 @@ def run(name, provider, *, current=lambda: True, cancelled=lambda: False, budget
         raise ValueError("budget may only be reduced")
     with fixture(name) as (path, inputs):
         start = monotonic()
+        if remaining_ms is not None:
+            budget = replace(budget, total_ms=max(0, min(budget.total_ms, remaining_ms())))
         archive = Archive(path)
         deadline = start + budget.total_ms/1000
-        proposals, executed, blocked, audit = [], [], [], []
+        proposals, executed, blocked, audit, steps = [], [], [], [], []
         answer = None
         units = 0
         try:
@@ -167,6 +192,7 @@ def run(name, provider, *, current=lambda: True, cancelled=lambda: False, budget
             state = Experiment(1, RunScope(s.authority, local=True), remaining, WallClock(),
                                cancelled, lambda event: None)
             state.reader, state.proposals = reader, proposals
+            state.steps = steps
             outcome = state.execute(c.question, provider, Registry(reader))
             units = outcome.simulated_tokens
             status, reason = outcome.state, outcome.reason
@@ -188,6 +214,13 @@ def run(name, provider, *, current=lambda: True, cancelled=lambda: False, budget
             status, reason, answer = "cancelled", "cancelled", None
         elif not current():
             status, reason, answer = "rejected", "revoked", None
+        for step, event in zip(steps, audit):
+            step.update(executed=event["tool"], refs=[event["ref"]])
+        if answer:
+            steps[-1].update(executed="finish", refs=state.cited)
+        elif steps:
+            steps[-1]["refusal"] = reason
         return dict(state=status, reason=reason, proposals=proposals, blocked=blocked, executed=executed,
+                    steps=steps, choice_opportunities=sum(len(s["investigations"]) >= 2 for s in steps),
                     evidence=audit, verified_refs=state.cited if answer else [],
                     answer=answer, ms=round(1000*(monotonic()-start), 2), units=units)

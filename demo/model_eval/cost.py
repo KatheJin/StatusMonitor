@@ -24,7 +24,7 @@ class Caps:
     question: int = 400_000_000
     batch: int = 600_000_000
     per_question: int = 6
-    total: int = 36
+    total: int = 24
 
 
 def pricing():

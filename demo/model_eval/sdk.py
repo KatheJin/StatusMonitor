@@ -1,5 +1,4 @@
 """Optional provider. The synchronous SDK runs in a short-lived, interruptible child."""
-from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -8,7 +7,7 @@ import subprocess
 import sys
 import sysconfig
 from threading import Thread
-from time import monotonic
+from time import perf_counter as monotonic
 
 from reporting.agent.types import DecisionError, RunBudget, wire
 from .cases import case_for
@@ -23,6 +22,7 @@ class _Provider:
         self.ledger = ledger
         self.on_post = on_post
         self.posts = 0
+        self.waits = []
         self.offers = []
         self.error = None
         self.child = None
@@ -103,7 +103,11 @@ class _Provider:
             self.ledger.reserve(payload)
             wait(0)
             self.outbox.put(wire(payload))
-            response = self.receive(lambda: wait(0))["response"]
+            start = monotonic()
+            try:
+                response = self.receive(lambda: wait(0))["response"]
+            finally:
+                self.waits.append(round((monotonic()-start)*1000, 3))
             wait(0)
             calls = [i.get("name") for i in (response.get("output") or [])
                      if type(i) is dict and i.get("type") == "function_call"]
@@ -126,6 +130,22 @@ class _Provider:
             self.child.stdin.close()
             self.child.stdout.close()
         self.conversation = None
+
+
+def check_runtime(guard):
+    """Check the pinned SDK and private pipe in offline mode without submitting a request."""
+    provider = _Provider(None, None)
+    deadline = monotonic() + RunBudget().total_ms/1000
+
+    def check():
+        guard()
+        if monotonic() >= deadline:
+            raise Closed("startup_timeout")
+
+    try:
+        provider.open({"mode": "ok"}, check)
+    finally:
+        provider.close()
 
 
 def _exercise(name, boot, ledger, current, cancelled, on_post, *, approval=None):
@@ -153,16 +173,19 @@ def _exercise(name, boot, ledger, current, cancelled, on_post, *, approval=None)
             raise Closed("total_timeout")
 
     try:
-        provider.open(boot, guard, approval)
-        record = run(name, provider, current=current, cancelled=cancelled,
-                     budget=replace(budget, total_ms=max(0, remaining())))
+        try:
+            provider.open(boot, guard, approval)
+        finally:
+            startup = round((monotonic()-start)*1000, 3)
+        guard()
+        record = run(name, provider, current=current, cancelled=cancelled, remaining_ms=remaining)
         if provider.error and record["state"] in ("timeout", "model_error"):
             record["reason"] = provider.error
     except (Closed, OSError) as exc:
         code = str(exc) if isinstance(exc, Closed) else "worker"
         status = {"total_timeout": "timeout", "cancelled": "cancelled", "revoked": "rejected"}
         record = dict(state=status.get(code, "model_error"), reason=code, proposals=[], executed=[],
-                      blocked=[], units=0, answer=None)
+                      blocked=[], steps=[], choice_opportunities=0, units=0, answer=None)
     finally:
         provider.close()
     if cancelled():
@@ -171,7 +194,17 @@ def _exercise(name, boot, ledger, current, cancelled, on_post, *, approval=None)
         record.update(state="rejected", reason="revoked", answer=None)
     elif remaining() <= 0:
         record.update(state="timeout", reason="total_timeout", answer=None)
-    record.update(ms=round((monotonic()-start)*1000, 2), posts=provider.posts,
+    steps = record["steps"]
+    for step, delay in zip(steps, provider.waits):
+        step["wait_ms"] = delay
+    for step, calls in zip(steps, provider.offers):
+        step["returned_names"] = calls
+    if steps and not record["answer"]:
+        steps[-1]["refusal"] = record["reason"]
+        record["verified_refs"] = []
+    timing = dict(startup=startup, tool=round(sum(s["tool_ms"] for s in steps), 3),
+                  response_wait=round(sum(provider.waits), 3))
+    record.update(ms=round((monotonic()-start)*1000, 2), posts=provider.posts, timing_ms=timing,
                   offered_calls=provider.offers,
                   usage=ledger.entries[first:], pending=ledger.pending, bill=None,
                   transport="injected" if boot["mode"] in MODES else "live")

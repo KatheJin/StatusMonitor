@@ -10,8 +10,10 @@ from .cost import Ledger, UPPER
 from .evaluate import summarize
 from .fixtures import MODES
 from .oracle import score, truth
-from .pilot import PILOT
 from .sdk import injected
+
+# Frozen offline regression only. Never import the separately reviewed batch here.
+LEGACY_SIX = ("complete-count", "complete-when", "gap-when", "negative-when", "minute-when", "gap-compound")
 
 ERRORS = {
     "timeout": "provider_timeout", "rate": "rate_limit", "redirect": "redirect",
@@ -55,9 +57,9 @@ def main():
     try:
         valid, faults = [], []
         pilot = Ledger()
-        for name in (*PILOT, "offset-compound", "clipped-compound"):
+        for name in (*LEGACY_SIX, "offset-compound", "clipped-compound"):
             for mode in ("ok", "events_first") if name == "gap-compound" else ("ok",):
-                row = invoke(name, mode, ledger=pilot if name in PILOT and mode == "ok" else None)
+                row = invoke(name, mode, ledger=pilot if name in LEGACY_SIX and mode == "ok" else None)
                 assert row["score"]["success"] and not row["pending"], (name, mode, row["reason"])
                 assert row["posts"] == len(row["executed"]) + 1
                 assert all(u["status"] == "estimated" for u in row["usage"])
