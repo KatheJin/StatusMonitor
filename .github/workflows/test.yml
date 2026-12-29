@@ -207,10 +207,10 @@ jobs:
       - run: python -m pytest -q
       - name: Verify offline evidence decisions without site packages or network access
         run: python -B -S -m demo.offline.evaluate > "$RUNNER_TEMP/offline-decisions.json"
-        - name: Replay desktop cases and grade synthetic tool selection without an SDK
-          run: |
-            python -B -S -m demo.model_eval.legacy > "$RUNNER_TEMP/rule-replay.json"
-            python -B -S -m demo.model_eval.evaluate > "$RUNNER_TEMP/tool-selection.json"
+      - name: Replay desktop cases and grade synthetic tool selection without an SDK
+        run: |
+          python -B -S -m demo.model_eval.legacy > "$RUNNER_TEMP/rule-replay.json"
+          python -B -S -m demo.model_eval.evaluate > "$RUNNER_TEMP/tool-selection.json"
       - name: Score frozen synthetic diagnostic cases offline
         run: python -m reporting.evaluation
       - name: Evaluate local runbook ranking, abstention and citation integrity
