@@ -19,6 +19,7 @@ class Manifest(unittest.TestCase):
         modules = next(ast.literal_eval(node.value) for node in config.body
                        if isinstance(node, ast.Assign) and node.targets[0].id == "MODULES")
         with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(any(package.startswith("demo") for package in modules))
             for package, items in modules.items():
                 folder = Path(tmp)/package
                 folder.mkdir()
@@ -49,4 +50,5 @@ s = a.select('0'*31+'1')
 result = analyze(a.path, dict(question='when', key='0'*31+'1', start=s.origin, end=s.stop))
 assert result['state'] == 'success' and result['facts'][1]['groups'][0]['rounds'] == 4
 assert not set(sys.modules) & {'desktop.monitor','reporting.agent.responses_fixture','mcp','openai','httpx'}
+assert not any(name.startswith('demo.model_eval') for name in sys.modules)
 """

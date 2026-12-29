@@ -118,10 +118,7 @@ class _Run:
                 s.name == call.name for s in specs):
             self.action = call.name
         request, signature = validate(call, specs, self.scope.authority.selected, self.ids, self.seen)
-        if self.scope.local:
-            from .local import next_query
-            if call.name != next_query(self.question, self.observations):
-                raise Stop("rejected", "unnecessary_query")
+        self.authorize(call)
         if self.calls >= self.budget.calls:
             raise Stop("exhausted", "call_cap")
         self.guard()
@@ -135,6 +132,12 @@ class _Run:
         self.observations += (item,)
         self.record(item.signal.status, item.signal.ref)
 
+    def authorize(self, call):
+        if self.scope.local:
+            from .local import next_query
+            if call.name != next_query(self.question, self.observations):
+                raise Stop("rejected", "unnecessary_query")
+
     def finish(self, proposal):
         self.action = "finish"
         if type(proposal.claims) is not tuple:
@@ -145,6 +148,9 @@ class _Run:
         if self.unsupported:
             raise Stop("rejected", "unsupported")
         self.permission = "allow"
+        return self.review(proposal)
+
+    def review(self, proposal):
         if self.scope.local:
             from .local import review
             return review(self.question, self.observations, proposal)
@@ -152,20 +158,23 @@ class _Run:
             return "insufficient", "missing_evidence"
         return "success", "verified"
 
+    def prepare(self, question, registry):
+        window = resolve(self.scope.authority.selected, Query("sessions"))
+        if self.scope.local:
+            from .local import QUESTIONS
+            if question not in QUESTIONS:
+                raise Stop("rejected", "question")
+            window = replace(window, origin=registry.reader.origin)
+        return window, catalog(self.scope)
+
     def loop(self, question, model, registry):
         self.guard()
         if type(question) is not str or not question.strip():
             raise Stop("rejected", "question")
         if self.budget.step_ms == 0:
             raise Stop("timeout", "step_timeout")
-        window = resolve(self.scope.authority.selected, Query("sessions"))
         self.question = question
-        if self.scope.local:
-            from .local import QUESTIONS
-            if question not in QUESTIONS:
-                raise Stop("rejected", "question")
-            window = replace(window, origin=registry.reader.origin)
-        specs = catalog(self.scope)
+        window, specs = self.prepare(question, registry)
         while True:
             self.action, self.permission = "model", "check"
             self.guard()
@@ -196,16 +205,19 @@ class _Run:
                          self.calls, self.spent, self.clock.now() - self.start,
                          self.proposed, self.unsupported)
 
+    def execute(self, question, model, registry):
+        try:
+            result = self.loop(question, model, registry)
+        except Stop as stop:
+            result = stop.state, stop.code
+        except Exception:
+            result = "model_error", "internal"
+        return self.complete(*result)
+
 
 def run(question: str, scope: RunScope, model: ModelProvider, registry: Registry, clock: Clock,
         *, cancelled=lambda: False, sink=lambda event: None, budget=RunBudget(), run_id=1):
     if type(run_id) is not int or not 0 <= run_id < 2**63:
         raise ValueError("invalid trace number")
     state = _Run(run_id, scope, budget, clock, cancelled, sink)
-    try:
-        result = state.loop(question, model, registry)
-    except Stop as stop:
-        result = stop.state, stop.code
-    except Exception:
-        result = "model_error", "internal"
-    return state.complete(*result)
+    return state.execute(question, model, registry)

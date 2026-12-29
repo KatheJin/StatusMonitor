@@ -32,8 +32,9 @@ jobs:
       - name: Exercise the optional Responses SDK using only in-memory HTTP
         if: runner.os == 'Linux'
         run: |
-          python -m pip install --only-binary=:all: openai==2.54.0
+          python -m pip install --only-binary=:all: openai==2.54.0 httpx==0.28.1
           python -I -B tests/diagnosis_responses.py
+          python -B -m demo.model_eval.sdk_checks > "$RUNNER_TEMP/injected-sdk.json"
 
   windows-runtime:
     runs-on: windows-latest
@@ -206,6 +207,10 @@ jobs:
       - run: python -m pytest -q
       - name: Verify offline evidence decisions without site packages or network access
         run: python -B -S -m demo.offline.evaluate > "$RUNNER_TEMP/offline-decisions.json"
+        - name: Replay desktop cases and grade synthetic tool selection without an SDK
+          run: |
+            python -B -S -m demo.model_eval.legacy > "$RUNNER_TEMP/rule-replay.json"
+            python -B -S -m demo.model_eval.evaluate > "$RUNNER_TEMP/tool-selection.json"
       - name: Score frozen synthetic diagnostic cases offline
         run: python -m reporting.evaluation
       - name: Evaluate local runbook ranking, abstention and citation integrity

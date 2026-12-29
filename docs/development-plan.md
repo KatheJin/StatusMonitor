@@ -1,5 +1,9 @@
 # Product roadmap
 
+## Task 026H · Evaluate saved-history tool selection
+
+Replay [synthetic decision paths and injected SDK faults](model-evaluation.md). Check independently reconstructed evidence, matched gateway gaps, authorization, cancellation and cost reservations. Keep the desktop rules unchanged. Any live evaluation requires separate approval.
+
 ## Task 026G · Ask about a saved interval
 
 Use [local rule analysis](windows-desktop.md#analyze-one-saved-selection) to review a closed session. Test changed and missing gateway readings, UTC boundaries, evidence references, cancellation and the original Windows package on synthetic recordings. The optional in-memory Responses test covers protocol handling. Live model selection and deployment remain outside this review.
