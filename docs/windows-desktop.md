@@ -270,6 +270,8 @@ The list reports shared bounds in Unix seconds. Queries use integer seconds from
 
 ### Analyze one saved selection
 
+The separate [synthetic evaluation](model-evaluation.md) is available from a development checkout. It does not change the questions, permissions, dependencies or network behavior of the Windows application.
+
 1. Open **Report history**, choose an ended quality session and select **Full session** or a shorter interval. Use one session, all days and all hours. Apply pending filter changes first.
 2. In **Local rule analysis**, choose a question. Press **Analyze this selection**. The count and coverage questions read one summary. A timing question can add event detail. A single located group with an unknown gateway reading can trigger a narrower check of that group.
 3. Compare the gateway and both reference rows. Review timeouts, unreachable results, missing slots and unavailable measurements separately. Open **Queries and sources** for per-run references, UTC query bounds and elapsed times. The main display uses the indicated local zone. Selected intervals exclude their end. A group's first and last scheduled observations are both included.
