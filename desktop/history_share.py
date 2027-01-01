@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from collections import deque
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 
 from desktop.history_read import Archive, Budget, Unavailable, digest, errors, local_file, require, selected_slots
 from reporting.evidence_query import ROLES
@@ -174,7 +174,7 @@ class Store:
                         raise
             require(items == self.grants())
             if items:
-                require(stamp == local_file(self.archive.path))
+                require(stamp == local_file(self.archive.path), "archive_busy")
             budget.check()
             return public
 
@@ -187,14 +187,31 @@ class Store:
                 self.hits.popleft()
             require(len(self.hits) < 60, "rate_limited")
             self.hits.append(now)
+            # A live writer can commit between binding a closed window and its
+            # first SELECT. Restart only a read, with the same grants, budget
+            # and rate-limit charge. Never retry a denial or a control action.
             with errors():
-                return self._read(name, args, budget)
+                items = self.grants()
+                cursors = self.cursors.copy()
+                delays = iter((.010, .025, .060))
+                while True:
+                    budget.check()
+                    try:
+                        return self._read(name, args, budget, items)
+                    except Unavailable as exc:
+                        self.cursors = cursors.copy()
+                        delay = next(delays, None)
+                        if str(exc) != "archive_busy" or delay is None:
+                            raise
+                        budget.check()
+                        sleep(delay)
+                        budget.check()
+                        require(items == self.grants())
         finally:
             self.lock.release()
 
-    def _read(self, name, args, budget):
+    def _read(self, name, args, budget, items):
         require(type(args) is dict and type(name) is str, "invalid")
-        items = self.grants()
         stamp = local_file(self.archive.path) if items else None
         if name == "list_sessions":
             require(not args, "invalid")
@@ -217,7 +234,7 @@ class Store:
                 for attempt in range(2):
                     stamp = local_file(self.archive.path)
                     for item in active:
-                        require(bind(self.archive, item, budget).snapshot == stamp)
+                        require(bind(self.archive, item, budget).snapshot == stamp, "archive_busy")
                     require(items == self.grants())
                     if local_file(self.archive.path) == stamp:
                         break

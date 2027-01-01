@@ -12,6 +12,8 @@ These steps describe the unpublished 0.5.0 source. Follow the guide for your exa
 6. In chat, ask for a new minute explicitly. Confirm locally or allow one background check to start within five minutes. Keep the desktop open or minimized. The request is bound to its client process and session. Monitoring already in progress takes priority. Revoking the unused permission, changing routes or suspending the PC can require new approval. Monitor progress separately from retrieving results. Use **Stop monitoring** to end the run early. An interrupted sample is partial.
 7. **Stop sharing** revokes history access and withholds the current assistant result. It cannot recall a previous answer. **Disconnect** removes the managed Codex entry. Grants for other clients are separate. Revoke access before uninstalling. Keep local data unless you intend to remove it permanently.
 
+A concurrent recording can briefly lock the history archive. A shared read can restart up to three times within its original time and size limits. Each attempt checks the same permissions and the selected data. If the archive stays busy, let the writer finish and try a narrower read. A denied request needs a valid grant. This mechanism cannot start or repeat a monitoring task.
+
 ### Resolving a stale connection
 
 - If the registered runtime has moved, automatic repair requires the old program to be missing and its registration to match this profile. If another valid copy still exists, explicitly reconnect from the intended one. Do not edit client settings by hand or delete a working copy to force a switch.

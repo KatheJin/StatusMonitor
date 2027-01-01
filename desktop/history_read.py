@@ -168,7 +168,7 @@ class Archive:
         self.now = now
 
     @contextmanager
-    def connect(self, budget):
+    def connect(self, budget, *, pinned=False):
         budget.check()
         token = local_file(self.path)
         with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro", uri=True, timeout=.04,
@@ -184,7 +184,8 @@ class Archive:
                                "AND sql NOT LIKE 'CREATE VIRTUAL%'").fetchone() == (4,))
             yield db, token
         budget.check()
-        require(local_file(self.path) == token)
+        # Only sealed windows can be rebound by the sharing layer.
+        require(local_file(self.path) == token, "archive_busy" if pinned else "authorization_unavailable")
 
     @contextmanager
     def _request(self, budget):
@@ -205,7 +206,7 @@ class Archive:
         """Trusted host only. Bounds are integral slots relative to this session."""
         require(type(key) is str and re.fullmatch("[0-9a-f]{32}", key))
         budget = budget or Budget()
-        with errors(), self.connect(budget) as (db, token):
+        with errors(), self.connect(budget, pinned=pinned) as (db, token):
             row = db.execute("SELECT s.start,s.end,p.cohort,p.config,s.state FROM sessions s "
                              "JOIN q_profile p USING(id) WHERE s.id=? AND s.scope='quality' "
                              "AND s.end IS NOT NULL AND s.state!='running'", (key,)).fetchone()
@@ -273,8 +274,8 @@ class Archive:
             # Small pinned reads can release SQLite before decoding. The trusted
             # store still checks the live permission and the seal before delivery.
             cached = None
-            with self.connect(budget) as (db, token):
-                require(token == selected.snapshot)
+            with self.connect(budget, pinned=bool(selected.seal)) as (db, token):
+                require(token == selected.snapshot, "archive_busy" if selected.seal else "authorization_unavailable")
                 if selected.seal and w.end-w.start <= 3600:
                     cached = small_window(db, selected, w, budget)
                 if cached is None:
@@ -305,7 +306,7 @@ class _Request(Archive):
         self.db, self.token, self.budget = db, token, budget
 
     @contextmanager
-    def connect(self, budget):
+    def connect(self, budget, *, pinned=False):
         require(budget is self.budget)
         budget.check()
         require(not self.db.in_transaction)
