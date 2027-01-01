@@ -1,5 +1,33 @@
 # Status Monitor for Windows
 
+## 0.5 candidate · connecting an external agent
+
+These steps describe the unpublished 0.5.0 source. Follow the guide for your exact version. The public 0.4.2 download does not include the direct Codex workflow.
+
+1. Export important monitoring windows. The logical backup excludes these recordings. Wait for active monitoring to finish and close readers before moving or upgrading. Extract portable builds into separate folders. Keep the installation directory for an in-place upgrade. Installation and portable copies use the same Windows account's history. Do not run elevated.
+2. Open the intended copy. If another copy owns the desktop, the new process exits after explaining the conflict. A readable local manifest can identify the running version and short revision. Treat an unknown version as unresolved. Finish the current session and exit the older app before trying again.
+3. Core features work without a client. Start with **Try an offline demo**. Only use **Check network for 1 minute** on an authorized network. It checks the default gateway once per second and each of 1.1.1.1 and 8.8.8.8 every two seconds. A 60-second plan can have about 59 seconds between first and final samples. Record the actual counts and time span.
+4. For optional AI use, install and sign into the official Codex Windows client. Select **Connect AI**. Check **Settings** for the running build, the registered runtime, the active handshake and the validity of the registered path. A configured entry can be waiting for a client. A connected reader can have zero history permissions or unavailable live checks.
+5. Select a completed report and its time range. Check the access duration before **Ask AI to analyze**. It can grant access for up to 24 hours and start a read-only analysis through the signed-in client. Custom sharing supports narrower scopes. Same-user clients may retain or forward the shared observations. For a separate diagnosis, ask in a new Codex chat. Read the answer only after analysis completes. A grant or a successful handshake alone cannot produce a diagnosis.
+6. In chat, ask for a new minute explicitly. Confirm locally or allow one background check to start within five minutes. Keep the desktop open or minimized. The request is bound to its client process and session. Monitoring already in progress takes priority. Revoking the unused permission, changing routes or suspending the PC can require new approval. Monitor progress separately from retrieving results. Use **Stop monitoring** to end the run early. An interrupted sample is partial.
+7. **Stop sharing** revokes history access and withholds the current assistant result. It cannot recall a previous answer. **Disconnect** removes the managed Codex entry. Grants for other clients are separate. Revoke access before uninstalling. Keep local data unless you intend to remove it permanently.
+
+### Resolving a stale connection
+
+- If the registered runtime has moved, automatic repair requires the old program to be missing and its registration to match this profile. If another valid copy still exists, explicitly reconnect from the intended one. Do not edit client settings by hand or delete a working copy to force a switch.
+- Codex may keep the old server process for a conversation. Reconnect and open a **new chat**. If the old connection persists, restart Codex after saving your work. The desktop cannot safely reload other conversations. The client-wide reload command belongs to the client that owns the session.
+- If live monitoring is unavailable, leave the desktop open, check the build and confirm the live status. If history is unavailable, check the grant, time range and retention. A failed tool call must be reported. Do not replace a failed check with UI control, file access or a separate probe.
+- The app changes one managed configuration block and preserves a local backup of an existing file. Edited or conflicting entries stop the operation. Keep the backup private. Do not paste configuration, identifiers or personal history into an issue.
+- For other clients, expand the advanced settings for the appropriate history or control interface. A local stdio client, compatible protocol, user identity and separate permissions are required. Individual third-party applications need their own interoperability checks.
+
+### Reading the evidence
+
+The assistant can discover shared dates, read summaries and event context, compare approved windows and request a historical baseline. The assistant summary adds matched unanswered rounds for a fully authorized window with all three roles, one-second granularity and retained detail. Use windows up to six hours for this calculation. Offsets are relative to the start of the grant. A partial gateway observation stays unknown. A missing block or minute-only input cannot establish a complete matched run. A matched run reports scheduled span and nominal coverage, never proven outage duration. A recent minute cannot establish a lasting change. Check hours, coverage and network path before comparing days.
+
+### Reproducing the UI review
+
+Build the frontend with the desktop Vite configuration and run `node desktop-review.mjs <empty-output-directory>` from `web` with a Playwright Chromium browser and the developer Python environment available. Set `SM_REVIEW_BROWSER` to `msedge` for installed Edge. The review loads synthetic data and intercepts all requests. The scaled images use Chromium device emulation. The separate Windows workflow exercises actual native installation and WebView2. For an offline installer build, `desktop/installer/build.py` also accepts `--wix-archive` with a local copy of the pinned WiX ZIP. The staging copy must pass the same SHA-256 check before extraction.
+
 ## 0.4.2 candidate · Five-minute offline review
 
 Use an isolated Windows 11 user profile or disposable VM with WebView2. A separate portable folder still shares the signed-in user's application data. Keep the daily account and its history untouched. Verify the portable archive against the candidate SHA-256 list before extracting to a new local directory. The installer can upgrade an existing installation. Reserve it for a separate disposable environment.
