@@ -44,11 +44,36 @@ try {
     console.error(e.message);
   });
   await page.clock.setFixedTime(new Date((live.start + 60) * 1000));
+  let shared, granted=false;
+  const assistant = { connection:"off", phase:"idle", control:false, permit:0, available:true,
+    builds:{running:"0.5.0", registered:null, serving:null, pathValid:false, stale:false} };
   await page.exposeFunction("fixtureNative", (s) => {
     const [, lang, id, action, ...rest] = s.split("|");
     if (action === "controlView") return { id, result: { enabled: false, external: false } };
+    if (action === "assistantView") {
+      assert.deepEqual(JSON.parse(rest.join("|")), {});
+      return {id,result:{...assistant,shared:Number(granted)}};
+    }
     if (!["info", "qualityTiming"].includes(action))
       actions.push({ lang, action, value: rest.join("|") });
+    if (action === "assistantAnalyze") {
+      assert(granted && shared);
+      assert.deepEqual(JSON.parse(rest.join("|")), {language:lang,alias:shared.alias});
+      return {id,result:{error:"not_connected"}};
+    }
+    if (action === "historyPreview") {
+      const value = JSON.parse(rest.join("|"));
+      assert.equal(value.minutes, 1440);
+      shared = { alias:"s12345678", start:value.start, end:value.end, roles:value.roles,
+        fields:["counts","latency","events","pairs"], compare:true, grain_s:1,
+        expires:Math.floor(live.start + 60) + 86400 };
+      return { id, result: { ticket:"offline", preview:shared } };
+    }
+    if (action === "historyEnable") {
+      assert.equal(JSON.parse(rest.join("|")).ticket, "offline");
+      granted = true;
+      return { id, result:{ enabled:true, alias:shared.alias } };
+    }
     if (action === "monitorStart") state = "running";
     if (action === "monitorStop") state = "quiet";
     return { id, result: {} };
@@ -130,34 +155,44 @@ try {
     return route.abort();
   });
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const capture = async (name) => {
+  const device = await page.context().newCDPSession(page);
+  const capture = async (name, scaled = false) => {
     await page.mouse.move(1, 1);
     await page.evaluate(() => document.fonts.ready);
     const overflow = await page.evaluate(() =>
-      [...document.querySelectorAll("main,nav,.review,.home-body,.choices")]
+      [...document.querySelectorAll("main,nav,.review,.home-body,.choices,.ask-bar,.ask-versions,.ask-actions")]
         .filter((e) => e.scrollWidth > e.clientWidth + 1)
         .map((e) => e.className),
     );
     assert.deepEqual(overflow, []);
-    await page.screenshot({ path: path.join(dir, name + ".png") });
+    const output = path.join(dir, name + ".png");
+    if (scaled) {
+      const {data} = await device.send("Page.captureScreenshot", {format:"png", fromSurface:true});
+      const contents = Buffer.from(data, "base64");
+      assert.equal(contents.readUInt32BE(16), 1440);
+      assert.equal(contents.readUInt32BE(20), 1080);
+      await fs.writeFile(output, contents);
+    } else await page.screenshot({ path: output });
   };
   const show = async () => {
     await page.goto("http://127.0.0.1/");
-    await expect(page.locator(".home-header button")).toBeEnabled();
+    await expect(page.locator(".home-header button.primary, .home-header button.stop")).toBeEnabled();
   };
   const traces = page.locator(".review .trace[data-role]");
   const history = page.locator(".series-options select").first();
   await show();
   await capture("01-home");
-  await button("开始持续监测").click();
-  await expect(page.locator(".home-panel form button.primary")).toBeDisabled();
+  await expect(page.locator(".home-panel")).not.toContainText(/回环|公网实测/);
+  await expect(page.locator(".home-header")).not.toContainText(/ICMP|RTT|IPv4/);
+  await expect(button("检测网络 1 分钟")).toBeEnabled();
+  await expect(button("开始持续监测")).toBeEnabled();
+  await button("自定义监测").click();
   await expect(page.locator(".home-panel select").first()).toHaveValue("0");
   await capture("02-confirm");
-  const form = page.locator(".home-panel form");
-  await form.locator("input[type=checkbox]").last().check();
+  const form=page.locator(".home-panel form");
   await expect(form.locator("button.primary")).toBeEnabled();
   await form.locator("select").first().selectOption("900");
-  await expect(form.locator("button.primary")).toBeDisabled();
+  await expect(form.locator("button.primary")).toBeEnabled();
   await button("取消").click();
   await button("快速排查").click();
   await capture("03-quick");
@@ -182,7 +217,7 @@ try {
   await expect(page.locator(".home-panel form")).toBeVisible();
   await button("取消").click();
   assert.deepEqual(actions, []);
-  await button("离线演练 60 秒").click();
+  await button("试用演示（不联网）").click();
   await expect(button("停止监测")).toBeVisible();
   assert.deepEqual(JSON.parse(actions[0].value).refs, []);
   await expect(traces).toHaveCount(3);
@@ -191,6 +226,8 @@ try {
   await expect(button("开始持续监测")).toBeVisible();
   await expect(traces.nth(1)).toContainText("10 / 30");
   await expect(traces.nth(0)).toContainText("0 / 60");
+  await expect(page.locator(".q-recap .q-diagnosis strong")).toContainText("连续 10 次");
+  await expect(page.locator(".q-recap .trace[data-role=ref1] > span").first()).toHaveText("网络检测点 1");
   await capture("05-missed");
   const lane = page.locator("[data-role=ref1] svg").first();
   const rect = await lane.boundingBox();
@@ -210,9 +247,25 @@ try {
   await page.keyboard.press("Escape");
   await button("查看完整报告与历史").click();
   await expect(traces).toHaveCount(3);
+  const ask = button("让 AI 分析");
+  await expect(ask).toBeInViewport();
+  await expect(page.locator(".period button").first()).toHaveText("让 AI 分析");
+  await expect(page.locator(".ev-duration")).toHaveValue("1440");
+  assert(!actions.some(entry=>entry.action==="historyPreview" || entry.action==="historyEnable"));
   await capture("07-history");
+  await ask.click();
+  await expect(button("连接并分析")).toBeVisible();
+  await expect(page.locator(".ask-bar")).not.toContainText("分析已完成");
+  await page.locator(".ev-ask summary").click();
+  const question = page.locator(".ev-ask textarea");
+  await expect(question).toHaveValue(/s12345678/);
+  const text = await question.inputValue();
+  assert(text.includes("60 / 60 / 60") && text.includes("10 / 0 / 0"));
+  assert(!text.includes("192.0.2.") && !text.includes("198.51.100."));
+  await capture("07-ask-ai");
   await history.selectOption(data.sessions[1].id);
   await expect(traces.nth(1)).toContainText("0 / 30");
+  await expect(question).toHaveCount(0);
   await expect(page.locator(".review")).not.toContainText("三路同步升高");
   await capture("08-peaks");
   await history.selectOption(data.sessions[4].id);
@@ -242,6 +295,7 @@ try {
   await page.locator("select[name=day]").selectOption("weekday");
   await expect(page.getByRole("alert")).toContainText("尚未生效");
   await expect(button("图表报告")).toBeDisabled();
+  await expect(ask).toHaveCount(0);
   await button("分析").click();
   await button("CSV").click();
   assert.equal(JSON.parse(actions.at(-1).value).day, "weekday");
@@ -272,11 +326,46 @@ try {
     [
       "monitorStart",
       "monitorStop",
+      "historyPreview",
+      "historyEnable",
+      "assistantAnalyze",
       "qualitySamples",
       "qualityCsv",
       "qualityReport",
     ],
   );
+  const nav = page.locator("nav button");
+  for (language of ["en-US", "ja-JP", "zh-CN"]) {
+    for (const scale of [1.25, 1.5]) {
+      const width = Math.floor(1440 / scale), height = Math.floor(1080 / scale);
+      await device.send("Emulation.setDeviceMetricsOverride", {
+        width, height, deviceScaleFactor: scale, mobile: false,
+      });
+      granted = false;
+      state = "empty";
+      assistant.connection = "off";
+      assistant.control = false;
+      assistant.builds = {running:"0.5.0", registered:null, serving:null, pathValid:false, stale:false};
+      await show();
+      assert.deepEqual(await page.evaluate(() => [innerWidth,innerHeight,devicePixelRatio]), [width,height,scale]);
+      const suffix = language + "-" + scale * 100;
+      await capture("home-" + suffix, true);
+      state = "quiet";
+      assistant.connection = "online";
+      assistant.control = true;
+      assistant.builds = {running:"0.5.0", registered:"0.5.0", serving:"0.5.0", pathValid:true, stale:false};
+      await show();
+      await expect(traces).toHaveCount(3);
+      await capture("review-" + suffix, true);
+      await nav.nth(2).click();
+      await expect(history).toBeVisible();
+      await capture("history-" + suffix, true);
+      await nav.last().click();
+      await expect(page.locator(".ask-versions")).toContainText("0.5.0");
+      await expect(page.locator(".ask-bar")).toContainText(/5/);
+      await capture("settings-" + suffix, true);
+    }
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual(network, []);
   console.log(

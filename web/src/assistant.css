@@ -1,0 +1,28 @@
+.ask-bar {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin: 12px 0;
+  scroll-margin-block: 82px;
+}
+.ask-actions { display:flex; flex-wrap:wrap; align-items:center; gap: 8px 12px; }
+.ask-label {display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; flex:1 1 180px;}
+.ask-actions > span {display:inline-flex; gap:5px; align-items:center; color:var(--accent);}
+.ask-mark {border-radius:10px; width:32px; height:32px; justify-content:center; background:var(--selected);}
+.ask-bar small {font-size:12px; line-height:1.55;}
+.ask-bar > small {display:block; margin:6px 0;}
+.ask-bar.pending {border-color:var(--accent); position:sticky; top:0; z-index:5;}
+.ask-actions + .ask-actions,.ask-answer {padding:12px 0 0; margin-top:10px; border-top:1px solid var(--edge);}
+.ask-answer {white-space:pre-wrap; line-height:1.75; font-size:14px; overflow-wrap:anywhere;}
+.ask-bar p {margin:6px 0;}
+.ask-actions .ask-shared {background:var(--selected); padding:3px 8px; border-radius:7px; font-weight:600;}
+.ev-ask details {margin: 8px 0 0;}
+.ask-label .app-version { font-variant-numeric:tabular-nums; color:var(--muted); }
+.ask-versions dl {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));
+  border-block:1px solid var(--edge); margin:12px 0 6px; padding:12px 0; gap:12px;
+}
+.ask-versions dt { color:var(--muted); font-size:12px; line-height:1.5; }
+.ask-versions dd { margin:3px 0 0; font-weight:600; font-size:13px; overflow-wrap:anywhere; }
+.ask-actions button { max-width:100%; height:auto; white-space:normal; overflow-wrap:anywhere; }

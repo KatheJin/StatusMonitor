@@ -86,11 +86,45 @@ def login(process):
         close(handle)
 
 
-def endpoint():
+def desktop_state(practice=False):
+    """Diagnostic hints only. Neither mutex grants access to a control channel."""
+    mutex = api(kernel, "OpenMutexW", HANDLE, DWORD, c.c_int, LPCWSTR)
+
+    def present(name):
+        handle = mutex(0x100000, False, name)
+        if handle:
+            close(handle)
+            return True
+        if c.get_last_error() != 2:
+            raise PermissionError
+        return False
+
+    handle, size, text = HANDLE(), DWORD(), LPVOID()
+    check(token(HANDLE(-1), 8, c.byref(handle)))
+    try:
+        buf = c.create_string_buffer(512)
+        check(info(handle, 1, buf, len(buf), c.byref(size)))  # TokenUser, not TokenLogonSid
+        check(sid_text(LPVOID.from_buffer(buf), c.byref(text)))
+        try:
+            name = "Local\\StatusMonitor.Desktop.Alpha." + c.wstring_at(text)
+        finally:
+            free(text)
+    finally:
+        close(handle)
+    if practice:
+        name += ".Practice"
+    if not present(name):
+        return "desktop_closed"
+    path = os.path.normcase(os.path.abspath(sys.executable))
+    tag = hashlib.sha256(path.encode()).hexdigest()
+    return "control_unavailable" if present(name + "." + tag) else "different_version"
+
+
+def endpoint(channel="Control"):
     sid = login(HANDLE(-1))
     path = os.path.normcase(os.path.realpath(sys.executable))
     tag = hashlib.sha256((path + ":" + sid).encode()).hexdigest()
-    return r"\\.\pipe\StatusMonitor.Control." + tag, sid
+    return r"\\.\pipe\StatusMonitor." + channel + "." + tag, sid
 
 
 @contextmanager
@@ -119,8 +153,8 @@ def peer(pipe, server):
         close(process)
 
 
-def listener():
-    name, sid = endpoint()
+def listener(channel="Control"):
+    name, sid = endpoint(channel)
     desc = LPVOID()
     # Logon only. Individual rights exclude FILE_CREATE_PIPE_INSTANCE.
     check(sddl(f"D:P(A;;0x12019b;;;{sid})", 1, c.byref(desc), None))
@@ -133,9 +167,9 @@ def listener():
 
 
 @contextmanager
-def client():
+def client(channel="Control"):
     # SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION
-    pipe = check(connect(endpoint()[0], 0x12019b, 0, None, 3, 0x110000, None))
+    pipe = check(connect(endpoint(channel)[0], 0x12019b, 0, None, 3, 0x110000, None))
     try:
         check(mode(pipe, c.byref(DWORD(3)), None, None))
         with peer(pipe, False) as verify:

@@ -3,7 +3,6 @@ import asyncio
 from contextlib import closing, contextmanager
 import hmac
 import json
-import os
 import errno
 from pathlib import Path
 import re
@@ -173,6 +172,17 @@ def application(runs, port, token, references, ai=None):
 
 def control(command, runs, references):
     action = command.get("action")
+    if action in ("historyRevoke", "monitorClear") and getattr(runs, "assistant", None):
+        if runs.assistant.turn:
+            runs.assistant.turn.cancel()
+        if runs.assistant.jobs:
+            runs.assistant.jobs.revoke()
+    if action in ("assistantView", "assistantConnect", "assistantDisconnect", "assistantAnalyze",
+                  "assistantCancel", "assistantApprove", "assistantDecline", "assistantArm", "assistantDisarm"):
+        if not getattr(runs, "assistant", None):
+            from desktop.assistant_host import Host
+            runs.assistant = Host(runs)
+        return runs.assistant.command(action, json.loads(command.get("value") or "{}"))
     if action in ("diagnosisStart", "diagnosisPoll", "diagnosisCancel"):
         from desktop.diagnosis import handle
         return handle(runs, action, command["value"])
@@ -305,6 +315,14 @@ async def serve(channel, *, mock=False):
             runs.monitor = monitor.Monitor(store / "series.db")
         except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError):
             runs.monitor = None
+        # The renderer can be suspended before its first poll, or never visit Settings.
+        if runs.monitor:
+            try:
+                from desktop.assistant_host import Host
+                runs.assistant = Host(runs)
+                runs.assistant.activate()
+            except (OSError, ValueError, KeyError):
+                pass  # A missing or conflicting client must not block manual monitoring.
         app = application(runs, port, token, references, ai)
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None, log_level="error",
                                                loop="asyncio", http="h11", ws="none", lifespan="on",
@@ -327,6 +345,8 @@ async def serve(channel, *, mock=False):
                         answer = {"error":"unavailable"}
                     print(json.dumps(answer, ensure_ascii=True), flush=True)
             finally:
+                if getattr(runs, "assistant", None):
+                    runs.assistant.close()
                 if getattr(runs, "diagnosis", None):
                     runs.diagnosis.cancel()
                 if runs.monitor:

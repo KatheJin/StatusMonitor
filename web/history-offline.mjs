@@ -17,11 +17,12 @@ const app = await build({
     load(id){if(id.endsWith("/offline-entry.tsx"))return [
       'import React from "react"; import {createRoot} from "react-dom/client";',
       'import {EvidenceReview} from "./src/EvidenceReview";',
-      'import {HistoryGrants} from "./src/HistorySharing";',
+      'import {HistoryGrants,ShareSelection} from "./src/HistorySharing";',
       'import "./src/desktop.css";import "./src/review.css";import theme from "../desktop/theme.json";',
       'for(const [k,v] of Object.entries(theme))document.documentElement.style.setProperty("--"+k,v);',
       'const host=window.test;const lang=host.lang;const sessions=host.data.sessions;const last=sessions.at(-1);',
       'createRoot(document.body).render(<section style={{maxWidth:960,margin:"auto"}} className="panel q-panel period">',
+      '<ShareSelection lang={lang} id={last.id} start={last.start} end={last.end}/>',
       '<EvidenceReview lang={lang} id={last.id} sessions={sessions} start={last.start} end={last.end}',
       ' zoom={(a,b)=>host.zoom=[a,b]} open={(...args)=>host.open=args}/><HistoryGrants lang={lang}/></section>);'
     ].join("\n")}
@@ -67,7 +68,7 @@ try{
         postMessage(msg){
           const [,,id,action]=msg.split("|"); log.push(action);
           const result=action==="historyPreview"?{preview:data.preview,ticket:"synthetic"}:
-            {enabled:action==="historyEnable",shared:[]};
+            {enabled:action==="historyEnable",alias:data.preview.alias,shared:[]};
           messages.dispatchEvent(new MessageEvent("message",{data:{id,result}}));
         }
       })});
@@ -180,7 +181,7 @@ try{
     await q(".ev-grant select + button, .ev-grant label + button").first().click();
     await q(".ev-grant .ev-grant").first().waitFor();
     if(lang==="zh-CN")await page.screenshot({path:join(output,"context.png"),fullPage:true});
-    await q(".ev-share summary").click();
+    await q(".ev-custom > summary").click();
     await q(".ev-share button[type=submit]").click();
     await q(".ev-share .ev-grant").waitFor();
     if(lang==="zh-CN")await page.screenshot({path:join(output,"preview.png"),fullPage:true});

@@ -37,10 +37,12 @@ def child(parent, tag, **attrs):
     return ET.SubElement(parent, tag, attrs)
 
 
-def tools(work):
+def tools(work, cached=None):
     archive = work / "wix.zip"
     url = "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip"
-    with urlopen(url, timeout=90) as source, archive.open("xb") as out:
+    # Verify the private staging copy before extraction, regardless of transport.
+    source_file = cached.open("rb") if cached is not None else urlopen(url, timeout=90)
+    with source_file as source, archive.open("xb") as out:
         shutil.copyfileobj(source, out)
     if digest(archive) != WIX_HASH:
         raise ValueError("WiX tool checksum mismatch")
@@ -108,14 +110,15 @@ def wix_source(app, work, version, fail):
         comp = component(directory, "dir/" + key)
         child(comp, "RemoveFolder", Id=ident("R", key), On="uninstall")
         # Retire only shipped content hashes in the shared directory component.
-        if version in ("0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.4.0", "0.4.1", "0.4.2") and key == "application/ui/assets":
+        if tuple(map(int, version.split("."))) >= (0, 3, 3) and key == "application/ui/assets":
             for name in ("desktop-BefuJ10Q.js", "desktop-ByphtLju.css",  # 0.3.2
                          "desktop-aisVzoV6.js", "desktop-DRpEhVCf.css",  # 0.3.3
                          "desktop-B8msc4Il.js", "desktop-7DDR0Mq0.css",  # 0.3.4
                          "desktop-DFjNflLT.js", "desktop-DjivBQBU.css",  # 0.3.5 and 0.3.6 CSS
                          "desktop-Bnumys7z.js",  # 0.3.6
                          "desktop-CRd31lzY.css", "desktop-xTfK_GLu.js",  # 0.4.0 candidate
-                         "desktop-MYd3lTpj.css", "desktop-DqPKORgp.js"):  # 0.4.1 candidate
+                         "desktop-MYd3lTpj.css", "desktop-DqPKORgp.js",  # 0.4.1 candidate
+                         "desktop-CORHc2OK.css", "desktop-DJJnhFwD.js"):  # public 0.4.2 beta 2
                 if not (folder / name).exists():
                     child(comp, "RemoveFile", Id=ident("Old", name), Name=name, On="install")
         for file in sorted(folder.iterdir()):
@@ -151,13 +154,13 @@ def wix_source(app, work, version, fail):
     return path
 
 
-def build(portable, output, fixtures):
+def build(portable, output, fixtures, wix_archive=None):
     app = portable / "StatusMonitor"
     output.mkdir(parents=True, exist_ok=False)
     build_info = json.loads((portable / "build.json").read_text())
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        binaries = tools(work)
+        binaries = tools(work, wix_archive)
         versions = [(VERSION, False, output / "StatusMonitor-Setup-x64.exe")]
         if fixtures:
             if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -228,5 +231,6 @@ if __name__ == "__main__":
     parser.add_argument("portable", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--fixtures", type=Path)
+    parser.add_argument("--wix-archive", type=Path, help="Local copy of the pinned WiX binaries ZIP")
     args = parser.parse_args()
-    build(args.portable.resolve(), args.output.resolve(), args.fixtures)
+    build(args.portable.resolve(), args.output.resolve(), args.fixtures, args.wix_archive)

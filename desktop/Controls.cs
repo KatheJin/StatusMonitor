@@ -182,6 +182,9 @@ internal sealed partial class DesktopWindow
                             result=await Pipe(new {action=parts[3],value=parts[4],language=lang,file=picker.FileName});
                     }
                     break;
+                case "assistantArm": case "assistantDisarm":
+                case "assistantView": case "assistantConnect": case "assistantDisconnect":
+                case "assistantAnalyze": case "assistantCancel": case "assistantApprove": case "assistantDecline":
                 case "diagnosisStart": case "diagnosisPoll": case "diagnosisCancel":
                 case "historyPreview": case "historyCancel": case "historyEnable": case "historyRevoke": case "historyStatus":
                 case "controlView": case "controlEnable": case "controlSelect":

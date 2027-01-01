@@ -25,7 +25,8 @@ MODULES = {
     "desktop": ("engine features sender mcp activity recovery comparison node_transport monitor counters "
                 "timeline series_report quality quality_schedule quality_stats quality_store history_read "
                 "history_compare history_share history_stdio quality_export quality_diagnosis "
-                "control control_pipe control_link control_stdio diagnosis diagnosis_read"),
+                "control control_pipe control_link control_stdio diagnosis diagnosis_read "
+                "assistant assistant_config assistant_jobs assistant_host assistant_turn assistant_background"),
     "reporting": ("active_network connection_environment correlation evidence evidence_query grounded host host_history host_monitor "
                   "investigation knowledge local_network locales narrative network_advice network_assessment network_checks "
                   "network_fixture network_path network_plan network_report network_resolver windows_resolver windows_network openai_provider paired_preflight path_history provider "
@@ -156,13 +157,18 @@ def assemble(output, sdk_hash, *, native_notices=None):
     else:
         (notices / "native-components.zip").write_bytes(native_notices)
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise ValueError("Invalid Windows version")
+    attributes = output / "DesktopVersion.cs"
+    attributes.write_text(f'[assembly:System.Reflection.AssemblyVersion("{version}.0")]\n'
+                          f'[assembly:System.Reflection.AssemblyFileVersion("{version}.0")]\n', encoding="ascii")
     subprocess.run([csc, "/nologo", "/codepage:65001", "/platform:x64", "/target:winexe", "/optimize+",
                     "/out:" + str(app / "StatusMonitor.exe"), "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
                     "/r:System.Security.dll", "/win32icon:" + str(app/"StatusMonitor.ico"),
                     "/win32manifest:" + str(ROOT/"desktop/app.manifest"),
                     "/r:System.Web.Extensions.dll", "/r:" + str(app / "Microsoft.Web.WebView2.Core.dll"),
                     "/r:" + str(app / "Microsoft.Web.WebView2.WinForms.dll"),
-                    "/resource:" + str(ROOT/"desktop/theme.json") + ",desktop-theme.json", ROOT / "desktop/Theme.cs", ROOT / "desktop/Window.cs", ROOT / "desktop/Chrome.cs", ROOT / "desktop/Controls.cs", ROOT / "desktop/Job.cs", ROOT / "desktop/installer/Guard.cs", "/r:System.Management.dll"], check=True)
+                    "/resource:" + str(ROOT/"desktop/theme.json") + ",desktop-theme.json", attributes, ROOT / "desktop/Theme.cs", ROOT / "desktop/Window.cs", ROOT / "desktop/Background.cs", ROOT / "desktop/Chrome.cs", ROOT / "desktop/Controls.cs", ROOT / "desktop/Job.cs", ROOT / "desktop/installer/Guard.cs", "/r:System.Management.dll"], check=True)
     subprocess.run([runtime / "python.exe", "-I", "-B", "-c",
                     "from dashboard.network_mcp import serve; from desktop.engine import application; from reporting.retrieval import Index; assert Index.load().sections"],
                    cwd=output, check=True)

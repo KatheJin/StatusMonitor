@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { roleNames, textFor, type Selection } from "./evidenceText";
-import { ShareSelection } from "./HistorySharing";
 import { HistoryComparison, IncidentContext, type Saved } from "./HistoryComparison";
 import { request } from "./desktopData";
 import { Diagnosis } from "./Diagnosis";
@@ -35,7 +34,6 @@ export function EvidenceReview(props: Selection & {zoom: (a:number,b:number)=>vo
     <Diagnosis key={JSON.stringify([id,start,end,lang])} {...props}/>
     <button type="button" onClick={load}>{t("核对选区证据","選択範囲を検証","Check selected evidence")}</button>
     <HistoryComparison {...props}/>
-    <ShareSelection key={JSON.stringify([id,start,end])} {...props}/>
     {status && <p role="status">{status}</p>}
     {view && <div>
       <p>{stamp(view.start)} – {stamp(view.end)} · {t("本地时间","現地時刻","Local time")}</p>

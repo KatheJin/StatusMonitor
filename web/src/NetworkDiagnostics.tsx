@@ -38,7 +38,7 @@ export const networkWords: Record<string, [string, string, string]> = {
   routeEnvironment: ["默认路由、VPN 与代理", "既定経路・VPN・プロキシ", "Default route, VPN and proxy"],
   linkConnected: ["已连接", "接続中", "Connected"],
   linkDisconnected: ["未连接", "未接続", "Disconnected"],
-  lab: ["回环实验", "ループバック試験", "Loopback lab"],
+  lab: ["本机演示", "ループバック試験", "Loopback lab"],
   public: ["单次公网检测", "外部への単発診断", "Single internet test"],
   "vpn-once": ["VPN 单次检测", "VPN 経由の単発診断", "Single VPN test"],
   "vpn-onceScope": [
@@ -67,7 +67,7 @@ export const networkWords: Record<string, [string, string, string]> = {
     "Up to three echoes to the unique private default gateway. Both HTTP fixtures run on this device.",
   ],
   labScope: [
-    "读取本机资源和默认路由，仅向回环地址发送 ICMP 和两次 HTTP HEAD。网关、系统 DNS 和公网 TLS 留待授权检测。",
+    "读取本机资源和默认路由，只向本机发送 ICMP 和两次 HTTP HEAD。网关、系统 DNS 和公网 TLS 留待授权检测。",
     "端末の資源と既定経路を読み、ループバックのみで ICMP と2回の HTTP HEAD を試します。ゲートウェイ、システム DNS、外部 TLS は別途承認が必要です。",
     "Reads host counters and the default route. ICMP and two HTTP HEAD requests stay on loopback. Gateway, system DNS and public TLS require a separately approved run.",
   ],
@@ -153,7 +153,7 @@ export const networkWords: Record<string, [string, string, string]> = {
   unavailable: ["缺少证据", "観測なし", "Evidence unavailable"],
   interface: ["接口索引", "インターフェイス番号", "Interface index"],
   gateway: ["网关", "ゲートウェイ", "Gateway"],
-  loopback: ["本机回环", "ループバック", "Loopback"],
+  loopback: ["本机演示", "ループバック", "Loopback"],
   replies: ["应答 / 尝试", "応答 / 試行", "Replies / attempts"],
   loss: ["未获 Echo 应答", "Echo 応答なし", "Echo non-reply"],
   rtt: ["往返中位数", "往復時間の中央値", "Median RTT"],

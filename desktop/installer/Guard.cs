@@ -268,12 +268,25 @@ internal sealed class Guard : IDisposable
     {
         CheckDataRoot();
         if (!Directory.Exists(Data)) return;
-        var known = new HashSet<string>{"Monitoring","History","AI","Simulation","Credentials","WebView"};
+        Header("BackgroundChecks", "series.db", 0x534d4354, 1);
+        var known = new HashSet<string>{"Monitoring","History","AI","Simulation","Credentials","WebView",
+                                        "Assistant","BackgroundChecks"};
         var root = new DirectoryInfo(Data);
         foreach (var entry in root.GetFileSystemInfos()) {
             if (!known.Contains(entry.Name) || !(entry is DirectoryInfo)) throw new IOException("private");
-            if (entry.Name != "WebView") {
-                string[] allowed = entry.Name == "Monitoring" ? new[]{"series.db"} :
+            if (entry.Name == "Assistant") {
+                // The external client's configuration and backups are outside this tree.
+                NoRedirect(entry.FullName);
+                foreach (var child in ((DirectoryInfo)entry).GetFileSystemInfos()) {
+                    if (child.Name == "registration" && child is FileInfo) continue;
+                    if (child.Name == "Empty" && child is DirectoryInfo) {
+                        NoRedirect(child.FullName);
+                        if (!((DirectoryInfo)child).EnumerateFileSystemInfos().Any()) continue;
+                    }
+                    throw new IOException("private");
+                }
+            } else if (entry.Name != "WebView") {
+                string[] allowed = entry.Name == "Monitoring" || entry.Name == "BackgroundChecks" ? new[]{"series.db"} :
                     entry.Name == "History" ? new[]{"network.db","network.writer.lock"} :
                     entry.Name == "Credentials" ? new[]{"openai.dpapi","openai.new"} : new[]{"runs.db","invoker.writer.lock"};
                 if (((DirectoryInfo)entry).GetFileSystemInfos().Any(x=>x is DirectoryInfo || !allowed.Contains(x.Name)))

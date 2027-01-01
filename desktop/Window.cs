@@ -19,12 +19,14 @@ using Microsoft.Web.WebView2.WinForms;
 internal sealed partial class DesktopWindow : Form
 {
     const string Title = "Status Monitor";
+    static string ProductBuild { get { return typeof(DesktopWindow).Assembly.GetName().Version.ToString(3); } }
     readonly string install = AppDomain.CurrentDomain.BaseDirectory;
     readonly string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     readonly WebView2 browser = new WebView2();
     readonly Label status = new Label();
     readonly string[] grant;
     readonly bool simulate;
+    static bool practice;
     readonly Job engineJob = new Job();
     Process engine;
     bool closing, closeReady;
@@ -130,7 +132,7 @@ internal sealed partial class DesktopWindow : Form
 
     string DataRoot()
     {
-        var root = Path.Combine(local, "StatusMonitor Desktop Alpha");
+        var root = Path.Combine(local, practice ? "StatusMonitor Desktop Practice" : "StatusMonitor Desktop Alpha");
         var user = WindowsIdentity.GetCurrent().User;
         EnsurePrivateDirectory(root, user);
         SetupStore(root, "Monitoring", user, "series.db");
@@ -168,6 +170,26 @@ internal sealed partial class DesktopWindow : Form
             && uri.Host == "127.0.0.1" && uri.Port == origin.Port && uri.UserInfo == "";
     }
 
+    static ProcessStartInfo Runtime(string install, string module)
+    {
+        var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"),
+            "-I -B -m " + module);
+        start.WorkingDirectory = install;
+        start.UseShellExecute = false; start.CreateNoWindow = true;
+        start.RedirectStandardInput = true; start.RedirectStandardOutput = true;
+        start.EnvironmentVariables.Clear();
+        foreach (var name in new[] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","PSExecutionPolicyPreference","CI","GITHUB_ACTIONS"})
+            if (Environment.GetEnvironmentVariable(name) != null)
+                start.EnvironmentVariables[name] = Environment.GetEnvironmentVariable(name);
+        start.EnvironmentVariables["LOCALAPPDATA"] = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        start.EnvironmentVariables["STATUS_MONITOR_PRACTICE"] = practice ? "1" : "0";
+        foreach (var name in new[] {"APPDATA","SystemDrive","ProgramFiles","PROGRAMDATA","CODEX_HOME"})
+            if (Environment.GetEnvironmentVariable(name) != null)
+                start.EnvironmentVariables[name] = Environment.GetEnvironmentVariable(name);
+        start.EnvironmentVariables["PATH"] = Environment.SystemDirectory;
+        return start;
+    }
+
     async Task Open()
     {
         try
@@ -179,17 +201,7 @@ internal sealed partial class DesktopWindow : Form
                 SetupStore(root, "Credentials", sid);
             } catch (IOException) {} catch (UnauthorizedAccessException) {}
             reason = "starting_engine";
-            var start = new ProcessStartInfo(Path.Combine(install, "runtime", "python.exe"),
-                "-I -B -m desktop.engine" + (simulate ? " --simulate-ai" : ""));
-            start.WorkingDirectory = install;
-            start.UseShellExecute = false; start.CreateNoWindow = true;
-            start.RedirectStandardInput = true; start.RedirectStandardOutput = true;
-            start.EnvironmentVariables.Clear();
-            foreach (var name in new[] {"SystemRoot","WINDIR","TEMP","TMP","USERPROFILE","PSExecutionPolicyPreference","CI","GITHUB_ACTIONS"})
-                if (Environment.GetEnvironmentVariable(name) != null)
-                    start.EnvironmentVariables[name] = Environment.GetEnvironmentVariable(name);
-            start.EnvironmentVariables["LOCALAPPDATA"] = local;
-            start.EnvironmentVariables["PATH"] = Environment.SystemDirectory;
+            var start = Runtime(install, "desktop.engine" + (simulate ? " --simulate-ai" : ""));
             engine = Process.Start(start);
             engineJob.Attach(engine);
             var bytes = new byte[32];
@@ -310,32 +322,96 @@ internal sealed partial class DesktopWindow : Form
         base.OnFormClosed(e);
     }
 
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    static string ExistingBuild()
+    {
+        // Best-effort, local product metadata only. No window activation or path disclosure.
+        using (var current = Process.GetCurrentProcess())
+        {
+            var instances = Process.GetProcessesByName("StatusMonitor");
+            try {
+                foreach (var instance in instances) {
+                    if (instance.Id == current.Id || instance.SessionId != current.SessionId) continue;
+                    string path = Path.GetDirectoryName(instance.MainModule.FileName);
+                    if (new DriveInfo(Path.GetPathRoot(path)).DriveType != DriveType.Fixed) continue;
+                    CheckLocalDirectory(path);
+                    var file = new FileInfo(Path.Combine(path, "version.json"));
+                    if (!file.Exists || file.Length > 1024 || (file.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    var metadata = new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(
+                        File.ReadAllText(file.FullName));
+                    string revision = (string)metadata["source"];
+                    Version version;
+                    if ((string)metadata["product"] == "Status Monitor Desktop" &&
+                        Version.TryParse((string)metadata["version"], out version) &&
+                        System.Text.RegularExpressions.Regex.IsMatch(revision, "^[0-9a-f]{40}$"))
+                        return version.ToString() + " · " + revision.Substring(0,7);
+                }
+            } catch (Exception) { /* Collision detection remains authoritative when metadata is unavailable. */ }
+            finally { foreach (var instance in instances) instance.Dispose(); }
+        }
+        return Words("unknown", "无法确认", "不明");
+    }
+
+    static string RuntimeMarker(string name)
+    {
+        string path = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+            "runtime", "python.exe")).ToLowerInvariant();
+        using (var digest = SHA256.Create())
+            return name + "." + BitConverter.ToString(digest.ComputeHash(Encoding.UTF8.GetBytes(path)))
+                .Replace("-", "").ToLowerInvariant();
+    }
+
+    // Only a full desktop of the same build at this path can acknowledge a
+    // duplicate launch. A background grant or another copy must never do so.
+    static bool OpenDesktop(string marker)
+    {
+        try {
+            using (Mutex.OpenExisting(marker)) { return true; }
+        } catch (WaitHandleCannotBeOpenedException) { return false; }
+          catch (UnauthorizedAccessException) { return false; }
+    }
 
     [STAThread] static int Main(string[] args)
     {
+        bool background = args.Length == 1 && args[0] == "--background-once";
         if (Guard.Elevated()) {
+            if (background) return 31;
             MessageBox.Show(Words("Open Status Monitor from Start in your standard Windows session.",
                 "请在普通用户会话中从开始菜单打开 Status Monitor。", "通常のユーザーセッションでスタートから Status Monitor を開いてください。"), Title);
             return 31;
         }
         string[] reference = new string[0];
-        bool simulate = args.Length == 1 && args[0] == "--simulate-ai";
+        practice = args.Length == 1 && args[0] == "--practice";
+        bool simulate = practice || args.Length == 1 && args[0] == "--simulate-ai";
         if (args.Length == 2 && args[0] == "--reference-pilot") reference = args.Skip(1).ToArray();
         else if (args.Length == 3 && args[0] == "--reference-pair") reference = args.Skip(1).ToArray();
-        else if (args.Length != 0 && !simulate) return 2;
+        else if (args.Length != 0 && !simulate && !background) return 2;
         bool first;
         string name = @"Local\StatusMonitor.Desktop.Alpha." + WindowsIdentity.GetCurrent().User.Value;
+        if (practice) name += ".Practice";
         using (var mutex = new Mutex(true, name, out first))
         {
-            if (!first) { SetForegroundWindow(FindWindow(null, Title)); return 0; }
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new DesktopWindow(reference, simulate));
+            var runtime = RuntimeMarker(name);
+            var desktop = runtime + ".Desktop." + ProductBuild;
+            if (!first) {
+                if (args.Length == 0 && OpenDesktop(desktop)) return 0;
+                if (!background) MessageBox.Show(String.Format(Words(
+                    "Already running {0}. This copy ({1}) did not open. To switch, finish monitoring, exit the running copy and try again.",
+                    "当前运行版本为 {0}。本次打开的 {1} 未启动。如需切换，请等监测结束后退出原程序，再打开此版本。",
+                    "起動中のバージョンは {0} です。今回の {1} は起動していません。切り替えるには測定終了後に閉じてから開いてください。"),
+                    ExistingBuild(), ProductBuild), Title);
+                return 32;
+            }
+            using (var marker = new Mutex(false, runtime)) {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                if (background) Application.Run(new BackgroundCheck());
+                else using (new Mutex(false, desktop)) {
+                    Application.Run(new DesktopWindow(reference, simulate));
+                }
+            }
             mutex.ReleaseMutex();
         }
         if(afterClose!=null) afterClose();
-        return 0;
+        return background ? Environment.ExitCode : 0;
     }
 }

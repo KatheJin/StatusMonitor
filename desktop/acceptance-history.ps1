@@ -142,7 +142,7 @@ function Invoke-HistoryControl([string]$Label, [string]$Operation='press') {
 function Open-HistoryReport {
     Invoke-HistoryControl 'Report history'
     Invoke-HistoryControl 'Full session'
-    Invoke-HistoryControl 'Share this selection with local MCP' 'open'
+    Invoke-HistoryControl 'Custom sharing' 'open'
     Invoke-HistoryControl 'Gateway' 'check'
     Invoke-HistoryControl 'Reference 1' 'check'
     Invoke-HistoryControl 'Reference 2' 'check'
@@ -166,7 +166,7 @@ switch ($Value) {
         Invoke-HistoryControl 'Waiting for a local client' 'wait'
     }
     'control-pair' {
-        Invoke-HistoryControl 'Connection number matches' 'wait'
+        Invoke-HistoryControl 'Allow this check' 'wait'
         $labels = $root.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition)
         foreach ($element in $labels) {
             $text = $element.Current.Name
@@ -177,8 +177,7 @@ switch ($Value) {
         }
     }
     'control-approve' {
-        Invoke-HistoryControl 'Connection number matches' 'check'
-        Invoke-HistoryControl 'Approve once'
+        Invoke-HistoryControl 'Allow this check'
         Invoke-HistoryControl 'Approved once, waiting for start' 'wait'
     }
     'control-running' {

@@ -8,8 +8,8 @@ import { useForeground } from "./Quality";
 import "./controlPanel.css";
 
 const words = {
-  title: ["外部监测控制", "外部からの監視操作", "External monitoring control"],
-  enable: ["开启本次控制", "この画面で操作を有効にする", "Enable control for this window"],
+  title:["让 AI 帮你监测","AI による監視","Let AI run checks"],
+  enable:["允许连接","接続を許可","Enable control for this window"],
   disable: ["撤销并关闭控制", "取り消して操作を無効化", "Revoke and disable control"],
   off: ["默认关闭", "初期状態は無効", "Off by default"],
   on: ["已开启", "有効", "Enabled"],
@@ -17,25 +17,20 @@ const words = {
     "専用の MCP 設定にコピーします。有効化後にクライアントを接続し、継続監視画面で照合してください。コピーだけで操作も履歴共有も許可されません。",
     "Copy into a separate MCP configuration. Enable control, connect the client and verify it on Continuous monitoring. Copying grants no control or history access."],
   wait: ["等待本机客户端连接", "この端末の接続を待機中", "Waiting for a local client"],
-  pair: ["核对客户端工具说明中的连接编号", "クライアントのツール説明と接続番号を照合", "Match the connection number in the client's tool description"],
-  matched: ["连接编号一致", "接続番号を確認しました", "Connection number matches"],
+  pair:["确认这是你连接的 AI，核对编号","接続した AI の番号を確認","Check the number shown by your AI app"],
   preset: ["本次计划", "今回の計画", "Plan for this connection"],
-  local: ["离线演练 · 60 秒", "端末内テスト · 60 秒", "Loopback rehearsal · 60 s"],
-  net: ["网关与两个公网参考目标", "ゲートウェイと公開参照先 2 件", "Gateway and two public references"],
-  limit: ["仅本机回环，3 路各每秒 1 次，各最多 60 次，共最多 180 次。预算字段为 180。",
-    "端末内のみ。3 系統で各 1 回/秒、各最大 60 回、合計最大 180 回。予算値は 180。",
-    "Loopback only. Three lanes at 1/s each, up to 60 per lane and 180 total. Budget field 180."],
-  gateway: ["网关", "ゲートウェイ", "Gateway"],
-  public: ["公网参考", "公開参照先", "Public references"],
+  local:["试用演示 · 不联网","デモ（通信なし）","Offline demo"],
+  net:["检测网络","ネットワークをチェック","Check network"],
+  limit:["只在这台电脑上演示 1 分钟，不会检测上网情况。","1分間の端末内デモです。実際の通信は測りません。","One-minute demo on this PC. Your internet connection will not be tested."],
+  gateway:["路由器","ルーター","Router"],
+  public:["互联网","インターネット","Internet"],
   each: ["各", "各", "each"],
   max: ["上限", "上限", "Max"],
   total: ["合计上限", "合計上限", "Total cap"],
   hourly: ["每小时预算", "1 時間の予算", "Hourly budget"],
-  host: ["本机负载每 5 秒记录一次。", "端末の負荷は 5 秒ごとに記録します。", "Host counters every 5 s."],
-  rule: ["取消会断开待办连接。启动后客户端断开仍会按时结束。撤销会停止外部任务，手动任务不受影响。",
-    "キャンセルで承認待ちの接続を切断します。開始後は切断しても期限まで続きます。取り消すと外部の監視だけが停止します。",
-    "Cancel disconnects a pending client. After start, sampling continues to the deadline if disconnected. Revoking stops only the external task."],
-  approve: ["批准一次", "1 回だけ許可", "Approve once"],
+  host:["也会记录电脑负载。","端末の負荷も記録します。","PC activity is also recorded."],
+  rule:["AI 断开后仍会测到结束。撤销权限可以停止它启动的检测。","AI の切断後も予定時刻まで続きます。許可を取り消すと AI の測定は停止します。","Checks continue if the AI disconnects. Revoke access to stop its check."],
+  approve:["允许这次检测","今回の測定を許可","Allow this check"],
   approved: ["已批准一次，等待启动", "1 回許可済み。開始待ち", "Approved once, waiting for start"],
   cancel: ["取消连接", "接続をキャンセル", "Cancel connection"],
   used: ["本次许可已使用", "この許可は使用済みです", "Approval used"],
@@ -120,7 +115,6 @@ export function ControlPanel({lang, model, t, settings, client}: {
   settings?:boolean; client?: NativeResult["client"];
 }) {
   const {view:v, act, busy, error} = model;
-  const [matched, check] = useState<string>();
   if (!settings && !v.enabled && !error) return null;
   const l = (key:Word) => words[key][languages.indexOf(lang)];
   const config = settings && controlConfig(client);
@@ -156,23 +150,21 @@ export function ControlPanel({lang, model, t, settings, client}: {
           <code role="group" aria-label={v.pair}>{v.pair}</code><small>PID {v.pid}</small><time>{v.ttl} s</time>
         </div>
         <label>{l("preset")} <select disabled={!pending || busy} value={v.preset}
-            onChange={e=>{check(undefined);void act("Select",e.target.value);}}>
+            onChange={e=>void act("Select",e.target.value)}>
           <option value="loopback">{l("local")}</option>
-          {v.network && [60,900].map(n=><option key={n} value={"network"+n}>{l("net")} · {n} s</option>)}
+          {v.network && [60,900].map(n=><option key={n} value={"network"+n}>{l("net")} · {n/60} min</option>)}
         </select></label>
-        {v.preset === "loopback" ? <p>{l("limit")}</p> : <ul>
+        {v.preset === "loopback" ? <p>{l("limit")}</p> : <details>
+          <summary>{l("net")} · {seconds/60} min · {l("gateway")} + {l("public")}</summary><ul>
           <li>{l("gateway")} {v.gateway} · 1/s · {l("max")} {seconds}</li>
           <li>{l("public")} {v.refs?.join(" + ")} · {l("each")} 1/2 s · {l("max")} {seconds/2} × 2</li>
           <li>{l("total")} {2*seconds} · {l("hourly")} 7,200</li>
-        </ul>}
+        </ul></details>}
         <p>{l("host")} {l("rule")}</p>
         <div className="actions">
-          {pending && <>
-            <label><input type="checkbox" checked={!!matched && matched===v.revision}
-              onChange={e=>check(e.target.checked ? v.revision : undefined)}/> {l("matched")}</label>
-            <button className="primary" disabled={!matched || matched!==v.revision || busy}
-              onClick={()=>act("Approve")}>{l("approve")}</button>
-          </>}
+          {pending && <button key={v.revision} className="primary"
+            disabled={busy || model.unreadable || !v.pair || !v.revision || !v.preset || !v.ttl}
+            onClick={()=>act("Approve")}>{l("approve")}</button>}
           <button disabled={busy} onClick={()=>act("Cancel")}>{l("cancel")}</button>
         </div>
       </div>}

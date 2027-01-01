@@ -17,13 +17,14 @@ ROOT_NAME = "StatusMonitor Desktop Alpha"
 
 
 def root():
+    folder_name = "StatusMonitor Desktop Practice" if os.getenv("STATUS_MONITOR_PRACTICE") == "1" else ROOT_NAME
     if os.name == "nt":
         import ctypes
         folder = ctypes.create_unicode_buffer(260)
         if ctypes.windll.shell32.SHGetFolderPathW(None, 0x1c, None, 0, folder) != 0 or not folder.value:
             raise OSError("Local AppData unavailable")
-        return Path(folder.value) / ROOT_NAME
-    return Path(os.environ["LOCALAPPDATA"]) / ROOT_NAME
+        return Path(folder.value) / folder_name
+    return Path(os.environ["LOCALAPPDATA"]) / folder_name
 
 
 def path_choice(mode):

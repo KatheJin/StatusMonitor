@@ -6,13 +6,15 @@ import secrets
 import sqlite3
 from collections import deque
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 
 from desktop.history_read import Archive, Budget, Unavailable, digest, errors, local_file, require, selected_slots
 from reporting.evidence_query import ROLES
 
 NAME = "history-grants-v1"
 MAX_WINDOWS = 32
+GRANT_MINUTES = (5, 15, 60, 360, 720, 1440)
+MAX_GRANT_SECONDS = max(GRANT_MINUTES) * 60
 
 
 def json_text(value):
@@ -73,7 +75,7 @@ def describe(item, selected):
 def preview(archive, args):
     require(type(args) is dict and set(args) == {
         "key", "start", "end", "roles", "grain", "latency", "compare", "minutes"})
-    require(type(args["minutes"]) is int and args["minutes"] in (5, 15, 60))
+    require(type(args["minutes"]) is int and args["minutes"] in GRANT_MINUTES)
     require(type(args["roles"]) is list and type(args["grain"]) is int
             and args["grain"] in (1, 60))
     require(type(args["latency"]) is bool and type(args["compare"]) is bool)
@@ -155,7 +157,7 @@ class Store:
                 data = load(db)
             require(stamp == local_file(self.file))
             now = self.archive.now()
-            require(all(item["expires"] <= now+3600 for item in data))
+            require(all(item["expires"] <= now + MAX_GRANT_SECONDS for item in data))
             return [item for item in data if item["expires"] > now]
 
     def list(self, budget=None):
@@ -172,7 +174,7 @@ class Store:
                         raise
             require(items == self.grants())
             if items:
-                require(stamp == local_file(self.archive.path))
+                require(stamp == local_file(self.archive.path), "archive_busy")
             budget.check()
             return public
 
@@ -185,14 +187,31 @@ class Store:
                 self.hits.popleft()
             require(len(self.hits) < 60, "rate_limited")
             self.hits.append(now)
+            # A live writer can commit between binding a closed window and its
+            # first SELECT. Restart only a read, with the same grants, budget
+            # and rate-limit charge. Never retry a denial or a control action.
             with errors():
-                return self._read(name, args, budget)
+                items = self.grants()
+                cursors = self.cursors.copy()
+                delays = iter((.010, .025, .060))
+                while True:
+                    budget.check()
+                    try:
+                        return self._read(name, args, budget, items)
+                    except Unavailable as exc:
+                        self.cursors = cursors.copy()
+                        delay = next(delays, None)
+                        if str(exc) != "archive_busy" or delay is None:
+                            raise
+                        budget.check()
+                        sleep(delay)
+                        budget.check()
+                        require(items == self.grants())
         finally:
             self.lock.release()
 
-    def _read(self, name, args, budget):
+    def _read(self, name, args, budget, items):
         require(type(args) is dict and type(name) is str, "invalid")
-        items = self.grants()
         stamp = local_file(self.archive.path) if items else None
         if name == "list_sessions":
             require(not args, "invalid")
@@ -215,7 +234,7 @@ class Store:
                 for attempt in range(2):
                     stamp = local_file(self.archive.path)
                     for item in active:
-                        require(bind(self.archive, item, budget).snapshot == stamp)
+                        require(bind(self.archive, item, budget).snapshot == stamp, "archive_busy")
                     require(items == self.grants())
                     if local_file(self.archive.path) == stamp:
                         break
@@ -259,7 +278,7 @@ class Store:
         else:
             top = min(hi, lo+(480 if mode == "history" else 900))
         result = self.archive.read(chosen, mode, start=lo, end=top, roles=tuple(roles),
-                                   limit=32, budget=budget)
+                                   limit=32, budget=budget, joint_details=getattr(self, "joint_details", False))
         result["scanned"] = [lo, top]
         result["complete"] = top == hi and "cursor" not in args and not result["truncated"]
         if top < hi:

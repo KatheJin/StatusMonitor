@@ -238,6 +238,63 @@ class Sharing(unittest.TestCase):
         self.store.archive.read = commit_elsewhere
         self.assertEqual(self.store.read("get_session_summary", args), expected)
 
+    def test_concurrent_commit_before_scan_rebinds_only_unchanged_grant(self):
+        args = {"alias": self.owner.grant()}
+        expected = self.store.read("get_session_summary", args)
+        original = self.store.archive.read
+        budgets = []
+
+        def commit_between_bind_and_read(*a, **kw):
+            budgets.append(kw["budget"])
+            if len(budgets) == 1:
+                with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+                    db.execute("UPDATE sessions SET spent=spent+1 WHERE id=?", (key(2),))
+            return original(*a, **kw)
+
+        self.store.archive.read = commit_between_bind_and_read
+        self.assertEqual(self.store.read("get_session_summary", args), expected)
+        self.assertEqual(len(budgets), 2)
+        self.assertIs(budgets[0], budgets[1])
+        self.assertEqual(len(self.store.hits), 2)
+
+    def test_retry_does_not_switch_to_a_new_grant_or_reuse_a_cursor(self):
+        args = {"alias": self.owner.grant()}
+        first = self.store.read("get_monitoring_history", args)
+        before = self.store.cursors.copy()
+        original = self.store.query
+        calls = []
+
+        def revoke_after_query(*a):
+            result = original(*a)
+            calls.append(result)
+            manage(self.owner, "historyRevoke", {})
+            self.owner.grant()
+            raise Unavailable("archive_busy")
+
+        self.store.query = revoke_after_query
+        with self.assertRaisesRegex(Unavailable, "authorization_unavailable"):
+            self.store.read("get_monitoring_history", dict(args, cursor=first["next"]))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(before, self.store.cursors)
+
+    def test_persistent_busy_is_bounded_and_cancelled_read_is_not_restarted(self):
+        from desktop.history_read import Budget
+        args = {"alias": self.owner.grant()}
+        calls = []
+
+        def busy(*a, **kw):
+            calls.append(kw["budget"])
+            raise Unavailable("archive_busy")
+
+        self.store.archive.read = busy
+        with self.assertRaisesRegex(Unavailable, "archive_busy"):
+            self.store.read("get_session_summary", args)
+        self.assertEqual(len(calls), 4)
+        calls.clear()
+        with self.assertRaisesRegex(Unavailable, "cancelled"):
+            self.store.read("get_session_summary", args, Budget(cancelled=lambda: bool(calls)))
+        self.assertEqual(len(calls), 1)
+
     def test_snapshot_and_multiple_clients(self):
         args = {"alias":self.owner.grant()}
         other = Store(self.owner.path, Archive(self.owner.monitor.path))

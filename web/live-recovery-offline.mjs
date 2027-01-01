@@ -8,7 +8,6 @@ async function checkFirstRead(page, lang, unknown, active) {
   const signal = page.locator(".signal-state");
   const retry = page.locator("[role=alert] button");
   const welcome = page.locator(".welcome");
-  const consent = page.locator("form input[type=checkbox]").last();
   const submit = page.locator("form button.primary");
   const remount = async () => {
     await page.locator(".q-history-link").click();
@@ -17,9 +16,11 @@ async function checkFirstRead(page, lang, unknown, active) {
   };
   const configure = async () => {
     await welcome.waitFor();
-    await page.locator(".home-header button.primary").click();
+    await page.locator(".q-custom").click();
     assert.equal(await page.locator("form select").first().inputValue(), "0");
-    await consent.check();
+    const before = await commands();
+    await page.locator("form input").first().press("Enter");
+    assert.deepEqual(await commands(), before);
     await submit.click();
   };
   const patch = changes => page.evaluate(changes => { Object.assign(window.fixture, changes); }, changes);
@@ -72,15 +73,14 @@ async function checkFirstRead(page, lang, unknown, active) {
   await retry.click();
   await welcome.waitFor();
 
-  // A refused start keeps the form and requires new consent. A new start survives remount.
+  // A refused start keeps the form and waits for a new click. A new start survives remount.
   await patch({commands: [], rejectStart: true});
   await configure();
   await page.locator("[role=alert]").waitFor();
   assert.equal(await stop.count(), 0);
-  assert.ok(await submit.isDisabled());
+  assert.ok(await submit.isEnabled());
   assert.deepEqual(await commands(), ["monitorStart"]);
   await patch({rejectStart: false, afterStop: "fail-live"});
-  await consent.check();
   await submit.click();
   await checkUnknown();
   await remount();
@@ -124,6 +124,17 @@ async function checkFirstRead(page, lang, unknown, active) {
   assert.equal(await stop.count(), 0);
   assert.ok(await welcome.isVisible());
   assert.deepEqual(await commands(), ["monitorStart", "monitorStop"]);
+  for (const [selector,seconds] of [[".q-quick",60],[".q-ongoing",0]]) {
+    await patch({commands:[],afterStop:"empty"});
+    await page.locator(selector).click();
+    await checkUnknown();
+    const args=await page.evaluate(()=>JSON.parse(window.fixture.commands[0][4]));
+    assert.deepEqual(args,{scope:"quality",refs:["1.1.1.1","8.8.8.8"],custom:"",site:"",label:"",
+      https:false,hostStep:5,seconds,cadence:2,budget:7200,consent:true});
+    await stop.click();
+    await welcome.waitFor();
+    assert.deepEqual(await commands(),["monitorStart","monitorStop"]);
+  }
   console.log(lang, "first-read 503, automatic/manual retries, recovery, remount, failed actions, keyboard Stop and late response passed");
 }
 
@@ -175,7 +186,7 @@ try {
           if (prefix !== "native" || language !== lang) throw Error("Unexpected bridge envelope");
           if (args[0] === "monitorStart") {
             const options = JSON.parse(args[1]);
-            if (options.seconds !== 0 || options.consent !== true || options.scope !== "quality")
+            if (![0,60].includes(options.seconds) || options.consent !== true || options.scope !== "quality")
               throw Error("Expected confirmed continuous monitoring");
             if (state.rejectStart) return reply({error: "unavailable"});
             state.mode = "fail-live";
@@ -238,7 +249,8 @@ try {
     const signal = page.locator(".signal-state");
     const active = await signal.innerText();
     const current = await header.innerText();
-    const before = await diagnosis.innerText();
+    const before = await diagnosis.textContent();
+    assert.match(before,/Fixture \d+/);
     const timeline = page.locator(".q-recap .review");
     const readings = page.locator(".live-readings");
     await timeline.waitFor();
@@ -255,7 +267,7 @@ try {
     await set("normal");
     await page.waitForFunction(old => {
       const next = document.querySelector(".q-diagnosis");
-      return next && next.innerText !== old;
+      return next && next.textContent.includes("Fixture ") && next.textContent !== old;
     }, before);
     await set("fail-live");
     await page.locator("[role=alert]").waitFor();

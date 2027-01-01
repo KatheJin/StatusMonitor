@@ -168,7 +168,7 @@ class Archive:
         self.now = now
 
     @contextmanager
-    def connect(self, budget):
+    def connect(self, budget, *, pinned=False):
         budget.check()
         token = local_file(self.path)
         with closing(sqlite3.connect(self.path.as_uri()+"?mode=ro", uri=True, timeout=.04,
@@ -184,7 +184,8 @@ class Archive:
                                "AND sql NOT LIKE 'CREATE VIRTUAL%'").fetchone() == (4,))
             yield db, token
         budget.check()
-        require(local_file(self.path) == token)
+        # Only sealed windows can be rebound by the sharing layer.
+        require(local_file(self.path) == token, "archive_busy" if pinned else "authorization_unavailable")
 
     @contextmanager
     def _request(self, budget):
@@ -205,7 +206,7 @@ class Archive:
         """Trusted host only. Bounds are integral slots relative to this session."""
         require(type(key) is str and re.fullmatch("[0-9a-f]{32}", key))
         budget = budget or Budget()
-        with errors(), self.connect(budget) as (db, token):
+        with errors(), self.connect(budget, pinned=pinned) as (db, token):
             row = db.execute("SELECT s.start,s.end,p.cohort,p.config,s.state FROM sessions s "
                              "JOIN q_profile p USING(id) WHERE s.id=? AND s.scope='quality' "
                              "AND s.end IS NOT NULL AND s.state!='running'", (key,)).fetchone()
@@ -246,7 +247,7 @@ class Archive:
         return self.read(selected, "summary", **options)
 
     def read(self, selected, kind, *, start=None, end=None, roles=(), limit=16, budget=None,
-             distribution=None, joint_sample=None):
+             distribution=None, joint_sample=None, joint_details=False):
         """Subranges are relative to the visible grant. A reference is never an input."""
         budget = budget or Budget()
         require(selected.authority.valid())
@@ -263,24 +264,32 @@ class Archive:
         if joint_sample is not None:
             require(selected.seal and w.roles == ROLES and w.grain == 1 and
                     "pairs" in g.fields and "events" in g.fields and w.end-w.start <= 3600)
+        # This opt-in is specific to the assistant. Preserve the versioned evidence
+        # shape used by the legacy readers and the local diagnosis verifier.
+        joint = None
+        if (joint_details and kind == "summary" and selected.seal and w.roles == ROLES
+                and w.grain == 1 and "pairs" in g.fields and "events" in g.fields):
+            joint = MatchedRounds(w.start - g.start, w.start, selected.cadence)
         with errors():
             # Small pinned reads can release SQLite before decoding. The trusted
             # store still checks the live permission and the seal before delivery.
             cached = None
-            with self.connect(budget) as (db, token):
-                require(token == selected.snapshot)
+            with self.connect(budget, pinned=bool(selected.seal)) as (db, token):
+                require(token == selected.snapshot, "archive_busy" if selected.seal else "authorization_unavailable")
                 if selected.seal and w.end-w.start <= 3600:
                     cached = small_window(db, selected, w, budget)
                 if cached is None:
                     result, histograms = collect(chunks(db, selected, w, budget), selected,
-                                                 w, kind, limit, budget, distribution is None, joint_sample)
+                                                 w, kind, limit, budget, distribution is None, joint_sample, joint)
             if cached is not None:
                 result, histograms = collect(cached, selected, w, kind, limit, budget,
-                                             distribution is None, joint_sample)
+                                             distribution is None, joint_sample, joint)
                 if local_file(self.path) != selected.snapshot:
                     fresh = self.select(f"{g.session_key:032x}", start=g.start, end=g.end,
                                         finest=g.finest, pinned=True, budget=budget)
                     require(fresh.seal == selected.seal)
+            if joint is not None:
+                result["simultaneous"] = joint.report(result)
             result["reference"] = reference_for(g, kind, result)
         require(selected.authority.valid())
         if distribution is not None:
@@ -297,7 +306,7 @@ class _Request(Archive):
         self.db, self.token, self.budget = db, token, budget
 
     @contextmanager
-    def connect(self, budget):
+    def connect(self, budget, *, pinned=False):
         require(budget is self.budget)
         budget.check()
         require(not self.db.in_transaction)
@@ -336,11 +345,48 @@ def small_window(db, selected, window, budget):
     return blocks
 
 
-def block_for(s, w, spec, slot, left, right, data, raw, budget, detail):
+class MatchedRounds:
+    """Use the desktop's actual matched slots. Never pair independent minute totals."""
+    def __init__(self, offset, start, cadence):
+        self.base = start - offset
+        self.cadence = cadence
+        self.rounds = self.replies = self.unknown = self.groups = 0
+        self.first = self.last = None
+        self.best = 0
+
+    def sample(self, slot, gateway, length):
+        self.rounds += 1
+        self.replies += gateway == "reply"
+        self.unknown += gateway not in VALID
+        self.groups += length == 2
+        if length == 1:
+            self.begin = slot - self.base
+        if length >= self.best:
+            self.best = length
+            self.first, self.last = self.begin, slot - self.base
+
+    def report(self, result):
+        if not result["pairing"]:
+            return dict(state="unknown", rounds=None, longest=None, source=result["resolution"],
+                        reason="raw_window_required", max_detail_seconds=21600)
+        longest = None
+        if self.best:
+            require(result["pair"]["rounds"] == self.best, "archive_unavailable")
+            longest = dict(result["pair"], first_offset_s=self.first, last_offset_s=self.last)
+        gaps = any(r["missing"] or r["unavailable"] for r in result["roles"].values())
+        return dict(state="observed_with_gaps" if gaps else "observed", source="raw",
+                    rounds=self.rounds, consecutive_groups=self.groups, longest=longest,
+                    gateway_replies=self.replies, gateway_unknown=self.unknown,
+                    gateway_no_reply=self.rounds-self.replies-self.unknown,
+                    offsets="seconds_from_shared_start", cadence_s=self.cadence,
+                    limits=["observed_rounds_only", "not_outage_duration", "cause_unknown"])
+
+
+def block_for(s, w, spec, slot, left, right, data, raw, budget, detail, extended=False):
     if data is None:
         return summarize([], spec, s.origin, left, right), "missing", []
     partial = left != slot or right != slot+60
-    details = detail and w.grain == 1 and w.end-w.start <= 3600
+    details = detail and w.grain == 1 and w.end-w.start <= (21600 if extended else 3600)
     block = None if partial else budget.unpack(data)
     legacy = block is not None and "losses" not in block.get("diagnostic", {})
     if raw is not None and (partial or legacy or details):
@@ -369,12 +415,12 @@ def block_for(s, w, spec, slot, left, right, data, raw, budget, detail):
     return block, "minute", []
 
 
-def collect(blocks, s, w, kind, limit, budget, sample_detail, joint_sample=None):
+def collect(blocks, s, w, kind, limit, budget, sample_detail, joint_sample=None, joint=None):
     g = s.grant
     spec = dict(cadence=s.cadence, custom="", site="", hostStep=10)
     totals = Totals(spec)
     # Optional local consumer of the existing pairing pass. Never emit extra MCP fields.
-    totals.findings.loss.joint_sample = joint_sample
+    totals.findings.loss.joint_sample = joint.sample if joint is not None else joint_sample
     sources = dict(raw=0, minute=0, missing=0, excluded=0)
     detail, clipped, legacy = [], False, False
     start, end = s.origin+w.start, min(s.stop, s.origin+w.end)
@@ -382,7 +428,8 @@ def collect(blocks, s, w, kind, limit, budget, sample_detail, joint_sample=None)
     for slot, data, raw in blocks:
         budget.check()
         left, right = max(w.start, slot), min(w.end, slot+60)
-        block, source, rows = block_for(s, w, spec, slot, left, right, data, raw, budget, sample_detail)
+        block, source, rows = block_for(s, w, spec, slot, left, right, data, raw, budget,
+                                       sample_detail, joint is not None)
         sources[source] += 1
         if source != "raw":
             totals.findings.loss.joint_sample = None
