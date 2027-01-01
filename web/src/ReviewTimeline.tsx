@@ -75,7 +75,7 @@ const copy: Record<string, string[]> = {
     "Hover to inspect. Drag or use Shift + arrows to select.",
   ],
   reads:["没回复 / 总数","無応答 / 測定数","Missed / tested"],
-  rtt:["最慢响应","最長応答時間","Slowest reply"],
+  rtt:["最慢响应","最大遅延","Slowest reply"],
   zoom: ["放大选区", "選択範囲を拡大", "Zoom to selection"],
   clear: ["取消选择", "選択を解除", "Clear selection"],
   both:["两个网络检测点","両接続先","Both destinations"],
