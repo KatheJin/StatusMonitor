@@ -103,7 +103,7 @@ function Answer({ answer, question, lang, zoom, sessions, id }: Props & { answer
   const source = {
     "saved-icmp": t("保存的 ICMP 记录", "保存済み ICMP 記録", "Saved ICMP"),
     synthetic: t("合成样例", "合成サンプル", "Synthetic example"),
-    loopback: t("本机回环演练", "端末内テスト", "Loopback rehearsal"),
+    loopback: t("试用演示（不联网）", "端末内テスト", "Loopback rehearsal"),
   }[summary.source];
   const session = sessions.find((s) => s.id === id);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;

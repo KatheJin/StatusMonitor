@@ -52,11 +52,13 @@ export type TimelineData = {
   };
 };
 const copy: Record<string, string[]> = {
+  responseTime: ["响应时间（毫秒）","応答時間（ミリ秒）","Response time (ms)"],
+  demoLine: ["演示","デモ","Demo"],
   timeline: ["监测时间轴", "監視タイムライン", "Monitoring timeline"],
-  silence: ["未应答", "無応答", "No reply"],
-  replied: ["应答", "応答", "Reply"],
-  spikes: ["延迟尖峰", "遅延の急上昇", "Delay spike"],
-  none: ["证据缺口", "データ不足", "Evidence gap"],
+  silence:["没回复","応答なし","No reply"],
+  replied:["有回复","応答あり","Reply"],
+  spikes:["响应变慢","応答の遅れ","Slow reply"],
+  none:["没有记录","記録なし","No data"],
   out: ["监测范围外", "監視時間外", "Outside sessions"],
   skip: ["筛选范围外", "対象期間外", "Filtered out"],
   raw: ["逐秒", "秒単位", "By second"],
@@ -72,14 +74,14 @@ const copy: Record<string, string[]> = {
     "ホバーで確認、ドラッグか Shift + 矢印で範囲選択",
     "Hover to inspect. Drag or use Shift + arrows to select.",
   ],
-  reads: ["未应答 / 有效", "無応答 / 有効", "Missed / valid"],
-  rtt: ["最高 RTT", "最大 RTT", "Peak RTT"],
+  reads:["没回复 / 总数","無応答 / 測定数","Missed / tested"],
+  rtt:["最慢响应","最長応答時間","Slowest reply"],
   zoom: ["放大选区", "選択範囲を拡大", "Zoom to selection"],
   clear: ["取消选择", "選択を解除", "Clear selection"],
-  both: ["两个公网目标同轮", "両参照先が同時", "Both references"],
-  gateway: ["本地网关", "ゲートウェイ", "Gateway"],
-  ref1: ["公网参考 1", "参照先 1", "Reference 1"],
-  ref2: ["公网参考 2", "参照先 2", "Reference 2"],
+  both:["两个网络检测点","両接続先","Both destinations"],
+  gateway:["路由器","ルーター","Router"],
+  ref1:["网络检测点 1","接続先 1","Internet 1"],
+  ref2:["网络检测点 2","接続先 2","Internet 2"],
   custom: ["指定目标", "指定先", "Custom target"],
   spotlight: ["异常定位", "変動を確認", "Review events"],
   delayed: ["延迟升高", "遅延上昇", "Elevated delay"],
@@ -289,7 +291,7 @@ export function ReviewTimeline({
     <section className="review" aria-label={t("timeline")}>
       <div className="review-top">
         <b>
-          {t("timeline")} <small>· RTT / ms</small>
+          {t("timeline")} <small>· {t("responseTime")}</small>
         </b>
         <div className="legend">{legend}</div>
       </div>
@@ -303,7 +305,7 @@ export function ReviewTimeline({
         const r = selected[i];
         return (
           <div key={k} className="trace" data-role={k}>
-            <span title={t(k)}>{label(k)}</span>
+            <span title={label(k)}>{config.rehearsal ? t("demoLine")+" "+(i+1) : compact ? t(k) : label(k)}</span>
             <svg
               role="slider"
               tabIndex={0}

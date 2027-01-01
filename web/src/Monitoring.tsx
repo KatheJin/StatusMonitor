@@ -6,16 +6,16 @@ import { NetworkProductAdvice } from "./NetworkProductAdvice";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
-  legacy: ["其他模式 · 仅本机、回环、单目标","その他のモード · 端末、ループバック、単一宛先","Other modes and local checks"],
+  legacy: ["更多方式","その他のモード · 端末、ループバック、単一宛先","Other modes and local checks"],
   home: ["在概览开始网络监测", "概要から監視を開始", "Start network monitoring on Overview"],
   quality: ["网络质量", "ネットワーク品質", "Network quality"],
   reconfirm: ["路径或电源变化。停止后重新授权。","経路・電源の変更。停止して再度許可してください。","Path or power changed. Stop and authorize again."],
   manual: ["直到手动停止", "手動で停止するまで", "Until stopped"],
   hourly: ["每滚动小时上限", "直近1時間の上限", "Limit per rolling hour"],
   host: ["仅本机", "端末のみ", "This PC only"],
-  loopback: ["离线回环", "ローカルテスト", "Offline loopback"],
-  gateway: ["本地网关", "ゲートウェイ", "Local gateway"],
-  public: ["指定公网网站", "指定の公開サイト", "Public website"],
+  loopback: ["试用演示（不联网）", "ローカルテスト", "Offline loopback"],
+  gateway: ["路由器", "ゲートウェイ", "Local gateway"],
+  public: ["指定网站", "指定の公開サイト", "Public website"],
   start: ["开始监测", "監視を開始", "Start monitoring"],
   stop: ["停止监测", "監視を停止", "Stop monitoring"],
   idle: ["监测已关闭", "監視停止中", "Monitoring off"],
@@ -34,12 +34,12 @@ const words: Record<string, string[]> = {
     "Each round allows one system DNS lookup, one echo and one direct HTTPS HEAD to this site only. No redirects. Explicit proxies, virtual default routes or route changes stop the session.",
   ],
   gatewayNote: [
-    "每轮仅向当前私有 IPv4 网关发送一次 ICMP。",
+    "检查电脑和路由器之间的连接。",
     "現在のプライベート IPv4 ゲートウェイに各回1回だけ送信します。",
     "One echo per round to the current private IPv4 gateway only.",
   ],
   loopbackNote: [
-    "每轮向本机发送一次 ICMP 和一次 HTTP HEAD。不测试公网。",
+    "只在这台电脑上演示，不检测上网情况。",
     "各回はこの端末に ICMP と HTTP HEAD を各1回送ります。外部通信は測定しません。",
     "One echo and one HTTP HEAD per round on this PC. Internet access is untested.",
   ],
@@ -55,7 +55,7 @@ const words: Record<string, string[]> = {
   ],
   check: ["60 秒网络体检", "60秒ネットワーク診断", "60-second checkup"],
   quick: [
-    "在本机做离线体检，或选择单个公网网站查看 60 秒内的连接变化。",
+    "试用演示，或检查一个网站在 1 分钟内的连接变化。",
     "端末内で診断するか、公開サイトを1件選んで60秒間の変化を確認します。",
     "Start offline or select one public site to observe changes over 60 seconds.",
   ],

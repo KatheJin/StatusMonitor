@@ -44,11 +44,24 @@ try {
     console.error(e.message);
   });
   await page.clock.setFixedTime(new Date((live.start + 60) * 1000));
+  let shared;
   await page.exposeFunction("fixtureNative", (s) => {
     const [, lang, id, action, ...rest] = s.split("|");
     if (action === "controlView") return { id, result: { enabled: false, external: false } };
     if (!["info", "qualityTiming"].includes(action))
       actions.push({ lang, action, value: rest.join("|") });
+    if (action === "historyPreview") {
+      const value = JSON.parse(rest.join("|"));
+      assert.equal(value.minutes, 1440);
+      shared = { alias:"s12345678", start:value.start, end:value.end, roles:value.roles,
+        fields:["counts","latency","events","pairs"], compare:true, grain_s:1,
+        expires:Math.floor(live.start + 60) + 86400 };
+      return { id, result: { ticket:"offline", preview:shared } };
+    }
+    if (action === "historyEnable") {
+      assert.equal(JSON.parse(rest.join("|")).ticket, "offline");
+      return { id, result:{ enabled:true, alias:shared.alias } };
+    }
     if (action === "monitorStart") state = "running";
     if (action === "monitorStop") state = "quiet";
     return { id, result: {} };
@@ -143,21 +156,23 @@ try {
   };
   const show = async () => {
     await page.goto("http://127.0.0.1/");
-    await expect(page.locator(".home-header button")).toBeEnabled();
+    await expect(page.locator(".home-header button.primary, .home-header button.stop")).toBeEnabled();
   };
   const traces = page.locator(".review .trace[data-role]");
   const history = page.locator(".series-options select").first();
   await show();
   await capture("01-home");
-  await button("开始持续监测").click();
-  await expect(page.locator(".home-panel form button.primary")).toBeDisabled();
+  await expect(page.locator(".home-panel")).not.toContainText(/回环|公网实测/);
+  await expect(page.locator(".home-header")).not.toContainText(/ICMP|RTT|IPv4/);
+  await expect(button("检测网络 1 分钟")).toBeEnabled();
+  await expect(button("开始持续监测")).toBeEnabled();
+  await button("自定义监测").click();
   await expect(page.locator(".home-panel select").first()).toHaveValue("0");
   await capture("02-confirm");
-  const form = page.locator(".home-panel form");
-  await form.locator("input[type=checkbox]").last().check();
+  const form=page.locator(".home-panel form");
   await expect(form.locator("button.primary")).toBeEnabled();
   await form.locator("select").first().selectOption("900");
-  await expect(form.locator("button.primary")).toBeDisabled();
+  await expect(form.locator("button.primary")).toBeEnabled();
   await button("取消").click();
   await button("快速排查").click();
   await capture("03-quick");
@@ -182,7 +197,7 @@ try {
   await expect(page.locator(".home-panel form")).toBeVisible();
   await button("取消").click();
   assert.deepEqual(actions, []);
-  await button("离线演练 60 秒").click();
+  await button("试用演示（不联网）").click();
   await expect(button("停止监测")).toBeVisible();
   assert.deepEqual(JSON.parse(actions[0].value).refs, []);
   await expect(traces).toHaveCount(3);
@@ -191,6 +206,8 @@ try {
   await expect(button("开始持续监测")).toBeVisible();
   await expect(traces.nth(1)).toContainText("10 / 30");
   await expect(traces.nth(0)).toContainText("0 / 60");
+  await expect(page.locator(".q-recap .q-diagnosis strong")).toContainText("连续 10 次");
+  await expect(page.locator(".q-recap .trace[data-role=ref1] > span").first()).toHaveText("网络检测点 1");
   await capture("05-missed");
   const lane = page.locator("[data-role=ref1] svg").first();
   const rect = await lane.boundingBox();
@@ -210,9 +227,22 @@ try {
   await page.keyboard.press("Escape");
   await button("查看完整报告与历史").click();
   await expect(traces).toHaveCount(3);
+  const ask = button("让 AI 分析");
+  await expect(ask).toBeInViewport();
+  await expect(page.locator(".period button").first()).toHaveText("让 AI 分析");
+  await expect(page.locator(".ev-duration")).toHaveValue("1440");
+  assert(!actions.some(entry=>entry.action==="historyPreview" || entry.action==="historyEnable"));
   await capture("07-history");
+  await ask.click();
+  const question = page.locator(".ev-ask textarea");
+  await expect(question).toHaveValue(/s12345678/);
+  const text = await question.inputValue();
+  assert(text.includes("60 / 60 / 60") && text.includes("10 / 0 / 0"));
+  assert(!text.includes("192.0.2.") && !text.includes("198.51.100."));
+  await capture("07-ask-ai");
   await history.selectOption(data.sessions[1].id);
   await expect(traces.nth(1)).toContainText("0 / 30");
+  await expect(question).toHaveCount(0);
   await expect(page.locator(".review")).not.toContainText("三路同步升高");
   await capture("08-peaks");
   await history.selectOption(data.sessions[4].id);
@@ -242,6 +272,7 @@ try {
   await page.locator("select[name=day]").selectOption("weekday");
   await expect(page.getByRole("alert")).toContainText("尚未生效");
   await expect(button("图表报告")).toBeDisabled();
+  await expect(ask).toHaveCount(0);
   await button("分析").click();
   await button("CSV").click();
   assert.equal(JSON.parse(actions.at(-1).value).day, "weekday");
@@ -272,6 +303,8 @@ try {
     [
       "monitorStart",
       "monitorStop",
+      "historyPreview",
+      "historyEnable",
       "qualitySamples",
       "qualityCsv",
       "qualityReport",

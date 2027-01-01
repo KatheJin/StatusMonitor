@@ -85,7 +85,7 @@ const labels = {
   ],
   docker: ["Docker 内部", "Docker 内部", "Docker internal"],
   windows: ["Windows 宿主机", "Windows ホスト", "Windows host"],
-  loopback: ["本机回环", "ループバック", "Loopback"],
+  loopback: ["本机演示", "ループバック", "Loopback"],
   gateway: ["网关", "ゲートウェイ", "Gateway"],
   lan: ["局域网", "LAN", "LAN"],
   external: ["外部路径", "外部経路", "External path"],

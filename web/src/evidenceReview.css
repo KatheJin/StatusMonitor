@@ -9,6 +9,17 @@
 .ev-review small { display: block; margin-block: 6px; line-height: 1.5; }
 .ev-grant { padding: 10px; border-left: 3px solid #168679; line-height: 1.65; font-size: 13px; margin-block: 10px; overflow-wrap: anywhere; }
 .ev-review pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-share { padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--edge); }
+.ev-share .ev-toolbar { gap: 10px 16px; }
+.ev-share .ev-quick-share { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; padding-inline: 16px; }
+.ev-share .ev-toolbar label { display: inline-flex; align-items: center; gap: 8px; }
+.ev-share .ev-duration { width: auto; }
+.ev-share small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ev-share .ev-scope { display: block; margin-top: 8px; }
+.ev-share details.ev-custom { margin: 6px 0 0; border: 0; padding: 0; font-size: 14px; }
+.ev-share .ev-ask { margin-top: 10px; padding: 12px; background: var(--selected); border-radius: 10px; }
+.ev-ask textarea { display: block; margin: 8px 0; padding: 8px; width: 100%; color: var(--ink);
+  background: var(--canvas); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; font: inherit; }
 .ev-share fieldset { border: 0; padding: 0; margin: 10px 0; }
 .ev-share button + button { margin-inline-start: 8px; }
 .history-access { overflow-wrap: anywhere; margin-top: 0; border-color: var(--edge); }

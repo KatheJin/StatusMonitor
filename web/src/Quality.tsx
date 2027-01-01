@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { textFor } from "./evidenceText";
+import { ShareSelection } from "./HistorySharing";
 import { EvidenceReview } from "./EvidenceReview";
 import { ReviewTimeline, type TimelineData } from "./ReviewTimeline";
 import { Activity, Play, Square, History, Timer, FlaskConical, ArrowRight, X } from "lucide-react";
@@ -6,20 +8,26 @@ import { languages, type Lang } from "./i18n";
 import { native, request } from "./desktopData";
 
 const words: Record<string, string[]> = {
+  quick:["检测网络 1 分钟","1分間チェック","Check network for 1 minute"],
+  about:["检测哪些内容？","何を調べますか？","What gets checked?"],
+  how:["每秒检查一次路由器，每两秒检查一次 1.1.1.1 和 8.8.8.8，每五秒记录电脑负载。","ルーターは1秒、1.1.1.1 と 8.8.8.8 は2秒、端末の負荷は5秒ごとに確認します。","Router every second, 1.1.1.1 and 8.8.8.8 every 2 seconds, PC load every 5 seconds."],
+  customize:["自定义监测","監視をカスタマイズ","Customize monitoring"],
+  demoLane:["演示","デモ","Demo"],
+  quickScope:["检测电脑到路由器和互联网的连接。每分钟最多发送 120 次请求，结果保存在这台电脑上。","ルーターとインターネットへの接続を調べます。毎分最大 120 回。結果はこの端末に保存します。","Checks the router and internet with up to 120 requests per minute. Results stay on this PC."],
   launch:["开始持续监测","継続監視を開始","Start continuous monitoring"],
   cancel:["取消","キャンセル","Cancel"],
-  welcome:["下次卡顿时，回看发生了什么","遅くなった瞬間を振り返る","See what happened when your connection slowed down"],
+  welcome:["选择适合你的检测方式","状況に合わせてチェック","Choose a check"],
   empty:["还没有监测记录","監視履歴はまだありません","No monitoring history yet"],
-  guide:["对照同一时间的网关、两个公网目标和电脑负载。先核对目标、频率和时长，再授权开始。","ゲートウェイと2つの参照先、端末負荷を同時に比較します。宛先・頻度・期間を確認してから許可します。","Compare your gateway, two public references and PC load. Review targets, rates and duration before authorizing."],
-  practice:["只想试用？离线演练仅访问本机。","試すだけなら、端末内のテストを利用できます。","Try a rehearsal that stays on this PC."],
+  guide:["现在就卡？先测 1 分钟。偶尔卡顿？开启持续监测，等下次卡顿后再回来看。","今遅いときは 1 分間チェック。ときどき遅くなるときは継続監視を開始し、あとで記録を確認できます。","Slow right now? Try a one-minute check. For occasional problems, keep monitoring and review the history later."],
+  practice:["试用演示只在电脑里运行，不检查上网情况。","デモは端末内だけで動作し、実際の通信を測りません。","The demo runs on this PC without testing your internet connection."],
   now:["本次监测 · 最近 5 分钟","今回の監視・直近5分間","Current session · last 5 min"],
   stopped:["已停止","停止済み","Stopped"],
   pending:["筛选条件尚未生效。请先点击「分析」，再导出。","条件は未適用です。分析してから出力してください。","Filters have changed. Apply them before exporting."],
   previous:["上次监测","前回の監視","Last session"],
-  firstStep:["本地网关","ゲートウェイ","Gateway"],
-  secondStep:["两个公网目标","2つの公開宛先","Two references"],
-  thirdStep:["电脑负载","端末負荷","PC load"],
-  evidence: ["查看依据、反例及限制","根拠・反証と制約","Evidence, counterexamples and limits"],
+  firstStep:["路由器","ルーター","Router"],
+  secondStep:["互联网","インターネット","Internet"],
+  thirdStep:["电脑负载","パソコンの負荷","PC activity"],
+  evidence:["查看检测详情","測定の詳細を見る","See check details"],
   viewed: ["当前回看时段（本机时间）", "表示中の時間帯（端末時刻）", "Review interval (local time)"],
   full: ["完整会话", "セッション全体", "Full session"],
   hour: ["最近 1 小时", "直近1時間", "Last hour"],
@@ -28,8 +36,8 @@ const words: Record<string, string[]> = {
   filters: ["自选时间、网络和高峰时段", "期間・回線・混雑時間を指定", "Custom dates, network and peak hours"],
   tech: ["技术详情和异常区间", "技術情報と変動区間", "Technical details and intervals"],
   rangeLimit: ["完整会话仅包含仍保留的最近 30 天。","保存されている直近30日分が対象です。","Full session shows up to 30 retained days."],
-  overviewHelp: ["先确认目标与时长。最小化可继续监测，关闭程序将停止。","宛先と期間を確認します。最小化しても監視は続き、終了すると停止します。","Review targets and duration. Minimize to keep monitoring. Closing stops monitoring."],
-  recentRate: ["近期回显覆盖率","直近の測定率","Recent echo coverage"],
+  overviewHelp:["检测 1 分钟会自动结束。持续监测可以最小化，点停止或退出程序就结束。","1分間チェックは自動で終了。継続監視は最小化しても続き、停止または終了で終わります。","The one-minute check stops automatically. Continuous monitoring runs until you stop it or close the app."],
+  recentRate:["已完成的检测占比","測定できた割合","Checks recorded"],
   earlier: ["上次会话已中断，仅显示已保存数据。","前回は中断されました。保存済みの測定のみ表示します。","Interrupted session. Only saved observations are available."],
   refresh: ["最近 15 分钟", "直近15分", "Latest 15 min"],
   peak: ["最近一周 · 19–20 时", "過去7日 · 19～20時", "7 days · 19–20"],
@@ -70,39 +78,19 @@ const words: Record<string, string[]> = {
   ],
   ready: ["未在监测", "監視停止中", "Monitoring off"],
   active: ["正在监测", "監視中", "Monitoring active"],
-  clear: [
-    "最新一轮均有应答，近期变化见时间轴。",
-    "直近は全経路が応答しました。推移はグラフで確認できます。",
-    "The latest readings are replies. Check the timeline for earlier changes.",
-  ],
+  clear:["刚才的检测都收到了回复。","直近のチェックはすべて応答しました。","All checks received replies in the latest round."],
   issue: ["近期读数有变化", "直近の測定値に変動", "Recent readings changed"],
-  uncertain: [
-    "可比证据不足",
-    "比較データ不足",
-    "Insufficient comparable evidence",
-  ],
+  uncertain:["还没有足够的记录，暂时无法判断。","記録が足りないため、まだ判断できません。","Not enough readings yet."],
   mixed: ["各路径表现不一", "経路ごとに差あり", "Mixed results across paths"],
-  local: [
-    "网关与两个参考均异常",
-    "ゲートウェイと両参照先に変動",
-    "Gateway and both references affected",
-  ],
-  shared: [
-    "排查网关之后的共同路径",
-    "ゲートウェイ以降の共通経路を確認",
-    "Check the shared path beyond the gateway",
-  ],
-  target: [
-    "排查指定目标或路径",
-    "指定先と経路を確認",
-    "Check the selected target or path",
-  ],
-  today: ["今天的波动区间及采样覆盖", "本日の変動区間と対象秒数", "Today's fluctuations and sampled span"],
+  local:["到路由器和互联网的连接都有波动。","ルーターとインターネットの両方で変動があります。","Both router and internet readings fluctuated."],
+  shared:["路由器有回复，但连接互联网时出现了波动。","ルーターは応答しましたが、外部との接続に変動があります。","The router replied, but internet readings fluctuated."],
+  target:["有一个检测地址的连接不稳定。","一つの宛先で変動があります。","One destination showed changes."],
+  today:["今天有波动的时段数和检测时长","本日の変動区間と測定時間","Periods of change and sampled time today"],
   latest: ["最近波动", "直近の変動", "Last fluctuation"],
   elapsed: ["运行时间", "経過時間", "Elapsed"],
-  gateway: ["本地网关", "ゲートウェイ", "Gateway"],
-  ref1: ["参考目标 1", "参照先 1", "Reference 1"],
-  ref2: ["参考目标 2", "参照先 2", "Reference 2"],
+  gateway:["路由器","ルーター","Router"],
+  ref1:["网络检测点 1","接続先 1","Internet 1"],
+  ref2:["网络检测点 2","接続先 2","Internet 2"],
   custom: ["指定目标", "指定先", "Custom target"],
   web: ["网站", "サイト", "Website"],
   host: ["本机", "端末", "This PC"],
@@ -111,28 +99,20 @@ const words: Record<string, string[]> = {
     "回線ラベル（任意）",
     "Connection label (optional)",
   ],
-  config: ["确认监测目标", "監視先を確認", "Review targets"],
-  start: ["授权并开始监测", "許可して監視を開始", "Authorize and start"],
+  config:["自定义监测","監視をカスタマイズ","Customize monitoring"],
+  start:["按这些设置开始监测","この設定で監視を開始","Start with these settings"],
   stop: ["停止监测", "監視を停止", "Stop monitoring"],
   history: ["查看完整报告与历史", "詳細レポートと履歴", "Full report and history"],
-  rehearsal: [
-    "离线演练 60 秒",
-    "オフラインで60秒間試す",
-    "Run offline rehearsal",
-  ],
-  fixture: [
-    "仅本机回环演练 · 不评价网络",
-    "ループバック試験のみ · 回線評価なし",
-    "Loopback rehearsal only · no network verdict",
-  ],
+  rehearsal:["试用演示（不联网）","デモを見る（通信なし）","Try an offline demo"],
+  fixture:["这是演示记录，不能用来判断上网是否正常。","デモの記録では実際の接続状態は判断できません。","Demo only. Your internet connection was not tested."],
   options: ["高级设置", "詳細設定", "Advanced settings"],
   duration: ["时长", "期間", "Duration"],
   manual: ["直到手动停止", "停止するまで", "Until stopped"],
   rate: ["公网采样间隔", "外部測定間隔", "Public interval"],
   consent: [
-    "我允许按上述目标、频率和上限发送请求。最小化可继续，退出即停止。",
-    "上記の宛先・頻度・上限での送信を許可します。最小化で継続し、終了で停止します。",
-    "I allow requests to these targets at these rates and limits. Minimize to continue. Exiting stops monitoring.",
+    "点击开始后即按以上设置发送请求。最小化可继续，退出即停止。",
+    "開始すると上記の設定で送信します。最小化しても継続し、終了すると停止します。",
+    "Start sends requests with these settings. Minimize to continue. Exiting stops monitoring.",
   ],
   rolling: [
     "每滚动小时最多请求数（包括网关）",
@@ -220,11 +200,7 @@ const words: Record<string, string[]> = {
     "調査の手掛かり · 同時測定数",
     "Where to investigate · aligned rounds",
   ],
-  limits: [
-    "ICMP 未应答不能证明 Zoom 或游戏丢包，也无法断定运营商责任。",
-    "ICMP 無応答だけで Zoom やゲームの損失、通信会社の責任は断定できません。",
-    "ICMP silence cannot establish Zoom or game loss or identify an ISP at fault.",
-  ],
+  limits:["有些设备不会回复检测请求，单凭这一点无法确定是否断网。","測定に応答しない機器もあります。返信がないだけで切断とは断定できません。","Some devices ignore checks. A missed reply alone does not prove an outage."],
   note: [
     "导出包含公开目标和测量时间。仅保存到新的本地文件。",
     "公開宛先と測定時刻を含みます。新しいローカルファイルに保存します。",
@@ -312,7 +288,7 @@ export function QualityHome({
     [busy, wait] = useState(false),
     [error, fail] = useState<"error" | "stopFailed">();
   // The home page may have remounted since Start. An unreadable session can still be stopped.
-  const canStart = live?.running === false && !busy && !external;
+  const canStart = live?.running === false && !busy && !external && !pending && !readFailed;
   const showStop = external || live?.running || readFailed || pending !== undefined;
   const stopping = pending === "monitorStop";
   const [editing, edit] = useState(setup),
@@ -324,8 +300,7 @@ export function QualityHome({
     [https, head] = useState(false),
     [cadence, rate] = useState(2),
     [hostStep, host] = useState(10),
-    [seconds, duration] = useState(0),
-    [consent, allow] = useState(false);
+    [seconds, duration] = useState(0);
   const visible=useForeground();
   const budget = hourlyCost(cadence, custom, site, https);
   useEffect(() => {
@@ -389,7 +364,6 @@ export function QualityHome({
     if (busy || stopping || (name === "monitorStart" && !canStart)) return;
     wait(true);
     fail(undefined);
-    allow(false);
     try {
       await native(name, lang, data ? JSON.stringify(data) : "");
       // Acknowledgement invalidates the previous snapshot. Only a new read confirms state.
@@ -403,6 +377,13 @@ export function QualityHome({
     } finally {
       wait(false);
     }
+  }
+  function standard(seconds:0|60) {
+    // Both shortcuts are fixed. They never reuse a site, tag or custom target from the editor.
+    void action("monitorStart", {
+      scope:"quality", refs:["1.1.1.1","8.8.8.8"], custom:"", site:"", label:"",
+      https:false, hostStep:5, seconds, cadence:2, budget:hourlyCost(2,"","",false), consent:true,
+    });
   }
   const samples = Object.entries(live?.samples ?? {}).filter(
     ([k]) => !["host", "web"].includes(k),
@@ -442,21 +423,41 @@ export function QualityHome({
           <button className="stop" disabled={busy || stopping} onClick={() => action("monitorStop")}>
             <Square size={14} fill="currentColor"/>{l(stopping ? "stopRequested" : "stop")}
           </button>
+        ) : editing ? (
+          <button disabled={busy} onClick={()=>edit(false)}><X size={16}/>{l("cancel")}</button>
         ) : (
-          <button className={editing?"":"primary"} disabled={!live||busy}
-            onClick={()=>{ edit(!editing);allow(false); }}>
-            {editing?<X size={16}/>:<Play size={15} fill="currentColor"/>}{l(editing?"cancel":"launch")}
-          </button>
+          <div className="q-actions">
+            <button className="primary q-quick" disabled={!canStart} onClick={()=>standard(60)}>
+              <Timer size={17}/>{l("quick")}
+            </button>
+            <button className="q-ongoing" disabled={!canStart} onClick={()=>standard(0)}>
+              <Play size={15}/>{l("launch")}
+            </button>
+          </div>
         )}
       </div>
+      {!editing && !showStop && <div className="q-extras">
+        <details><summary>{l("about")}</summary>
+          <p>{l("quickScope")} {l("how")}</p>
+          <p>{l("practice")}</p>
+        </details>
+        <button className="link q-custom" disabled={!canStart} onClick={()=>edit(true)}>{l("customize")}</button>
+        <button className="link q-demo" disabled={!canStart}
+          onClick={()=>void action("monitorStart", {
+            scope:"quality", refs:[], custom:"", site:"", label:"", https:false,
+            hostStep:5, seconds:60, cadence:1, budget:180, consent:true,
+          })}>
+          <FlaskConical size={15}/>{l("rehearsal")}
+        </button>
+      </div>}
       {control}
       <div className="panel home-body">
       {live?.running && (
         <div className="q-row live-readings">
           {live.scope==="quality" && <span>{l("recentRate")} <b>{percent(live.recentCoverage ?? null)}</b></span>}
-          {samples.map(([k, v]) => (
-            <span key={k}>
-              {l(k)} {live.rehearsal?"":live.addresses?.[k]}{" "}
+          {samples.map(([k, v], index) => (
+            <span key={k} title={live.rehearsal ? undefined : live.addresses?.[k]}>
+              {live.rehearsal ? l("demoLane")+" "+(index+1) : l(k)}{" "}
               <b>{v?.[2] != null ? v[2] + " ms" : l(v?.[1] ?? "unknown")}</b>
             </span>
           ))}
@@ -494,27 +495,9 @@ export function QualityHome({
         </p>
       )}
       {editing && !live?.running && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (consent && canStart)
-              action("monitorStart", {
-                scope: "quality",
-                refs: [first, second],
-                custom,
-                site,
-                https,
-                seconds,
-                cadence,
-                hostStep,
-                label,
-                consent,
-                budget,
-              });
-          }}
-        >
+        <form onSubmit={e=>e.preventDefault()}>
           <p className="meta">{l("instructions")}</p>
-          <div onChange={() => allow(false)}>
+          <div>
             <div className="q-fields">
               {[first, second, custom, label].map((value, i) => (
                 <label key={i}>
@@ -611,16 +594,15 @@ export function QualityHome({
           <p>
             {l("rolling")} <b>{budget.toLocaleString(lang)}</b>
           </p>
-          <label>
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => allow(e.target.checked)}
-            />{" "}
-            {l("consent")}
-          </label>
+          <p className="meta">{l("consent")}</p>
           <p>
-            <button className="primary" disabled={!consent || !canStart}>
+            <button className="primary" type="button" disabled={!canStart} onClick={e=>{
+              // Only the labelled button can start a plan. Enter in a target field cannot.
+              if (e.currentTarget.form?.reportValidity()) void action("monitorStart", {
+                scope:"quality", refs:[first,second], custom, site, https, seconds,
+                cadence, hostStep, label, consent:true, budget,
+              });
+            }}>
               {l("start")}
             </button>
           </p>
@@ -634,36 +616,13 @@ export function QualityHome({
           :!live.running&&!live.key?<div className="welcome">
             <div className="welcome-icon"><Activity size={25}/></div>
             <div><small>{l("empty")}</small><h2>{l("welcome")}</h2><p>{l("guide")}</p></div>
-            <div className="welcome-track">{["firstStep","secondStep","thirdStep"].map((k,i)=>
-              <div key={k}><b>{l(k)}</b><span>{["1 s","2 s","10 s"][i]}</span></div>)}</div>
+            <div className="welcome-checks">{["firstStep","secondStep","thirdStep"].map(k=>
+              <span key={k}>{l(k)}</span>)}</div>
           </div>:<p>{live.label} · {date(live.start,lang)} — {date(live.end,lang)}</p>}
       </>}
       {!editing&&<div className="home-links">
         <button className="q-history-link" onClick={()=>history()}><History size={16}/>{l("history")}<ArrowRight size={14}/></button>
-        {live?.running === false && (
-          <button
-            disabled={!canStart}
-            onClick={() =>
-              action("monitorStart", {
-                scope: "quality",
-                refs: [],
-                custom: "",
-                site: "",
-                label: "",
-                https: false,
-                hostStep: 5,
-                seconds: 60,
-                cadence: 1,
-                budget: 180,
-                consent: true,
-              })
-            }
-          >
-            <FlaskConical size={15}/>{l("rehearsal")}
-          </button>
-        )}
       </div>}
-      {!editing&&live?.running === false&&!live.key&&<small>{l("practice")}</small>}
       </div>
     </section>
   );
@@ -739,11 +698,36 @@ function Diagnosis({view,lang,brief=false}:{view:Report;lang:Lang;brief?:boolean
   const lines=view.diagnosis?.[lang]??[];
   if(!lines.length) return null;
   const end = Object.keys(view.findings.loss.longest).length ? 3 : 2;
+  if (brief) {
+    const t=textFor(lang);
+    const targets=["gateway","ref1","ref2",...(view.config.custom?["custom"]:[])].map(role=>view.roles?.[role]);
+    const complete=!view.inactive.length && !view.excluded && targets.every(r=>r?.valid>0 && r.expected===r.valid && r.counts);
+    const missed=targets.some(r=>r?.valid>0 && r.counts && (r.counts.reply??0)<r.valid);
+    const spikes=targets.some(r=>r?.spikes>0);
+    const both=view.findings.loss.longest.both;
+    const together=both?.count>0 && both.gateway.reply===both.count;
+    const n=both?.count;
+    const summary=view.config.rehearsal ? l("fixture") :
+      together ? t("连续 "+n+" 次，路由器都有回复，但两个网络检测点都没回复。",
+        "連続 "+n+" 回、ルーターは応答しましたが、外部の 2 か所からは応答がありませんでした。",
+        "For "+n+" checks in a row, the router replied but neither internet destination did.") :
+      missed ? t("有些检测没有收到回复。","応答がないチェックがありました。","Some checks received no reply.") :
+      !complete ? t("有些时间没有测到，暂时无法判断。","測定できなかった時間があり、判断できません。","There are gaps in the readings.") :
+      spikes ? t("每次都有回复，但有时响应较慢。","すべて応答しましたが、遅れることがありました。","All checks got replies, but some were slow.") :
+      t("这段时间的检测都收到了回复。","この間のチェックはすべて応答しました。","All checks in this period received replies.");
+    return <div className="q-diagnosis"><strong>{summary}</strong>
+      {!view.config.rehearsal && missed && <>
+        <p>{t("下次卡顿时，用连着同一网络的手机打开网页，看看是否也会卡。","次に遅くなったら同じネットワークのスマホでもページを開いてみてください。","Next time, check whether a phone on the same network is slow too.")}</p>
+        <small>{l("limits")}</small>
+      </>}
+      <details><summary>{l("evidence")}</summary>
+        {lines.map((line,i)=><p key={i}>{line}</p>)}
+      </details></div>;
+  }
   return <div className="q-diagnosis"><strong>{lines[0]}</strong>
     {lines.slice(1,end).map((line,i)=><p key={i}>{line}</p>)}
-    {!brief&&lines.length>end&&<details><summary>{l("evidence")}</summary>
+    {lines.length>end&&<details><summary>{l("evidence")}</summary>
       {lines.slice(end).map((line,i)=><p key={i}>{line}</p>)}</details>}
-    {brief&&!view.config.rehearsal&&<small>{l("limits")}</small>}
   </div>;
 }
 
@@ -964,6 +948,8 @@ function Period({
       save(false);
     }
   }
+  const reviewWindow = result && query.single && query.day==="all" && query.begin===0 &&
+    query.finish===24 && !dirty ? selection : null;
   const statusLine=status && <p role="status">{l(status)}</p>;
   if(compact) return <div className="q-recap">
     <div className="recap-heading"><b><Timer size={15}/> {l(rolling!==undefined?"now":"previous")} {session.target}</b>
@@ -977,6 +963,10 @@ function Period({
   return (
     <section className="panel q-panel period">
       {second&&<h2>{l("window")}</h2>}
+      {reviewWindow && result &&
+        <ShareSelection key={JSON.stringify([source.id,reviewWindow,lang])}
+          lang={lang} id={source.id} {...reviewWindow} readings={result.roles}
+          paired={result.findings.loss.longest.both} demo={result.config.rehearsal}/>}
       {query.single && selection && (selection.start!==source.start || selection.end!==source.end) &&
         <p className="ev-interval"><b>{l("viewed")}</b> {date(selection.start,lang)} – {date(selection.end,lang)}</p>}
       <div className="q-row">
@@ -1089,9 +1079,9 @@ function Period({
       {result && (
         <>
           <Evidence key={JSON.stringify(query)} lang={lang} view={result} zoom={zoom}/>
-          {selection && query.single && query.day==="all" && query.begin===0 && query.finish===24 && !dirty &&
+          {reviewWindow &&
             <EvidenceReview key={JSON.stringify(query)} lang={lang} id={source.id}
-              {...selection} zoom={zoom} sessions={sessions}
+              {...reviewWindow} zoom={zoom} sessions={sessions}
               open={(id,a,b)=>{
                 if(!second && onReview && id!==session.id) onReview(id,[a,b]);
                 else choose({...query,key:id,start:a,end:b});

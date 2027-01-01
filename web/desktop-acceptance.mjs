@@ -115,7 +115,7 @@ async function diskBytes(dir) {
 async function measureTree(){
   const dbPath=path.join(base,"Monitoring","series.db");
   const diskBefore=await diskBytes(base),fileBefore=(await fs.stat(dbPath)).size;
-  nativeAction("invoke","Run offline rehearsal");
+  nativeAction("invoke","Try an offline demo");
   nativeAction("wait","Stop monitoring");
   const snapshots=[];
   for(let i=0;i<=6;i++){
@@ -124,7 +124,7 @@ async function measureTree(){
     snapshots.push({rows,at:clock()});
   }
   nativeAction("invoke","Stop monitoring");
-  nativeAction("wait","Run offline rehearsal");
+  nativeAction("wait","Try an offline demo");
   const key=r=>r.ProcessId+"/"+r.Born;
   let cpu=0,writes=0,reads=0;
   for(let i=1;i<snapshots.length;i++){
@@ -231,14 +231,14 @@ try {
   const start=clock();
   launch();
   nativeAction("wait","Start continuous monitoring");
-  nativeAction("wait","Run offline rehearsal");
+  nativeAction("wait","Try an offline demo");
   nativeAction("wait","Choose a test");
   measures.ready_ms=Math.round(clock()-start);
   measures.ready_working_set_bytes=bytes(inventory(child.pid));
   measures.window_dpi=Number(nativeAction("dpi","")); assert.ok(measures.window_dpi>=96);
   nativeAction("capture",path.join(evidence,"desktop-first-run.png"));
   nativeAction("frame","");
-  nativeAction("wait","Run offline rehearsal");
+  nativeAction("wait","Try an offline demo");
   const second=spawnSync(exe,[],{env:clean,cwd:path.dirname(exe),timeout:5000});
   assert.equal(second.status,0);
   nativeAction("invoke","Choose a test");
@@ -327,7 +327,7 @@ try {
     assert.ok(series.prepare("SELECT count(*) AS n FROM points WHERE json_extract(data,'$.network.status')=200").get().n>=2);
   } finally { series.close(); }
   launch();
-  nativeAction("wait","Run offline rehearsal");
+  nativeAction("wait","Try an offline demo");
   await measureTree();
   nativeAction("invoke","Full report and history");
   nativeAction("wait","Report with charts");
@@ -365,8 +365,10 @@ try {
   assert.equal(requests.filter(([m])=>m==="POST").length,0);
   for (const mode of ["vpn-once","proxy","lab-proxy"]) {
     await select.selectOption(mode);
-    await expect(page.getByRole("button",{name:"Start test"})).toBeDisabled();
-    await expect(page.getByRole("checkbox")).not.toBeChecked();
+    const start=page.getByRole("button",{name:"Allow this connection and start"});
+    if(mode==="lab-proxy") await expect(start).toBeEnabled();
+    else await expect(start).toBeDisabled();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
   }
   await select.selectOption("internet-once");
   await expect(page.locator(".scope")).toContainText("dns.google");

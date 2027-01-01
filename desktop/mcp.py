@@ -37,6 +37,13 @@ def ready(reader):
 
 def main():
     args = sys.argv[1:]
+    if args == ["--assistant"]:
+        try:
+            from desktop.assistant import run
+            return run()
+        except Exception:
+            notice("registration_or_profile_unavailable")
+            return 5
     if args == ["--control"]:
         try:
             from desktop.control_stdio import run

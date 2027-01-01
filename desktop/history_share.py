@@ -13,6 +13,8 @@ from reporting.evidence_query import ROLES
 
 NAME = "history-grants-v1"
 MAX_WINDOWS = 32
+GRANT_MINUTES = (5, 15, 60, 360, 720, 1440)
+MAX_GRANT_SECONDS = max(GRANT_MINUTES) * 60
 
 
 def json_text(value):
@@ -73,7 +75,7 @@ def describe(item, selected):
 def preview(archive, args):
     require(type(args) is dict and set(args) == {
         "key", "start", "end", "roles", "grain", "latency", "compare", "minutes"})
-    require(type(args["minutes"]) is int and args["minutes"] in (5, 15, 60))
+    require(type(args["minutes"]) is int and args["minutes"] in GRANT_MINUTES)
     require(type(args["roles"]) is list and type(args["grain"]) is int
             and args["grain"] in (1, 60))
     require(type(args["latency"]) is bool and type(args["compare"]) is bool)
@@ -155,7 +157,7 @@ class Store:
                 data = load(db)
             require(stamp == local_file(self.file))
             now = self.archive.now()
-            require(all(item["expires"] <= now+3600 for item in data))
+            require(all(item["expires"] <= now + MAX_GRANT_SECONDS for item in data))
             return [item for item in data if item["expires"] > now]
 
     def list(self, budget=None):

@@ -25,7 +25,7 @@ const app = await build({
         'const root=createRoot(document.body);',
         'window.show=command=>{const client={command,args:["-I","-B","-m","desktop.mcp"]};',
         'root.render(<main style={{display:"block",maxWidth:960,margin:"auto",padding:16}}>',
-        '<section className="panel q-panel"><ShareSelection id="example" start={w.start} end={w.start+60} lang={lang}/></section>',
+        '<section className="panel q-panel"><ShareSelection id="example" start={w.start} end={w.start+60} lang={lang} readings={{gateway:{valid:59,expected:60,counts:{reply:57}},custom:{valid:999,expected:999,counts:{reply:999}}}}/></section>',
         '<section className="panel"><HistoryGrants lang={lang} client={client}/></section>',
         '<details className="panel report"><summary>{t("mcpTitle")}</summary><McpConfig t={t} client={client}/></details>',
         '</main>)};window.show(w.command);'
@@ -62,13 +62,19 @@ try {
             w.preview={alias:"s12345678",start,end:start+60,grain_s:args.grain,roles:args.roles,
               fields:["counts",...(args.latency?["latency"]:[]),...(args.grain===1?["events"]:[]),
                 ...(args.grain===1&&args.roles.length===3?["pairs"]:[])],
-              compare:args.compare,expires:Date.parse("2026-01-15T08:00:00Z")/1000};
+              compare:args.compare,expires:Math.floor(Date.now()/1000)+args.minutes*60};
+            if(args.compare) {
+              w.quick=args;
+              if(w.bad==="bounds") w.preview.start--;
+              if(w.bad==="expiry") w.preview.expires+=60;
+            }
             result={preview:w.preview,ticket:"fixture"};
           } else if(action==="historyCancel") { w.preview=null; result={cancelled:true}; }
           else if(action==="historyEnable"&&args.ticket==="fixture"&&w.preview) {
-            w.shared=[w.preview];result={enabled:true};
+            w.shared=[w.preview];result={enabled:true,alias:w.preview.alias};
           } else if(action==="historyRevoke") {w.shared=[];result={enabled:false};}
           else if(action==="historyStatus")result=w.unreadable?{error:"unavailable"}:{shared:w.shared};
+          else if(action==="assistantAnalyze" && args.alias===w.shared[0]?.alias && args.language===lang) result={phase:"analyzing"};
           else throw Error("unexpected owner action");
           host.dispatchEvent(new MessageEvent("message",{data:{id,result}}));
         }
@@ -83,6 +89,7 @@ try {
     await toggle.click();
     await toggle.click();
     await toggle.click();
+    await q(".history-access > details > summary").click();
     const snippets=q(".history-config textarea"), buttons=q(".history-config button");
     assert.equal(await snippets.count(),2);
     for (const i of [0,1]) {
@@ -117,10 +124,16 @@ try {
     assert(report[0].includes("[mcp_servers.status-monitor]")&&report[2].includes("--check"));
     assert(!report.join("").includes("--history"));
     await q(".report summary").click();
-    await q(".ev-share summary").click();
+    assert.deepEqual(await actions(),[]);
+    const quick=q(".ev-quick-share"), duration=q(".ev-duration");
+    assert(await quick.isVisible());
+    assert.equal(await duration.inputValue(),"1440");
+    assert.deepEqual(await duration.locator("option").evaluateAll(opts=>opts.map(o=>+o.value)),[5,15,60,360,720,1440]);
+    await q(".ev-custom > summary").click();
     assert.deepEqual(await q(".ev-share input:checked").evaluateAll(x=>x.map(i=>i.value)),["gateway"]);
     assert.equal(await q("select[name=grain]").inputValue(),"60");
     assert.equal(await q("select[name=minutes]").inputValue(),"5");
+    await q("select[name=minutes]").selectOption("1440");
     await q("input[value=ref1]").check();
     await q("input[value=ref2]").check();
     await q("select[name=grain]").selectOption("1");
@@ -132,13 +145,15 @@ try {
     assert.match(await info.innerText(),/UTC.*07:49:40/);
     assert.match(await info.innerText(),/16:49:40/);
     assert.deepEqual(await actions(),["historyPreview"]);
-    await q(".ev-share button[type=button]").click();
+    await q(".ev-custom button[type=button]").click();
     await info.waitFor({state:"hidden"});
     await preview.click();
     await info.waitFor();
     await q(".ev-share").screenshot({path:join(output,lang+"-preview.png")});
     await preview.click();
     await info.waitFor({state:"hidden"});
+    assert(!(await q(".ev-ask textarea").inputValue()).includes("60 / 59 / 57"));
+    await q(".ev-custom > summary").click();
     await q(".history-controls button").first().click();
     await q(".history-access .ev-grant").waitFor();
     await q(".history-help summary").click();
@@ -156,6 +171,32 @@ try {
     await q(".history-access p[role=status]").waitFor();
     assert.deepEqual(await actions(),["historyPreview","historyCancel","historyPreview","historyEnable",
       "historyStatus","historyStatus","historyRevoke"]);
+    for (const failure of ["bounds","expiry"]){
+      await page.evaluate(reason=>window.fixture.bad=reason,failure);
+      const count=(await actions()).length;
+      await quick.click();
+      await page.waitForFunction(n=>window.fixture.actions.length===n+2,count);
+      assert.deepEqual((await actions()).slice(-2),["historyPreview","historyCancel"]);
+    }
+    await page.evaluate(()=>{window.fixture.bad=false;window.fixture.fail=false});
+    await quick.click();
+    await page.waitForFunction(()=>window.fixture.shared.length===1);
+    await page.waitForFunction(()=>window.fixture.actions.at(-1)==="assistantAnalyze");
+    assert.deepEqual((await actions()).slice(-3),["historyPreview","historyEnable","assistantAnalyze"]);
+    const shared=await page.evaluate(()=>window.fixture.quick);
+    assert.deepEqual(shared,{key:"example",start:shared.start,end:shared.start+60,roles:["gateway","ref1","ref2"],
+      minutes:1440,grain:1,latency:true,compare:true});
+    await q(".ev-ask details summary").click();
+    await q(".ev-ask button").click();
+    const prompt=await page.evaluate(()=>window.fixture.copies.at(-1));
+    assert(prompt.includes("s12345678") && prompt.includes("60 / 59 / 57") && !prompt.includes("999"));
+    assert(await q(".ev-share").evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await q(".ev-share").screenshot({path:join(output,lang+"-ask.png")});
+    await duration.selectOption("15");
+    await quick.click();
+    await page.waitForFunction(()=>window.fixture.quick.minutes===15 && window.fixture.actions.at(-1)==="assistantAnalyze");
+    await q(".history-controls button").last().click();
+    await page.waitForFunction(()=>window.fixture.shared.length===0);
     assert.deepEqual(errors,[]);
     console.log(lang,"copy, parse, manual fallback, report isolation, preview, cancel, grant, failure, revoke passed");
     await page.close();

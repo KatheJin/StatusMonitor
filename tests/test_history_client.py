@@ -106,7 +106,10 @@ class ClientContract(unittest.TestCase):
             with self.assertRaises(Unavailable):
                 enable(expired)
             self.assertFalse(store.list())
-            for duration in (5, 15, 60):
+            for invalid in (True, 0, -1, 1441, 2880, 1440.0, "1440"):
+                with self.assertRaises(Unavailable):
+                    preview(invalid)
+            for duration in (5, 15, 60, 360, 720, 1440):
                 draft = preview(duration)
                 end = clock + duration * 60
                 self.assertEqual(draft["preview"]["expires"], end)
@@ -126,6 +129,33 @@ class ClientContract(unittest.TestCase):
                 self.assertFalse(store.list())
                 with self.assertRaises(Unavailable):
                     store.read("get_session_summary", {"alias": alias})
+
+    def test_day_access_keeps_only_the_selected_multi_hour_record(self):
+        from demo.offline.archive import add, key
+
+        start = A + 0.375
+        length = 3 * 3600 + 49 * 60 + 11
+        with closing(sqlite3.connect(self.owner.monitor.path)) as db, db:
+            add(db, 22, start, length, lambda *_: 5)
+        clock = A + 10 * 86400
+        archive = Archive(self.owner.monitor.path, now=lambda: clock)
+        store = Store(self.owner.path, archive)
+        with patch("desktop.history_share.Archive", return_value=archive):
+            self.owner.grant("A", key=key(22), start=start, end=start+length, minutes=1440)
+            grant, = store.list()
+            self.assertEqual((grant["start"], grant["end"]), (start, start+length))
+            clock += 3601
+            args = {"alias": grant["alias"]}
+            summary = store.read("get_session_summary", args)
+            self.assertEqual(summary["scanned"], [0, length])
+            self.assertEqual(summary["roles"]["gateway"]["valid"], length)
+            tail = store.read("get_monitoring_history", dict(args, start=length-60))
+            self.assertEqual(tail["scanned"], [length-60, length])
+            with self.assertRaises(Unavailable):
+                store.read("get_session_summary", dict(args, end=length+1))
+            self.owner.revoke()
+            with self.assertRaises(Unavailable):
+                store.read("get_session_summary", args)
 
     def test_grant_never_exposes_other_roles_or_latency(self):
         self.owner.grant("A", roles=["gateway"], latency=False)

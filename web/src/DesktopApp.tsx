@@ -1,4 +1,5 @@
 import { HistoryGrants } from "./HistorySharing";
+import { AssistantPanel } from "./AssistantPanel";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -86,6 +87,7 @@ export function DesktopApp() {
   const [page, show] = useState<Page>("overview"),
     [lang, language] = useState<Lang>(preferred);
   const control = useControl(lang, page);
+  const [assistantChecking,setAssistantChecking]=useState(false);
   const [problem,pick]=useState(0),[setup,configure]=useState(false);
   const [windowRange,zoom]=useState<[number,number]>(),[evening,compareEvening]=useState(false);
   const [findTime,locate]=useState(false),[legacy,legacyMode]=useState("host");
@@ -98,7 +100,6 @@ export function DesktopApp() {
     [message, notify] = useState(""),
     [busy, working] = useState(false);
   const [info, device] = useState<NativeResult>({}),
-    [allowed, allow] = useState(false),
     [mode, choose] = useState("lab");
   const [adapters, interfaces] = useState<{ index: number; up: boolean }[]>([]),
     [index, adapter] = useState(""),
@@ -110,7 +111,6 @@ export function DesktopApp() {
   const [site, setSite] = useState("");
   const [settingsFocus, setSettingsFocus] = useState("");
   const [advanced, setAdvanced] = useState(false);
-  const needsCheck = ["vpn-once", "proxy", "lab-proxy"].includes(mode);
   const [showSaved, viewSaved] = useState(false);
   const main = useRef<HTMLElement>(null),
     initial = useRef(true),
@@ -145,7 +145,7 @@ export function DesktopApp() {
     !busy &&
     !active &&
     !wait &&
-    (mode !== "website" || /^https:\/\/[^\s]+$/i.test(site.trim())) && (!needsCheck || allowed) &&
+    (mode !== "website" || /^https:\/\/[^\s]+$/i.test(site.trim())) &&
     (mode !== "vpn-once" || adapters.some((a) => a.up && String(a.index) === index)) &&
     (mode !== "proxy" || (/^[1-9][0-9]{0,4}$/.test(port) && +port <= 65535));
   useEffect(() => {
@@ -208,7 +208,7 @@ export function DesktopApp() {
   function go(p: Page) {
     viewSaved(false);
     configure(false);zoom(undefined);compareEvening(false);locate(false);
-    identify("");allow(false);
+    identify("");
     notify("");
     if (p === "overview") select("");
     show(p);
@@ -252,7 +252,6 @@ export function DesktopApp() {
         const found = result.adapters ?? [];
         interfaces(found);
         adapter("");
-        allow(false);
         notify(found.some((x) => x.up) ? "" : "noAdapter");
       } else {
         if (action === "share") shareEdited.current = false;
@@ -288,14 +287,12 @@ export function DesktopApp() {
       notify("failed");
     } finally {
       submitting.current = false;
-      allow(false);
       working(false);
     }
   }
   function selectMode(value: string) {
     identify("");
     choose(value);
-    allow(false);
     notify("");
   }
   function table(items: Row[]) {
@@ -382,6 +379,7 @@ export function DesktopApp() {
             <p>{t(intro[page])}</p>
           </div>
         </header>}
+        <AssistantPanel page={page} lang={lang} onChecking={setAssistantChecking} monitor={()=>go("overview")}/>
         {page==="quick"&&<Symptoms lang={lang} choice={problem} pick={pick} act={act}/>}
         {page==="tools"&&<Toolbox lang={lang} act={act}/>}
         {failure && (
@@ -396,7 +394,7 @@ export function DesktopApp() {
         )}
         {page === "overview" && (
           <>
-            <QualityHome lang={lang} setup={setup} history={inspect} external={control.view.external || control.unreadable}
+            <QualityHome lang={lang} setup={setup} history={inspect} external={assistantChecking || control.view.external || control.unreadable}
               control={<ControlPanel lang={lang} model={control} t={t}/>}/>
             <Symptoms short lang={lang} choice={problem} pick={symptom} act={act}/>
             <div className="single-links">
@@ -506,7 +504,6 @@ export function DesktopApp() {
                         value={index}
                         onChange={(e) => {
                           adapter(e.target.value);
-                          allow(false);
                         }}
                       >
                         <option value="">—</option>
@@ -527,7 +524,6 @@ export function DesktopApp() {
                         value={scheme}
                         onChange={(e) => {
                           protocol(e.target.value);
-                          allow(false);
                         }}
                       >
                         <option value="http">HTTP CONNECT</option>
@@ -542,7 +538,6 @@ export function DesktopApp() {
                         inputMode="numeric"
                         onChange={(e) => {
                           proxyPort(e.target.value);
-                          allow(false);
                         }}
                       />
                     </label>
@@ -555,15 +550,9 @@ export function DesktopApp() {
                     <p>{t(scopeKeys[modes.indexOf(mode)])}</p>
                   </div>
                 </div>
-                {needsCheck && (
-                  <label className="check">
-                    <input type="checkbox" checked={allowed} onChange={(e) => allow(e.target.checked)} />
-                    {t("allow")}
-                  </label>
-                )}
                 <button className="primary" disabled={!canStart} onClick={() => void start()}>
                   <ScanLine size={16} />
-                  {active ? t("running") : wait ? t("cooldown") + " · " + secondsLeft + " s" : t(["website","gateway","internet-once"].includes(mode) ? "contactOnce" : "start")}
+                  {active ? t("running") : wait ? t("cooldown") + " · " + secondsLeft + " s" : t(mode === "lab" ? "start" : "contactOnce")}
                 </button>
               </section>
             )}

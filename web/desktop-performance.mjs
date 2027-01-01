@@ -72,14 +72,14 @@ async function compare(build,exe){
       read,write,db:b.size-a.size,parts,from:a.utc,to:b.utc});
   }
   try {
-    ui("wait","Run offline rehearsal");
+    ui("wait",build==="before"?"Run offline rehearsal":"Try an offline demo");
     await phase("idle");
     ui("capture",path.join(evidence,build+"-home.png"));
-    await phase("display",()=>{ui("invoke",build==="before"?"Review targets":"Start continuous monitoring");ui("wait","Advanced settings");});
+    await phase("display",()=>{ui("invoke",build==="before"?"Review targets":"Customize monitoring");ui("wait","Advanced settings");});
     // Do not opt in. Navigate away to discard the unsent form.
     if(build==="before"){ui("invoke","Monitoring");ui("wait","Monitoring off");ui("invoke","Overview");}
     else {ui("invoke","Quick checks");ui("wait","Choppy meeting audio");ui("invoke","Continuous monitoring");}
-    ui("wait","Run offline rehearsal");ui("invoke","Run offline rehearsal");ui("wait","Stop monitoring");
+    ui("wait",build==="before"?"Run offline rehearsal":"Try an offline demo");ui("invoke",build==="before"?"Run offline rehearsal":"Try an offline demo");ui("wait","Stop monitoring");
     await phase("sampling");
     ui("park");
     await delay(1500);
@@ -89,7 +89,7 @@ async function compare(build,exe){
     await phase("background",()=>delay(18000));
     ui("unpark");
     ui("wait","Stop monitoring");
-    ui("invoke","Stop monitoring");ui("wait","Run offline rehearsal");
+    ui("invoke","Stop monitoring");ui("wait",build==="before"?"Run offline rehearsal":"Try an offline demo");
     await phase("history",()=>{
       ui("invoke","Full report and history");
       ui("wait","Report with charts");

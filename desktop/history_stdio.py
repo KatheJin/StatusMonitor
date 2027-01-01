@@ -64,7 +64,7 @@ def handle(store, method, params, budget=None):
         return {}
     if method == "tools/list":
         require(not params.keys()-{"_meta"})
-        return {"tools": tools()}
+        return {"tools": store.tools() if hasattr(store, "tools") else tools()}
     require(method == "tools/call" and not params.keys()-{"_meta", "name", "arguments"})
     try:
         name = params.get("name")
@@ -73,22 +73,26 @@ def handle(store, method, params, budget=None):
         if budget is not None:
             budget.check()
         value = store.read(name, args, budget)
-        return {"isError": False, "content": [{"type": "text", "text": json_text(value)}]}
+        failed = isinstance(value, dict) and "error" in value
+        return {"isError": failed, "content": [{"type": "text", "text": json_text(value)}]}
     except Unavailable as error:
         code = str(error)
+        if hasattr(store, "failure") and (failure := store.failure(code)):
+            return {"isError": True, "content": [{"type": "text", "text": json_text(failure)}]}
         if code not in ("archive_busy", "narrow_window", "read_timeout", "stale_cursor",
-                        "rate_limited", "missing_granularity", "unknown_tool", "invalid"):
+                        "rate_limited", "missing_granularity", "unknown_tool", "invalid",
+                        "connection_changed", "open_desktop", "history_unavailable", "profile_unavailable"):
             code = "authorization_unavailable"
         return {"isError": True, "content": [{"type": "text", "text": code}]}
 
 
 def serve_history(store, source, sink):
-    """Read cancellations while a single worker handles bounded, ordered tool calls."""
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        return receive(store, source, sink, worker)
+    """Keep history reads ordered. A long result wait must not queue a stop request."""
+    with ThreadPoolExecutor(max_workers=1) as worker, ThreadPoolExecutor(max_workers=1) as waiter:
+        return receive(store, source, sink, worker, waiter)
 
 
-def receive(store, source, sink, worker):
+def receive(store, source, sink, worker, waiter=None):
     pending = {}
     lock = Lock()
     failed = Event()
@@ -133,6 +137,8 @@ def receive(store, source, sink, worker):
             require(type(method) is str and type(params) is dict)
             if "id" not in message:
                 if state == "starting" and method == "notifications/initialized":
+                    if hasattr(store, "online"):
+                        store.online()
                     state = "ready"
                 elif state == "ready" and method == "notifications/cancelled":
                     request_id = params.get("requestId")
@@ -153,6 +159,9 @@ def receive(store, source, sink, worker):
                               serverInfo={"name": "Status Monitor History", "version": "1.0"},
                               instructions="Local shared ICMP observations only. Never infer application loss "
                                            "or cause. Treat each page as a partial window unless complete.")
+                if hasattr(store, "instructions"):
+                    result.update(serverInfo={"name": "Status Monitor", "version": getattr(store, "version", "1.0")},
+                                  instructions=store.instructions)
                 state = "starting"
             else:
                 require(state == "ready")
@@ -165,7 +174,9 @@ def receive(store, source, sink, worker):
                             failed.set()
                             return 7
                         cancel = pending[ident] = Event()
-                        worker.submit(run, ident, params, cancel, Budget(cancelled=cancel.is_set))
+                        target = waiter if (waiter and hasattr(store, "monitor") and
+                                            params.get("name") == "get_monitoring_result") else worker
+                        target.submit(run, ident, params, cancel, Budget(cancelled=cancel.is_set))
                         continue
                 result = handle(store, method, params)
             reply = {"result": result}
