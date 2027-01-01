@@ -14,6 +14,7 @@ type View = {
   pending?: string;
   checking?: boolean;
   control?: boolean;
+  builds?: {running:string; registered?:string; serving?:string; pathValid:boolean; stale:boolean};
   permit?: number;
   available?: boolean;
 };
@@ -82,15 +83,19 @@ export function AssistantPanel({lang,page,onChecking,monitor}:{
   const running=phase==="analyzing";
   const done=phase==="done" && !!view?.answer;
   const settings=page==="settings";
+  const versions=view?.builds;
+  const unknown=t("未确认","未確認","Unconfirmed");
   if(!pending && !view?.checking && !running && !settings && page!=="overview" && page!=="historyPage") return null;
   const connect=view?.connection==="repair" ? t("修复连接","接続を修復","Repair connection") : t("连接 AI","AI を接続","Connect AI");
   return <section ref={panel} className={"ask-bar"+(pending?" pending":"")} aria-label="Codex">
     <div className="ask-actions">
       <span className="ask-mark"><Sparkles size={17}/></span>
       <div className="ask-label">
-        <strong>{online?t("Codex 已接入","Codex 接続中","Codex connected"):linked?t("已设置 Codex","Codex 設定済み","Codex configured"):"Codex"}</strong><small>027A.1</small>
+        <strong>{online?t("Codex 已接入","Codex 接続中","Codex connected"):linked?t("已设置 Codex","Codex 設定済み","Codex configured"):"Codex"}</strong>
+        {versions && <small className="app-version">v{versions.running.split(" ")[0]}</small>}
         <small>{view?.connection==="repair"?t("连接指向其他版本或已失效，修复后请新开对话","別のバージョンまたは無効な設定です。修復後は新規チャットへ","Another copy or invalid settings. Repair, then start a new chat."):
-          online?t("已建立连接，历史与检测权限分别显示","履歴と測定の許可は個別に表示されます","History and check permissions are shown separately"):
+          versions?.stale?t("旧对话仍在使用之前的连接，请在 Codex 新建对话。","以前の接続が残っています。Codex で新しいチャットを開いてください。","An older connection is active. Open a new Codex chat."):
+          online?t("可以在 Codex 里直接提问","Codex でそのまま質問できます","Ask directly in Codex"):
           linked?t("在 Codex 新开对话即可提问","Codex の新しいチャットで質問できます","Ask in a new Codex chat"):
           t("用自己的 Codex 询问网络情况","Codex にネットワーク状況を質問","Ask your Codex about this network")}</small>
       </div>
@@ -109,10 +114,22 @@ export function AssistantPanel({lang,page,onChecking,monitor}:{
         <button aria-expanded={open} onClick={()=>expand(!open)}>{open?t("收起结果","結果を閉じる","Hide results"):t("查看分析结果","分析結果を表示","View results")}</button></>}
       {(!linked||settings) && <button disabled={busy} onClick={()=>update("assistantConnect")}><Plug size={15}/>{linked?t("重新连接","再接続","Reconnect"):connect}</button>}
       {settings && linked && <button disabled={busy} onClick={()=>update("assistantDisconnect")}><Unplug size={15}/>{t("断开连接","切断","Disconnect")}</button>}
-      {(settings || page==="historyPage" || running || !!view?.shared || view?.checking) && <button disabled={busy} onClick={async()=>{
+      {(running || done || !!view?.shared || view?.checking || (view?.shared==null && (settings || page==="historyPage"))) && <button disabled={busy} onClick={async()=>{
         try{await revoke(lang);stop(true);}catch{fail(true);}
       }}>{t("停止共享","共有を停止","Stop sharing")}</button>}
     </div>
+    {settings && versions && <div className="ask-versions">
+      <dl>
+        <div><dt>{t("正在运行","起動中","Running")}</dt><dd>{versions.running}</dd></div>
+        <div><dt>{t("Codex 设置指向","Codex の設定先","Configured copy")}</dt>
+          <dd>{versions.registered || (view?.connection==="off"?t("未设置","未設定","Not configured"):unknown)}</dd></div>
+        <div><dt>{t("实际接入","接続先","Active connection")}</dt>
+          <dd>{versions.serving || (versions.stale?unknown:t("等待连接","接続待ち","Waiting"))}</dd></div>
+        <div><dt>{t("程序位置","プログラムの場所","Program location")}</dt>
+          <dd>{view?.connection==="off"?"—":versions.pathValid?t("有效","有効","Valid"):t("请修复连接","修復が必要","Repair needed")}</dd></div>
+      </dl>
+      {linked && <small>{t("更新后旧对话不能检测时，请新建 Codex 对话。仍无法使用时请重启 Codex。","更新後に測定できない場合は新しいチャットを開き、必要なら Codex を再起動してください。","After an update, start a new chat if checks fail. Restart Codex if needed.")}</small>}
+    </div>}
     {settings && <small>{t("只配置本机 Codex，原配置自动备份。移动程序后可重新连接。断开不会撤销其他客户端的共享。",
       "この PC の Codex のみ設定し、元の設定を保存します。移動後は再接続できます。切断後も他の共有許可は残ります。",
       "Only local Codex is configured. Original settings are backed up. Reconnect after moving. Disconnecting leaves other sharing grants intact.")}</small>}

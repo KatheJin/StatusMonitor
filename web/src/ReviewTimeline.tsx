@@ -64,9 +64,9 @@ const copy: Record<string, string[]> = {
   raw: ["逐秒", "秒単位", "By second"],
   minute: ["分钟汇总", "分単位の集計", "Minute summary"],
   bucketNote: [
-    "每格显示各目标的最高应答 RTT。峰值可能发生在不同轮次，色块宽度不代表异常时长。",
-    "区間ごとの最大応答 RTT です。ピークは別の回でも生じます。色の幅は異常の長さを示しません。",
-    "Each bin shows peak reply RTT per target. Peaks may come from different rounds. Bar width does not measure incident duration.",
+    "每格显示各检测点最长的回复时间。峰值可能出现在不同轮次，色块宽度不代表异常持续时间。",
+    "各区間で測定先ごとに最も長い応答時間を表示します。ピークは同時とは限らず、色の幅は異常の長さを示しません。",
+    "Each interval shows the slowest reply from each destination. Peaks may occur in different rounds. Bar width does not measure incident duration.",
   ],
   mixed: ["逐秒和分钟汇总", "秒・分単位の混在", "Seconds and minutes"],
   inspect: [

@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
-import sys
 import time
 import winreg
 from zipfile import ZipFile
@@ -275,8 +274,14 @@ def run():
     assert not any(remnants.values()), f"Keep-data uninstall remnants: {remnants}"
     record("Windows Installed apps command removed the custom-location program, registration and shortcuts")
     assert sql(ai, "SELECT * FROM runs") == before_ai and backup.is_file()
-    batch(old, "install", dest, "desktop")
-    assert registered() == "0.3.6" and shortcut.is_file()
+    # The final in-place upgrade must use the actual published installer. The older
+    # fixture above is still exercised for failed transactions and keep-data moves.
+    public = temp / "public-beta/StatusMonitor-Setup-x64.exe"
+    assert digest(public) == "bd888a37db66758f1a87d5dde69b8a7b7ef9fee21854eed5dfb639f725d59552"
+    batch(public, "install", dest, "desktop")
+    assert registered() == "0.4.2" and shortcut.is_file()
+    assert retained_series() == prior_series
+    record("Installed verified public 0.4.2 beta 2 with the original monitoring rows")
     batch(exe, "install", dest, "start")
     assert registered() == version and start.exists() and not shortcut.exists()
     with ZipFile(temp / "distribution/StatusMonitor-Portable-x64.zip") as portable:
@@ -296,6 +301,19 @@ def run():
     # Only this synthetic unresolved row can be cleared in the disposable fixture.
     assert sql(ai, "SELECT ticket,status FROM runs") == [(sentinel,"uncertain")]
     sql(ai, "DELETE FROM runs WHERE ticket=? AND status='uncertain'", (sentinel,))
+    # Only this disposable profile. Even a single unrelated entry must block deletion.
+    assistant = desktop / "Assistant"
+    (assistant / "Empty").mkdir(parents=True, exist_ok=True)
+    (assistant / "registration").write_bytes(b"")
+    checks = desktop / "BackgroundChecks"
+    checks.mkdir()
+    (checks / "series.db").write_bytes(series.read_bytes())
+    unexpected = assistant / "Empty/unknown.txt"
+    unexpected.write_bytes(b"preserve")
+    batch(exe, "uninstall", "delete-confirmed", expected=27)
+    assert unexpected.read_bytes() == b"preserve" and registered() == version
+    unexpected.unlink()
+    record("Unknown assistant content prevented removal of the temporary profile")
     batch(exe, "uninstall", "delete-confirmed")
     assert not desktop.exists(), "Private desktop root survived explicit removal"
     assert not dest.exists(), "Installed program directory survived removal"

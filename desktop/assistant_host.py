@@ -1,6 +1,5 @@
 """Native-only registration, progress and one-click approvals."""
 import os
-from pathlib import Path
 
 from desktop.assistant_config import Link
 from desktop.assistant_jobs import Jobs
@@ -75,8 +74,7 @@ class Host:
         state = self.link.state(spec)
         # Only repair a missing managed runtime. Never steal a working registration
         # from another portable copy. Explicit reconnect can switch copies.
-        if (action == "assistantView" and state == "repair"
-                and not Path(spec["command"]).is_file()):
+        if action == "assistantView" and state == "repair" and self.link.moved(spec):
             spec = self.link.update(True)
             self.cache = None
             state = self.link.state(spec)
@@ -102,5 +100,6 @@ class Host:
             else:
                 self.jobs.disarm()
         return dict(connection=state, shared=self.permissions(), control=bool(self.jobs),
+                    builds=self.link.identity(spec),
                     **(self.jobs.view() if self.jobs else {}),
                     **(self.turn.view() if self.turn else {"phase": "idle"}))

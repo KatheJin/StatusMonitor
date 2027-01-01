@@ -110,6 +110,41 @@ def replace(path, old, data, backup=False):
         tmp.unlink(missing_ok=True)
 
 
+def package(executable):
+    """Read bounded local build metadata only. Never expose profile or executable paths."""
+    try:
+        if executable.name.lower() != "python.exe" or executable.parent.name.lower() != "runtime":
+            return None
+        manifest = executable.parent.parent / "version.json"
+        safe_local(executable)
+        safe_local(manifest)
+        if not executable.is_file() or manifest.stat().st_size > 1024:
+            return None
+        data = json.loads(manifest.read_bytes())
+        if (isinstance(data, dict) and data.get("product") == "Status Monitor Desktop"
+                and re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", str(data.get("version")))
+                and re.fullmatch("[0-9a-f]{40}", str(data.get("source")))):
+            return data["version"] + " · " + data["source"][:7]
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def build_identity():
+    source = Path(__file__).with_name("VERSION")
+    if source.is_file():
+        return source.read_text(encoding="ascii").strip()
+    return package(Path(sys.executable)) or "unknown"
+
+
+BUILD = build_identity()
+VERSION = BUILD.split()[0]
+
+
+def presence(ticket, build=BUILD):
+    return ticket + "." + hashlib.sha256(build.encode()).hexdigest()[:20]
+
+
 def signature(home, executable, ticket):
     return hashlib.sha256(json.dumps([str(home), str(executable), ticket]).encode()).hexdigest().encode()
 
@@ -149,7 +184,35 @@ class Link:
             raise ValueError("non-local runtime")
         if spec != self.spec(ticket) or not self.valid(ticket):
             return "repair"
-        return "online" if connected(ticket) else "ready"
+        return "online" if connected(presence(ticket)) else "ready"
+
+    def identity(self, spec):
+        result = dict(running=BUILD, registered=None, serving=None, pathValid=False, stale=False)
+        if not spec:
+            return result
+        ticket = spec["env"]["STATUS_MONITOR_BINDING"]
+        command = Path(spec["command"])
+        registered = package(command)
+        result.update(registered=registered, pathValid=registered is not None)
+        if connected(ticket):
+            if registered and connected(presence(ticket, registered)):
+                result["serving"] = registered
+            else:
+                # A legacy handshake has no build stamp. The files on disk may have changed.
+                result["stale"] = True
+        return result
+
+    def moved(self, spec):
+        """Only a previously owned, missing local executable may be repaired automatically."""
+        if not spec:
+            return False
+        command = Path(spec["command"])
+        safe_local(command)
+        ticket = spec["env"]["STATUS_MONITOR_BINDING"]
+        return (not command.exists() and command.name.lower() == "python.exe"
+                and command.parent.name.lower() == "runtime" and package(self.command) is not None
+                and re.fullmatch("[0-9a-f]{32}", ticket) is not None
+                and read(self.marker) == signature(self.home, command, ticket))
 
     def update(self, enable):
         raw, other, spec = self.inspect()

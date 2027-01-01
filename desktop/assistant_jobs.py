@@ -6,6 +6,7 @@ from time import monotonic, time
 
 from desktop import quality
 from desktop.assistant import CONNECTION, START, STATUS, STOP, RESULT
+from desktop.assistant_config import BUILD
 from desktop.control import Control, Plan
 from desktop.history_read import Archive
 
@@ -94,7 +95,7 @@ class Jobs:
                 state = ("network_disabled" if not self.control.view()["network"] else
                          "already_monitoring" if self.monitor.running() else "busy" if pair else
                          "approval_expired" if self.background and not view["permit"] else "ready")
-                return dict(state=state, ready=state == "ready",
+                return dict(state=state, ready=state == "ready", build=BUILD,
                             mode="background" if self.background else "desktop",
                             approval="one_check" if view["permit"] else
                             "unavailable" if state != "ready" else "confirm_in_app",
@@ -185,3 +186,5 @@ class Jobs:
         self.stop.set()
         self.disarm()
         self.control.native("controlDisable", {})
+        if hasattr(self, "thread"):
+            self.thread.join(timeout=1.2)

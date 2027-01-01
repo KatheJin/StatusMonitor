@@ -261,7 +261,7 @@ class Store:
         else:
             top = min(hi, lo+(480 if mode == "history" else 900))
         result = self.archive.read(chosen, mode, start=lo, end=top, roles=tuple(roles),
-                                   limit=32, budget=budget)
+                                   limit=32, budget=budget, joint_details=getattr(self, "joint_details", False))
         result["scanned"] = [lo, top]
         result["complete"] = top == hi and "cursor" not in args and not result["truncated"]
         if top < hi:

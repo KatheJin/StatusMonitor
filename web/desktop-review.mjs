@@ -44,12 +44,23 @@ try {
     console.error(e.message);
   });
   await page.clock.setFixedTime(new Date((live.start + 60) * 1000));
-  let shared;
+  let shared, granted=false;
+  const assistant = { connection:"off", phase:"idle", control:false, permit:0, available:true,
+    builds:{running:"0.5.0", registered:null, serving:null, pathValid:false, stale:false} };
   await page.exposeFunction("fixtureNative", (s) => {
     const [, lang, id, action, ...rest] = s.split("|");
     if (action === "controlView") return { id, result: { enabled: false, external: false } };
+    if (action === "assistantView") {
+      assert.deepEqual(JSON.parse(rest.join("|")), {});
+      return {id,result:{...assistant,shared:Number(granted)}};
+    }
     if (!["info", "qualityTiming"].includes(action))
       actions.push({ lang, action, value: rest.join("|") });
+    if (action === "assistantAnalyze") {
+      assert(granted && shared);
+      assert.deepEqual(JSON.parse(rest.join("|")), {language:lang,alias:shared.alias});
+      return {id,result:{error:"not_connected"}};
+    }
     if (action === "historyPreview") {
       const value = JSON.parse(rest.join("|"));
       assert.equal(value.minutes, 1440);
@@ -60,6 +71,7 @@ try {
     }
     if (action === "historyEnable") {
       assert.equal(JSON.parse(rest.join("|")).ticket, "offline");
+      granted = true;
       return { id, result:{ enabled:true, alias:shared.alias } };
     }
     if (action === "monitorStart") state = "running";
@@ -143,16 +155,24 @@ try {
     return route.abort();
   });
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const capture = async (name) => {
+  const device = await page.context().newCDPSession(page);
+  const capture = async (name, scaled = false) => {
     await page.mouse.move(1, 1);
     await page.evaluate(() => document.fonts.ready);
     const overflow = await page.evaluate(() =>
-      [...document.querySelectorAll("main,nav,.review,.home-body,.choices")]
+      [...document.querySelectorAll("main,nav,.review,.home-body,.choices,.ask-bar,.ask-versions,.ask-actions")]
         .filter((e) => e.scrollWidth > e.clientWidth + 1)
         .map((e) => e.className),
     );
     assert.deepEqual(overflow, []);
-    await page.screenshot({ path: path.join(dir, name + ".png") });
+    const output = path.join(dir, name + ".png");
+    if (scaled) {
+      const {data} = await device.send("Page.captureScreenshot", {format:"png", fromSurface:true});
+      const contents = Buffer.from(data, "base64");
+      assert.equal(contents.readUInt32BE(16), 1440);
+      assert.equal(contents.readUInt32BE(20), 1080);
+      await fs.writeFile(output, contents);
+    } else await page.screenshot({ path: output });
   };
   const show = async () => {
     await page.goto("http://127.0.0.1/");
@@ -234,6 +254,9 @@ try {
   assert(!actions.some(entry=>entry.action==="historyPreview" || entry.action==="historyEnable"));
   await capture("07-history");
   await ask.click();
+  await expect(button("连接并分析")).toBeVisible();
+  await expect(page.locator(".ask-bar")).not.toContainText("分析已完成");
+  await page.locator(".ev-ask summary").click();
   const question = page.locator(".ev-ask textarea");
   await expect(question).toHaveValue(/s12345678/);
   const text = await question.inputValue();
@@ -305,11 +328,44 @@ try {
       "monitorStop",
       "historyPreview",
       "historyEnable",
+      "assistantAnalyze",
       "qualitySamples",
       "qualityCsv",
       "qualityReport",
     ],
   );
+  const nav = page.locator("nav button");
+  for (language of ["en-US", "ja-JP", "zh-CN"]) {
+    for (const scale of [1.25, 1.5]) {
+      const width = Math.floor(1440 / scale), height = Math.floor(1080 / scale);
+      await device.send("Emulation.setDeviceMetricsOverride", {
+        width, height, deviceScaleFactor: scale, mobile: false,
+      });
+      granted = false;
+      state = "empty";
+      assistant.connection = "off";
+      assistant.control = false;
+      assistant.builds = {running:"0.5.0", registered:null, serving:null, pathValid:false, stale:false};
+      await show();
+      assert.deepEqual(await page.evaluate(() => [innerWidth,innerHeight,devicePixelRatio]), [width,height,scale]);
+      const suffix = language + "-" + scale * 100;
+      await capture("home-" + suffix, true);
+      state = "quiet";
+      assistant.connection = "online";
+      assistant.control = true;
+      assistant.builds = {running:"0.5.0", registered:"0.5.0", serving:"0.5.0", pathValid:true, stale:false};
+      await show();
+      await expect(traces).toHaveCount(3);
+      await capture("review-" + suffix, true);
+      await nav.nth(2).click();
+      await expect(history).toBeVisible();
+      await capture("history-" + suffix, true);
+      await nav.last().click();
+      await expect(page.locator(".ask-versions")).toContainText("0.5.0");
+      await expect(page.locator(".ask-bar")).toContainText(/5/);
+      await capture("settings-" + suffix, true);
+    }
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual(network, []);
   console.log(

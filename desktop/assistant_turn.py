@@ -63,10 +63,26 @@ def question(lang, alias):
             "user. Use only Status Monitor tools, never shell, files or web. Choose your own steps "
             "based on the data. Check for gaps and important events. If evidence is unavailable say so. "
             "For long records use sections to locate affected intervals before zooming in. "
+            "Use simultaneous only when observed. Never reconstruct rounds from minute totals. "
+            "A single quiet minute cannot establish lasting improvement. "
             "If rehearsal is true, label it a demo and do not assess Internet quality. "
             "Distinguish missing observations from unanswered probes. Do not claim a cause or a website "
             "outage. Give observed local time, scope, uncertainty and a practical next step. No alias, "
             "no links or markup. At most 250 words.")
+
+
+def evidence(part, alias):
+    """A successful transport or a JSON error alone cannot substantiate an answer."""
+    if not isinstance(part, dict) or part.get("type") != "text":
+        return False
+    try:
+        value = json.loads(part.get("text"))
+    except (TypeError, ValueError):
+        return False
+    if (not isinstance(value, dict) or "error" in value
+            or value.get("alias", alias) != alias):
+        return False
+    return any(value.get(key) for key in ("roles", "sections", "reference"))
 
 
 class Turn:
@@ -151,8 +167,7 @@ class Turn:
                     result = item.get("result") or {}
                     if (item.get("arguments", {}).get("alias") == alias
                             and not result.get("isError") and tool in READS[2:]
-                            and any(part.get("type") == "text" and part["text"].startswith("{")
-                                    for part in result.get("content", []))):
+                            and any(evidence(part, alias) for part in result.get("content", []))):
                         verified = True
         if finished and verified and type(final) is str:
             self.answer = final.strip()[:2800]

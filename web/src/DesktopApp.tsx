@@ -351,6 +351,7 @@ export function DesktopApp() {
   return (
     <div className="shell">
       <aside>
+        <div className="product-name"><Activity size={19} strokeWidth={2.25} aria-hidden="true"/>Status Monitor</div>
         <nav aria-label="Status Monitor">
           {nav.map(([key, Icon]) => (
             <button
@@ -713,7 +714,11 @@ export function DesktopApp() {
                 </select>
               </label>
             </section>
-            <ControlPanel lang={lang} model={control} settings client={info.client} t={t}/>
+            <details className="panel other-clients" open={control.view.enabled || undefined}>
+              <summary>{["高级 · 连接其他 AI 客户端","詳細設定 · 他の AI クライアントを接続",
+                "Advanced · Connect other AI clients"][languages.indexOf(lang)]}</summary>
+              <ControlPanel lang={lang} model={control} settings client={info.client} t={t}/>
+            </details>
             <div tabIndex={-1} id="node-settings"><RemoteTests settings lang={lang} t={t} cooldown={secondsLeft} started={()=>{}}/></div>
             <section className="panel"><h2><Database/>{t("dataManagement")}</h2>
               <p>{t(info.installed ? "retentionHint" : "portableHint")}</p>

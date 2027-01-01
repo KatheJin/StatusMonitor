@@ -38,12 +38,15 @@ jobs:
       - name: Identify the field-test portable build
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'StatusMonitor-0.4.2-Field-x64.zip'
+          $version = (Get-Content -LiteralPath 'desktop/VERSION' -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version" }
+          $archive = Join-Path $env:RUNNER_TEMP "StatusMonitor-$version-Field-x64.zip"
+          "FIELD_ARCHIVE=$archive" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Copy-Item -LiteralPath "$env:RUNNER_TEMP/portable/StatusMonitor-win-x64.zip" -Destination $archive
           Write-Output ("FIELD_BUILD " + (git rev-parse HEAD) + " " + (Get-FileHash -LiteralPath $archive).Hash)
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
-          path: ${{ runner.temp }}/StatusMonitor-0.4.2-Field-x64.zip
+          path: ${{ env.FIELD_ARCHIVE }}
           archive: false
           retention-days: 30
           if-no-files-found: error
@@ -246,7 +249,7 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.4.2') return false;
+            if (fs.readFileSync('desktop/VERSION', 'utf8').trim() !== '0.5.0') return false;
             try {
               const {data} = await github.rest.actions.getArtifact({...context.repo, artifact_id: 16677072980});
               if (data.expired) return false;
@@ -266,6 +269,15 @@ jobs:
           run-id: 49114278125
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/previous-release
+      - name: Verify published x64 upgrade input before running any installer
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/public-beta"
+          $file = Join-Path $dir.FullName 'StatusMonitor-Setup-x64.exe'
+          Invoke-WebRequest 'https://github.com/KatheJin/StatusMonitor/releases/download/v0.4.2-beta.2/StatusMonitor-Setup-x64.exe' -OutFile $file
+          if ((Get-FileHash -LiteralPath $file).Hash -ne 'bd888a37db66758f1a87d5dde69b8a7b7ef9fee21854eed5dfb639f725d59552') {
+            throw 'Unexpected public installer'
+          }
       - name: Exercise Windows Installer transactions and recovery on the disposable runner
         run: python scripts/desktop_standard_user.py setup
       - uses: actions/upload-artifact@v4

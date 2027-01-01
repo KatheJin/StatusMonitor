@@ -176,9 +176,9 @@ const words: Record<string, string[]> = {
   gaps: ["未采样", "欠測", "Missing"],
   unavailable: ["不可测", "測定不能", "Unavailable"],
   gapNote: [
-    "未采样或不可测会降低覆盖率，不计入 ICMP 未应答率。空白不代表网络正常。",
-    "欠測・測定不能はカバー率を下げますが、ICMP 無応答率には含めません。空白は正常を意味しません。",
-    "Missing or unavailable samples reduce coverage. They are excluded from the ICMP no-reply rate. Gaps do not prove a healthy connection.",
+    "缺少或无法使用的记录不计入未回复比例。空白时段的网络状况未知。",
+    "欠測や測定不能は無応答率に含みません。空白の時間帯の状態は不明です。",
+    "Missing and unavailable samples are excluded from the no-reply rate. Conditions during gaps are unknown.",
   ],
   weekend11: ["最近一周 · 周末 11–12 时", "過去7日 · 週末11～12時", "7 days · weekends 11–12"],
   noData: ["此范围没有可用的测量。请检查日期、时段和网络标签。", "測定記録がありません。日時と回線ラベルを確認してください。", "No measurements in this selection. Check dates, hours and connection label."],
@@ -186,7 +186,7 @@ const words: Record<string, string[]> = {
   unreliable: [
     "长期无应答，不适合作参考",
     "応答がなく参照に不適切",
-    "Sustained silence. Unsuitable ICMP reference.",
+    "This destination rarely replies. Try a different reference.",
   ],
   pressure: [
     "本机对照（平均值）",
@@ -582,8 +582,8 @@ export function QualityHome({
             </details>
           </div>
           <p>
-            {l("gateway")} ICMP 1 s · {first}, {second}
-            {custom ? ", " + custom : ""} ICMP {cadence} s · {l("host")}{" "}
+            {l("gateway")} 1 s · {first}, {second}
+            {custom ? ", " + custom : ""} {cadence} s · {l("host")}{" "}
             {hostStep} s · {seconds ? seconds / 60 + " min" : l("manual")}
           </p>
           {site && (

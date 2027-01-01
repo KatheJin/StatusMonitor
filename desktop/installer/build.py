@@ -108,14 +108,15 @@ def wix_source(app, work, version, fail):
         comp = component(directory, "dir/" + key)
         child(comp, "RemoveFolder", Id=ident("R", key), On="uninstall")
         # Retire only shipped content hashes in the shared directory component.
-        if version in ("0.3.3", "0.3.4", "0.3.5", "0.3.6", "0.4.0", "0.4.1", "0.4.2") and key == "application/ui/assets":
+        if tuple(map(int, version.split("."))) >= (0, 3, 3) and key == "application/ui/assets":
             for name in ("desktop-BefuJ10Q.js", "desktop-ByphtLju.css",  # 0.3.2
                          "desktop-aisVzoV6.js", "desktop-DRpEhVCf.css",  # 0.3.3
                          "desktop-B8msc4Il.js", "desktop-7DDR0Mq0.css",  # 0.3.4
                          "desktop-DFjNflLT.js", "desktop-DjivBQBU.css",  # 0.3.5 and 0.3.6 CSS
                          "desktop-Bnumys7z.js",  # 0.3.6
                          "desktop-CRd31lzY.css", "desktop-xTfK_GLu.js",  # 0.4.0 candidate
-                         "desktop-MYd3lTpj.css", "desktop-DqPKORgp.js"):  # 0.4.1 candidate
+                         "desktop-MYd3lTpj.css", "desktop-DqPKORgp.js",  # 0.4.1 candidate
+                         "desktop-CORHc2OK.css", "desktop-DJJnhFwD.js"):  # public 0.4.2 beta 2
                 if not (folder / name).exists():
                     child(comp, "RemoveFile", Id=ident("Old", name), Name=name, On="install")
         for file in sorted(folder.iterdir()):

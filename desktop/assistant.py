@@ -8,7 +8,7 @@ import secrets
 import sys
 from time import monotonic, sleep
 
-from desktop.assistant_config import Link, signal
+from desktop.assistant_config import BUILD, VERSION, Link, presence, signal
 from desktop.history_read import Archive, Unavailable, require
 from desktop.history_share import Store, bind
 from desktop.history_stdio import ALIAS, schema, serve_history, tools
@@ -21,16 +21,17 @@ TASK = dict(task_id=dict(type="string", pattern="^[0-9a-f]{32}$"))
 CONNECTION = "get_connection_status"
 COMPARE = "compare_monitoring_result"
 RECOVERY = {
-    "desktop_closed": "Open the registered Status Monitor 027A.1 desktop, then check the connection again.",
-    "different_version": "Another copy (possibly AI24 or 027A) is open. Let existing monitoring finish, "
-                         "exit that copy yourself, then open the registered 027A.1 copy.",
-    "control_unavailable": "Wait for 027A.1 to finish starting. If still unavailable, check Settings, "
+    "desktop_closed": f"Open the registered Status Monitor {VERSION} desktop, then check the connection again.",
+    "different_version": "Another copy is open. Let existing monitoring finish, exit that copy yourself, "
+                         f"then open the registered {VERSION} copy.",
+    "control_unavailable": f"Wait for {VERSION} to finish starting. If still unavailable, check Settings, "
                            "reconnect in this copy and start a new Codex chat.",
     "approval_timeout": "No approval received. Confirm in the app or allow one background check first.",
     "approval_expired": "Background permission ended or the route changed. Ask the owner to authorize again.",
     "already_monitoring": "Keep the existing check running. Do not start or stop it.",
     "busy": "Another request owns the current check or result. Wait for it to expire.",
-    "connection_changed": "Registration changed. Open a new Codex chat for the selected copy.",
+    "connection_changed": "This chat uses an earlier connection. Open a new Codex chat. If needed, choose "
+                          "Connect AI in the intended copy, then restart Codex.",
     "declined": "The owner declined. Stop without retrying.",
     "route_unavailable": "Check the local network connection and authorize again when it is stable.",
     "consumed": "The approved plan could not start safely. No automatic retry. Check the route and disk.",
@@ -110,7 +111,10 @@ def catalog():
     stop["annotations"].update(readOnlyHint=False, destructiveHint=True)
     history = tools()
     summary = next(item for item in history if item["name"] == "get_session_summary")
-    summary["description"] += (" For long windows, sections=true returns successive 15-minute summaries "
+    summary["description"] += (" With approved full roles and second-level data, simultaneous counts "
+                               "matched unanswered rounds up to six hours per request. Offsets are from "
+                               "shared start. Use get_incidents with margin for local context. Unknown "
+                               "does not mean zero. For longer windows, sections=true returns 15-minute summaries "
                                "instead of one total. Max six hours. Use only alias, optional start/end "
                                "and sections. Inspect gaps or affected offsets with history or incidents.")
     summary["inputSchema"]["properties"]["sections"] = {"type": "boolean"}
@@ -148,6 +152,8 @@ def exchange(channel, message):
 class Survey(Store):
     """Keep the same budget, snapshot, rate limits and post-read checks as ordinary summaries."""
 
+    joint_details = True
+
     def query(self, name, args, items, budget):
         if name == COMPARE:
             require(set(args) == {"alias"}, "invalid")
@@ -172,24 +178,32 @@ class Survey(Store):
         sections = []
         for begin in range(lo, hi, 900):
             end = min(begin+900, hi)
-            row = self.archive.read(view, "summary", start=begin, end=end, budget=budget)
+            row = self.archive.read(view, "summary", start=begin, end=end, budget=budget, joint_details=True)
             roles = {name: {k: v for k, v in r.items() if k in (
                 "expected", "valid", "missing", "unavailable", "noReply", "p95", "maximum")}
                 for name, r in row["roles"].items()}
-            sections.append(dict(start=begin, end=end, roles=roles, sources=row["sources"]))
+            section = dict(start=begin, end=end, roles=roles, sources=row["sources"])
+            joint = row.get("simultaneous")
+            if joint:
+                section.update(joint_rounds=joint["rounds"], joint_state=joint["state"])
+            sections.append(section)
         return dict(alias=item["alias"], scanned=[lo, hi], sections=sections,
                     rehearsal=view.rehearsal, units="ms", limits=["icmp_only", "cause_unknown"])
 
 
 class Assistant:
-    version = "0.4.2-027A.1"
+    version = VERSION
     instructions = ("Use only explicitly shared evidence. Find sessions by local dates without asking "
                     "for IDs. Check coverage, missing samples and counterexamples. Compare only approved "
                     "full windows; baseline hours are UTC. A missing reply is not proof of application "
                     "loss or cause. Rehearsals are demonstrations, never evidence of Internet quality. "
-                    "Never run a new check without the user's explicit request. Check get_connection_status "
+                    "Compare like roles and state both durations. A normal minute cannot establish long-term "
+                    "improvement. Never infer round-level events from minute totals. Distinguish missing, "
+                    "unavailable and unanswered. Never run a new check without the user's explicit request. "
+                    "Check get_connection_status "
                     "before starting. Only use these MCP tools. Never use GUI, files, commands, screenshots or "
-                    "alternate probes. Report any failure and recovery to the user, do not retry via another "
+                    "alternate probes. Explain recovery in the user's language without internal codes. "
+                    "Report any failure to the user, do not retry via another "
                     "method. Only get_monitoring_result returns evidence for a new check.")
     tools = staticmethod(catalog)
 
@@ -205,6 +219,7 @@ class Assistant:
     def online(self):
         self.check()
         self.stack.enter_context(signal(self.ticket))
+        self.stack.enter_context(signal(presence(self.ticket)))
 
     @staticmethod
     def failure(code):
@@ -223,7 +238,7 @@ class Assistant:
             live = exchange("Assistant." + self.ticket, dict(session=self.session, name=CONNECTION, args={}))
         except Unavailable as exc:
             live = dict(state=str(exc), ready=False, approval="unavailable", recovery=RECOVERY[str(exc)])
-        return dict(server="027A.1", history=history, live=live, fallback_allowed=False)
+        return dict(server=BUILD, history=history, live=live, fallback_allowed=False)
 
     def compare(self, args, budget):
         require(set(args) == {"alias", "task_id"} and self.completed and
@@ -244,7 +259,8 @@ class Assistant:
             rows[role] = {k: dict(history=old[k], current=new[k]) for k in fields if k in old and k in new}
         require(rows)
         return dict(state="compared", roles=rows, history_s=prior["active_s"], current_s=live["active_s"],
-                    units="ms", limits=["different_windows", "icmp_only", "cause_unknown"])
+                    units="ms", limits=["different_windows", "descriptive_only", "path_equivalence_unknown",
+                                       "short_check_cannot_establish_improvement", "icmp_only", "cause_unknown"])
 
     def read(self, name, args, budget):
         self.check()

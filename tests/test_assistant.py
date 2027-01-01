@@ -205,7 +205,7 @@ def test_analysis_requires_evidence_and_final_answer(tmp_path):
     msg = dict(type="item.completed", item=dict(type="agent_message", text="example"))
     tool = dict(type="item.completed", item=dict(type="mcp_tool_call", status="completed",
                 tool="get_session_summary", arguments=dict(alias=alias), server=SERVER,
-                result=dict(content=[dict(type="text", text='{"roles":{}}')])))
+                result=dict(content=[dict(type="text", text='{"roles":{"ref1":{"valid":2}}}')])))
     end = dict(type="turn.completed")
     for seq, target, accepted in (([msg, end], alias, False), ([tool, msg], alias, False),
                                    ([tool, msg, end], "s87654321", False), ([tool, msg, end], alias, True)):
@@ -214,6 +214,12 @@ def test_analysis_requires_evidence_and_final_answer(tmp_path):
         assert bool(task.answer) == accepted
     task.cancel()
     assert task.view() == {"phase":"cancelled"}
+    for raw in ('{', '{}', '{"error":"denied","reference":"x"}',
+                '{"roles":{},"alias":"s87654321","reference":"x"}'):
+        tool["item"]["result"]["content"][0]["text"] = raw
+        task = Turn(tmp_path)
+        task.consume(map(json.dumps, [tool, msg, end]), alias)
+        assert not task.answer
     args = arguments("codex", link_at(tmp_path).spec("0"*32))
     assert "--ignore-user-config" in args and 'forced_login_method="chatgpt"' in args
     assert "read-only" in args and "start_monitoring" not in str(args)

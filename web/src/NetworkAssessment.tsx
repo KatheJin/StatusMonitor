@@ -65,7 +65,7 @@ export const assessmentWords: Record<string,[string,string,string]> = {
   http_responder: ["目标应用或中间服务可能返回了错误","対象アプリまたは中継サービスのエラーの可能性","Application or intermediary may have returned the error"],
   proxy_path: ["本机代理或隧道协商需要核对","ローカルプロキシまたはトンネル交渉を要確認","Local proxy or tunnel negotiation"],
   changed_latency: ["同条件请求耗时上升，变化位置未知","同条件での遅延が増加し、発生箇所は未確定","Longer transfer with an unresolved bottleneck"],
-  gateway_or_icmp: ["网关路径或 ICMP 应答策略需要核对","ゲートウェイ経路または ICMP 応答設定を要確認","Gateway path or ICMP response policy"],
+  gateway_or_icmp: ["请检查路由器连接，它也可能限制检测回复","ルーターへの接続を確認してください。応答が制限されている可能性もあります","Check the router connection. It may also limit replies."],
   local_contention: ["本机资源可能受限，尚未确认影响网络请求","端末の資源逼迫の可能性。通信への影響は未確認","Possible local pressure. Impact on the request is unverified."],
   local_interface: ["某个网卡状态需要核对，尚未确认用于本次连接","対象 NIC を要確認。今回の通信で使用したかは未確認","An adapter needs inspection. Its use by this transfer is unverified."],
   compare_connect: ["对照同一路径下两个端点的连接与超时阶段。","同じ経路で両宛先の接続段階とタイムアウトを比較してください。","Compare the connection and timeout stages of both targets on this path."],

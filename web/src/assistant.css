@@ -18,3 +18,11 @@
 .ask-bar p {margin:6px 0;}
 .ask-actions .ask-shared {background:var(--selected); padding:3px 8px; border-radius:7px; font-weight:600;}
 .ev-ask details {margin: 8px 0 0;}
+.ask-label .app-version { font-variant-numeric:tabular-nums; color:var(--muted); }
+.ask-versions dl {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));
+  border-block:1px solid var(--edge); margin:12px 0 6px; padding:12px 0; gap:12px;
+}
+.ask-versions dt { color:var(--muted); font-size:12px; line-height:1.5; }
+.ask-versions dd { margin:3px 0 0; font-weight:600; font-size:13px; overflow-wrap:anywhere; }
+.ask-actions button { max-width:100%; height:auto; white-space:normal; overflow-wrap:anywhere; }

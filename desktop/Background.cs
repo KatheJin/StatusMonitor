@@ -20,7 +20,7 @@ internal sealed partial class DesktopWindow
 
         public BackgroundCheck()
         {
-            Text = Title + " · 027A.1";
+            Text = Title + " · " + ProductBuild;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             WindowState = FormWindowState.Minimized;
             ClientSize = new Size(520, 165);

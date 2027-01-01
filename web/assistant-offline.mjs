@@ -44,15 +44,17 @@ try {
           const [,,id,action,raw]=message.split("|"),args=JSON.parse(raw||"{}"),s=lab.state;
           let result=s;
           if(action!=="assistantView") lab.actions.push(action);
-          if(action==="assistantConnect") s.connection="ready";
+          if(action==="assistantConnect") {s.connection="ready";s.control=true;s.available=true;s.shared=0}
+          else if(action==="assistantArm") s.permit=300;
+          else if(action==="assistantDisarm") s.permit=0;
           else if(action==="assistantDisconnect"){s.connection="off";s.phase="idle"}
           else if(action==="historyPreview"){
             result={ticket:"ticket",preview:{alias:"s12345678",start,end:start+60,grain_s:1,compare:true,
               roles:args.roles,fields:["counts","latency","events","pairs"],expires:Math.floor(Date.now()/1000)+86400}};
-          }else if(action==="historyEnable") result={enabled:true,alias:"s12345678"};
+          }else if(action==="historyEnable"){ s.shared=1; result={enabled:true,alias:"s12345678"}; }
           else if(action==="assistantAnalyze"&&args.alias==="s12345678"&&args.language===lang) s.phase="analyzing";
           else if(action==="assistantApprove"&&args.revision==="revision"){s.pending=null;s.checking=true}
-          else if(action==="historyRevoke"){s.phase="cancelled";s.answer="";result={enabled:false}}
+          else if(action==="historyRevoke"){s.phase="cancelled";s.answer="";s.shared=0;result={enabled:false}}
           else if(action!=="assistantView") throw Error(action);
           bridge.dispatchEvent(new MessageEvent("message",{data:{id,result:{...result}}}));
         }
@@ -72,6 +74,10 @@ try {
     assert.equal(await panel.getByText(online,{exact:true}).count(),0);
     await change({connection:"online"});
     await panel.getByText(online,{exact:true}).waitFor();
+    assert.equal(await button(stop).count(),0);
+    await panel.getByRole("button",{name:/5/}).click();
+    await panel.getByRole("button",{name:/撤销检测授权|測定許可を取り消す|Revoke check permission/}).click();
+    await panel.getByRole("button",{name:/5/}).waitFor();
     await page.locator(".ev-quick-share").click();
     await panel.getByText(running).waitFor();
     assert.equal(await panel.getByText(done).count(),0);
@@ -95,7 +101,7 @@ try {
     await page.waitForFunction(()=>window.lab.active===false);
     await button(cut).click();
     await button(connect).waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.lab.actions),["assistantConnect","historyPreview","historyEnable",
+    assert.deepEqual(await page.evaluate(()=>window.lab.actions),["assistantConnect","assistantArm","assistantDisarm","historyPreview","historyEnable",
       "assistantAnalyze","historyRevoke","assistantApprove","assistantDisconnect"]);
     assert.deepEqual(errors,[]);
     console.log(lang,"registration, session, scoped handoff, answer, revoke, approval, disconnect passed");

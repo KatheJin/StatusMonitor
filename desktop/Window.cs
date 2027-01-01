@@ -19,6 +19,7 @@ using Microsoft.Web.WebView2.WinForms;
 internal sealed partial class DesktopWindow : Form
 {
     const string Title = "Status Monitor";
+    static string ProductBuild { get { return typeof(DesktopWindow).Assembly.GetName().Version.ToString(3); } }
     readonly string install = AppDomain.CurrentDomain.BaseDirectory;
     readonly string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     readonly WebView2 browser = new WebView2();
@@ -45,7 +46,7 @@ internal sealed partial class DesktopWindow : Form
         grant = reference;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = Title + " · 027A.1";
+        Text = Title;
         StartPosition = FormStartPosition.CenterScreen;
         var workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
         MinimumSize = new Size(Math.Min(650, workArea.Width), Math.Min(460, workArea.Height));
@@ -321,6 +322,35 @@ internal sealed partial class DesktopWindow : Form
         base.OnFormClosed(e);
     }
 
+    static string ExistingBuild()
+    {
+        // Best-effort, local product metadata only. No window activation or path disclosure.
+        using (var current = Process.GetCurrentProcess())
+        {
+            var instances = Process.GetProcessesByName("StatusMonitor");
+            try {
+                foreach (var instance in instances) {
+                    if (instance.Id == current.Id || instance.SessionId != current.SessionId) continue;
+                    string path = Path.GetDirectoryName(instance.MainModule.FileName);
+                    if (new DriveInfo(Path.GetPathRoot(path)).DriveType != DriveType.Fixed) continue;
+                    CheckLocalDirectory(path);
+                    var file = new FileInfo(Path.Combine(path, "version.json"));
+                    if (!file.Exists || file.Length > 1024 || (file.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    var metadata = new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(
+                        File.ReadAllText(file.FullName));
+                    string revision = (string)metadata["source"];
+                    Version version;
+                    if ((string)metadata["product"] == "Status Monitor Desktop" &&
+                        Version.TryParse((string)metadata["version"], out version) &&
+                        System.Text.RegularExpressions.Regex.IsMatch(revision, "^[0-9a-f]{40}$"))
+                        return version.ToString() + " · " + revision.Substring(0,7);
+                }
+            } catch (Exception) { /* Collision detection remains authoritative when metadata is unavailable. */ }
+            finally { foreach (var instance in instances) instance.Dispose(); }
+        }
+        return Words("unknown", "无法确认", "不明");
+    }
+
     static string RuntimeMarker(string name)
     {
         string path = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
@@ -351,10 +381,11 @@ internal sealed partial class DesktopWindow : Form
         using (var mutex = new Mutex(true, name, out first))
         {
             if (!first) {
-                if (!background) MessageBox.Show(Words(
-                    "Status Monitor is already open. Check the running copy. To switch, finish monitoring, exit that copy, then reopen 027A.1.",
-                    "已有 Status Monitor 在运行。请核对版本，如需切换，请等检测结束后退出原程序，再打开 027A.1。",
-                    "既に起動中です。バージョンを確認し、切り替える場合は測定終了後に閉じて 027A.1 を開いてください。"), Title);
+                if (!background) MessageBox.Show(String.Format(Words(
+                    "Already running {0}. This copy ({1}) did not open. To switch, finish monitoring, exit the running copy and try again.",
+                    "当前运行版本为 {0}。本次打开的 {1} 未启动。如需切换，请等监测结束后退出原程序，再打开此版本。",
+                    "起動中のバージョンは {0} です。今回の {1} は起動していません。切り替えるには測定終了後に閉じてから開いてください。"),
+                    ExistingBuild(), ProductBuild), Title);
                 return 32;
             }
             using (var marker = new Mutex(false, RuntimeMarker(name))) {

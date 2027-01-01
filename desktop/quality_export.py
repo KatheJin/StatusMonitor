@@ -57,6 +57,44 @@ def tables(view):
         for role, runs in loss["runs"].items() for run in runs]
 
 
+# Machine-facing CSV keeps its stable field names. The browser report uses plain labels.
+REPORT_LABELS = {
+    "gateway": ("Router", "路由器", "ルーター"),
+    "ref1": ("Reference 1", "网络检测点 1", "外部の測定先 1"),
+    "ref2": ("Reference 2", "网络检测点 2", "外部の測定先 2"),
+    "both": ("Both references", "两个检测点", "両方の測定先"),
+    "host": ("This computer", "本机", "この端末"),
+    "role": ("Where", "位置", "場所"), "target": ("Destination", "检测目标", "測定先"),
+    "step s": ("Interval (s)", "检测间隔（秒）", "間隔（秒）"),
+    "expected": ("Scheduled", "计划次数", "予定回数"), "valid": ("Valid", "有效", "有効"),
+    "missing": ("Missing", "未记录", "欠測"), "unavailable": ("Unavailable", "不可测", "測定不能"),
+    "coverage": ("Coverage", "覆盖率", "カバー率"), "median": ("Median", "中位数", "中央値"),
+    "p95": ("95th percentile", "95% 的回复不超过", "95 パーセンタイル"),
+    "maximum": ("Slowest reply", "最长回复时间", "最大応答時間"),
+    "jitter": ("Variation", "延迟波动", "応答時間の変動"),
+    "spikes": ("Spikes", "突然变慢", "急上昇"),
+    "normalMean": ("Usual average", "正常平均值", "通常時の平均"),
+    "spikeMean": ("Spike average", "变慢时平均值", "急上昇時の平均"),
+    "streak": ("Longest missed run", "最长连续未回复次数", "最長連続無応答回数"),
+    "noReply": ("No-reply ratio", "未回复比例", "無応答率"),
+    "unsuitable": ("Unreliable reference", "不适合作为参考", "参照に不適切"),
+    "reply": ("Reply", "有回复", "応答あり"), "timeout": ("Timeout", "超时", "タイムアウト"),
+    "unreachable": ("Unreachable", "无法到达", "到達不能"),
+    "outcome": ("Result", "结果", "結果"), "samples": ("Samples", "样本数", "測定数"),
+    "kind": ("Type", "类型", "種類"), "events": ("Events", "异常", "異常"),
+    "gaps": ("Gaps", "记录空白", "欠測"), "state": ("State", "状态", "状態"),
+    "session": ("Session", "监测记录", "測定記録"), "sessions": ("Sessions", "监测次数", "測定回数"),
+    "complete": ("Complete", "已完成", "完了"), "stopped": ("Stopped", "已停止", "停止"),
+    "interrupted": ("Interrupted", "已中断", "中断"), "resolution": ("Source", "来源", "情報源"),
+    "raw": ("Individual readings", "逐次记录", "個別記録"), "minute": ("Minute totals", "分钟汇总", "分単位の集計"),
+    "first UTC": ("First UTC", "首次 UTC", "最初 UTC"), "last UTC": ("Last UTC", "末次 UTC", "最後 UTC"),
+    "rounds": ("Rounds", "次数", "回数"), "gateway replies": ("Router replies", "路由器回复次数", "ルーターの応答回数"),
+    "scheduled span s": ("Scheduled span (s)", "首末间隔（秒）", "最初と最後の間隔（秒）"),
+    "nominal coverage s": ("Nominal coverage (s)", "估算覆盖（秒）", "推定観測範囲（秒）"),
+    "unanswered": ("No reply", "未回复", "無応答"), "outcomes": ("Outcomes", "结果明细", "結果の内訳"),
+}
+
+
 def render(view, language, csv_only):
     idx = ("en-US","zh-CN","ja-JP").index(language)
     def t(*items):
@@ -73,28 +111,33 @@ def render(view, language, csv_only):
             writer.writerows(rows)
             writer.writerow([])
         return buf.getvalue().encode("utf-8-sig")
-    title=t("Network quality evidence","网络质量证据","ネットワーク品質の記録")
-    note=t("Investigation leads only. ICMP silence does not establish Zoom or game loss, an ISP fault or website downtime.",
-           "仅供排查。ICMP 未应答不能证明 Zoom 或游戏丢包、运营商责任或网站停机。",
-           "調査の手掛かりです。ICMP 無応答だけで Zoom やゲームの損失、通信会社の責任、サイト停止は断定できません。")
-    detail=t("Times in UTC. RTT and jitter in ms. Ratios range from 0 to 1. Gaps and unknown bounds are not recoveries.",
+    def label(value):
+        name = str(value) if value is not None else "—"
+        return escape(REPORT_LABELS[name][idx] if name in REPORT_LABELS else name)
+    title=t("Network quality report","网络质量报告","ネットワーク品質レポート")
+    note=t("Missed replies alone cannot prove a problem with calls, games, your provider or a website.",
+           "检测未收到回复，不能单凭这一点判定通话、游戏、运营商或网站出了问题。",
+           "測定への応答がないだけでは、通話、ゲーム、通信会社、サイトの問題とは断定できません。")
+    detail=t("Times in UTC. Delay and variation in ms. Ratios range from 0 to 1. A gap does not show recovery.",
              "时间为 UTC，延迟和波动单位为毫秒，比率范围 0 至 1。空白和缺测不表示恢复。",
-             "時刻は UTC、RTT と変動は ms、比率は 0～1 です。欠測や空欄を回復と見なしません。")
-    detail += " " + t("Unscheduled or unavailable samples are excluded from ICMP no-reply ratios. A missing slot is a gap in evidence.",
-                      "未采样和不可测不计入 ICMP 未应答率。缺测仅表示证据缺口。",
-                      "欠測・測定不能は ICMP 無応答率から除外します。欠測は記録の空白です。")
-    title += " · LOOPBACK" if view["config"].get("rehearsal") else ""
+             "時刻は UTC、応答時間と変動は ms、比率は 0～1 です。欠測や空欄を回復と見なしません。")
+    detail += " " + t("Missing and unavailable readings are excluded from no-reply rates.",
+                      "未记录和不可测的时段不计入未回复比例。",
+                      "欠測と測定不能は無応答率から除外します。")
+    title += t(" · Offline demo"," · 离线演示"," · オフラインデモ") if view["config"].get("rehearsal") else ""
     html = ['<!doctype html><meta charset="utf-8"><title>'+title+'</title>',
             '<style>body{font:15px system-ui;margin:3%;color:#17304a}table{border-collapse:collapse;margin:18px 0;font-size:12px;max-width:100%}body{max-width:1100px;margin:auto;padding:20px;line-height:1.5}td,th{overflow-wrap:anywhere}'
             'td,th{padding:5px;border:1px solid #ccd5df}th{background:#eef5fb}svg{max-width:860px;display:block}</style>',
             f'<h1>{title}</h1><p>{note}</p><p>{detail}</p>',
-            '<p>CPU % · available memory B · disk ms · RX/TX B/s · links up · latest 100 events/gaps per role</p>']
+            '<p>'+t("CPU % · available memory B · disk ms · receive/send B/s · active links · latest 100 events/gaps per role",
+                    "处理器 % · 可用内存 B · 磁盘耗时 ms · 收发 B/s · 活动连接 · 各检测点最近 100 项异常或空白",
+                    "CPU % · 空きメモリ B · ディスク ms · 受送信 B/s · 使用中の接続 · 測定先別の直近 100 件の異常・欠測")+'</p>']
     html[4:4] = ["<p>"+escape(line)+"</p>" for line in lines]
     html.append("<p>"+t("Teal shows replies, amber shows spikes, red ticks show unanswered echoes. Gray marks gaps.",
         "青色为应答，橙色为尖峰，红色刻度为未应答，灰色为缺测。",
         "青緑は応答、橙は急上昇、赤い目盛は無応答、灰色は欠測です。")+"</p>")
     if any(p["source"] == "minute" for p in view["series"]):
-        html.append("<p>"+t("Peak RTTs in a bin can occur in different rounds. Bar width does not measure incident duration.",
+        html.append("<p>"+t("Peak delays in a group can occur in different rounds. Bar width does not measure incident duration.",
                             "汇总格内的最高应答延迟可能来自不同轮次，色块宽度不代表异常时长。",
                             "区間内の最大応答遅延は別の回でも生じます。色の幅は異常の長さを示しません。")+"</p>")
     width = 790/(view["end"]-view["start"])
@@ -102,7 +145,8 @@ def render(view, language, csv_only):
         if role not in view["roles"]:
             continue
         peak=view["roles"][role]["maximum"]
-        html.append(f'<b>{role} · max {peak if peak is not None else "—"} ms</b><svg viewBox="0 0 800 88">')
+        html.append(f'<b>{label(role)} · {label("maximum")} {peak if peak is not None else "—"} ms</b>'
+                    '<svg viewBox="0 0 800 88">')
         for point in view["series"]:
             v = point["peak"].get(role)
             lane = point["lanes"][role]
@@ -122,12 +166,12 @@ def render(view, language, csv_only):
             for row in rows:
                 html.append("<table><tr><th colspan='2'>"+escape(str(row[1]))+"</th></tr>")
                 for title,value in zip(columns,row):
-                    html.append("<tr><th>"+escape(title)+"</th><td>"+escape(str(value) if value is not None else "—")+"</td></tr>")
+                    html.append("<tr><th>"+label(title)+"</th><td>"+label(value)+"</td></tr>")
                 html.append("</table>")
             continue
-        html.append('<div style="overflow-x:auto"><table><tr>'+"".join("<th>"+escape(str(x))+"</th>" for x in columns)+"</tr>")
+        html.append('<div style="overflow-x:auto"><table><tr>'+"".join("<th>"+label(x)+"</th>" for x in columns)+"</tr>")
         for row in rows:
-            html.append("<tr>"+"".join("<td>"+escape(str(x) if x is not None else "—")+"</td>" for x in row)+"</tr>")
+            html.append("<tr>"+"".join("<td>"+label(x)+"</td>" for x in row)+"</tr>")
         html.append("</table></div>")
     return "".join(html).encode()
 
