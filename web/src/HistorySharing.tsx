@@ -226,6 +226,7 @@ export function ShareSelection({id,start,end,lang,...evidence}:Selection & Quick
       if(request){
         const result=await native("historyEnable",lang,JSON.stringify({ticket:request.ticket})) as {enabled?:boolean;alias?:string};
         if(result.enabled!==true || result.alias!==request.preview.alias) throw Error();
+        refreshAssistant();
         if(scope.current===active) {
           setEnabled({item:request.preview,quick:!data});
           if(!data) {

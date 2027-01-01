@@ -53,6 +53,7 @@ export function AssistantPanel({lang,page,onChecking,monitor}:{
         // Wake up the idle home page, including when the client starts or finishes elsewhere.
         onChecking(next.checking===true);
         if(write) { fail(false); stop(false); }
+        return next;
       }
     } catch {
       if(current===sequence.current) {
@@ -63,15 +64,26 @@ export function AssistantPanel({lang,page,onChecking,monitor}:{
   },[lang,onChecking]);
   useEffect(()=>{
     if (busy) return;
-    let active=true, timer=0;
+    let active=true, timer=0, generation=0;
     const tick=async()=>{
-      await update();
-      if(active) timer=window.setTimeout(tick,1500);
+      clearTimeout(timer);
+      const request=++generation;
+      const next=await update();
+      // No listener or grants need fast progress updates when Codex is off.
+      const dormant=next?.connection==="off" && next.shared===0 && !next.control && next.phase==="idle";
+      if(active && generation===request) timer=window.setTimeout(tick,dormant ? 15000 : 1500);
     };
-    const refresh=()=>{ stop(false); expand(true); void update(); };
+    const refresh=()=>{ stop(false); expand(true); void tick(); };
     void tick();
     window.addEventListener("assistant-refresh",refresh);
-    return ()=>{active=false;clearTimeout(timer);window.removeEventListener("assistant-refresh",refresh);};
+    const recheck=()=>{ void tick(); };
+    window.addEventListener("focus",recheck);
+    return ()=>{
+      active=false;
+      clearTimeout(timer);
+      window.removeEventListener("assistant-refresh",refresh);
+      window.removeEventListener("focus",recheck);
+    };
   },[update,busy]);
   const pending=view?.pending;
   const phase=view?.phase;

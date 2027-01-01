@@ -37,10 +37,12 @@ def child(parent, tag, **attrs):
     return ET.SubElement(parent, tag, attrs)
 
 
-def tools(work):
+def tools(work, cached=None):
     archive = work / "wix.zip"
     url = "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip"
-    with urlopen(url, timeout=90) as source, archive.open("xb") as out:
+    # Verify the private staging copy before extraction, regardless of transport.
+    source_file = cached.open("rb") if cached is not None else urlopen(url, timeout=90)
+    with source_file as source, archive.open("xb") as out:
         shutil.copyfileobj(source, out)
     if digest(archive) != WIX_HASH:
         raise ValueError("WiX tool checksum mismatch")
@@ -152,13 +154,13 @@ def wix_source(app, work, version, fail):
     return path
 
 
-def build(portable, output, fixtures):
+def build(portable, output, fixtures, wix_archive=None):
     app = portable / "StatusMonitor"
     output.mkdir(parents=True, exist_ok=False)
     build_info = json.loads((portable / "build.json").read_text())
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        binaries = tools(work)
+        binaries = tools(work, wix_archive)
         versions = [(VERSION, False, output / "StatusMonitor-Setup-x64.exe")]
         if fixtures:
             if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -229,5 +231,6 @@ if __name__ == "__main__":
     parser.add_argument("portable", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--fixtures", type=Path)
+    parser.add_argument("--wix-archive", type=Path, help="Local copy of the pinned WiX binaries ZIP")
     args = parser.parse_args()
-    build(args.portable.resolve(), args.output.resolve(), args.fixtures)
+    build(args.portable.resolve(), args.output.resolve(), args.fixtures, args.wix_archive)
