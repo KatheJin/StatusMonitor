@@ -360,6 +360,16 @@ internal sealed partial class DesktopWindow : Form
                 .Replace("-", "").ToLowerInvariant();
     }
 
+    // Only a full desktop of the same build at this path can acknowledge a
+    // duplicate launch. A background grant or another copy must never do so.
+    static bool OpenDesktop(string marker)
+    {
+        try {
+            using (Mutex.OpenExisting(marker)) { return true; }
+        } catch (WaitHandleCannotBeOpenedException) { return false; }
+          catch (UnauthorizedAccessException) { return false; }
+    }
+
     [STAThread] static int Main(string[] args)
     {
         bool background = args.Length == 1 && args[0] == "--background-once";
@@ -380,7 +390,10 @@ internal sealed partial class DesktopWindow : Form
         if (practice) name += ".Practice";
         using (var mutex = new Mutex(true, name, out first))
         {
+            var runtime = RuntimeMarker(name);
+            var desktop = runtime + ".Desktop." + ProductBuild;
             if (!first) {
+                if (args.Length == 0 && OpenDesktop(desktop)) return 0;
                 if (!background) MessageBox.Show(String.Format(Words(
                     "Already running {0}. This copy ({1}) did not open. To switch, finish monitoring, exit the running copy and try again.",
                     "当前运行版本为 {0}。本次打开的 {1} 未启动。如需切换，请等监测结束后退出原程序，再打开此版本。",
@@ -388,11 +401,13 @@ internal sealed partial class DesktopWindow : Form
                     ExistingBuild(), ProductBuild), Title);
                 return 32;
             }
-            using (var marker = new Mutex(false, RuntimeMarker(name))) {
+            using (var marker = new Mutex(false, runtime)) {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 if (background) Application.Run(new BackgroundCheck());
-                else Application.Run(new DesktopWindow(reference, simulate));
+                else using (new Mutex(false, desktop)) {
+                    Application.Run(new DesktopWindow(reference, simulate));
+                }
             }
             mutex.ReleaseMutex();
         }

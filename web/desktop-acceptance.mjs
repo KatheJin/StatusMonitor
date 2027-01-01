@@ -241,6 +241,10 @@ try {
   nativeAction("wait","Try an offline demo");
   const second=spawnSync(exe,[],{env:clean,cwd:path.dirname(exe),timeout:5000});
   assert.equal(second.status,0);
+  const duplicateGrant=spawnSync(exe,["--background-once"],{env:clean,cwd:path.dirname(exe),timeout:5000});
+  assert.equal(duplicateGrant.status,32);
+  assert.equal(child.exitCode,null);
+  nativeAction("wait","Start continuous monitoring");
   nativeAction("invoke","Choose a test");
   nativeAction("invoke","Start test");
   try {
